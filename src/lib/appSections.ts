@@ -170,6 +170,11 @@ const sections = [
         group: "settings.groups.app",
       },
       {
+        to: "/settings/local-media",
+        label: "localMedia.title",
+        group: "settings.groups.app",
+      },
+      {
         to: "/settings/devices",
         label: "nav.devices",
         group: "settings.groups.device",
