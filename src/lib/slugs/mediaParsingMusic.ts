@@ -29,7 +29,10 @@ const musicSourceRegex = goRegExp(
   true,
 );
 
-const musicDiscRegex = goRegExp(String.raw`(?i)\b(cd|disc)\s*\d{1,2}\b`, true);
+const musicDiscRegex = goRegExp(
+  String.raw`(?i)\b(cd|disc)[\s._]*\d{1,2}\b`,
+  true,
+);
 
 const multipleSpacesRegex = goRegExp(String.raw`\s+`, true);
 

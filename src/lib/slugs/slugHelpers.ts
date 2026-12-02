@@ -9,6 +9,7 @@ import {
   toLower,
   toLowerRune,
   toUpperRune,
+  trim,
   trimSpace,
 } from "./goStrings";
 
@@ -399,8 +400,14 @@ export function expandPeriodRequiredAbbreviations(s: string): string {
     return s;
   }
   const words = fields(s);
+  // Trailing separators are trimmed later, so the title's last word is the
+  // last one that is not only separators.
+  let last = words.length - 1;
+  while (last > 0 && trim(words[last]!, "-:;.,_/\\ ") === "") {
+    last--;
+  }
   let changed = false;
-  for (let i = 0; i < words.length - 1; i++) {
+  for (let i = 0; i < last; i++) {
     const expansion = periodRequiredAbbreviations.get(toLower(words[i]!));
     if (expansion !== undefined) {
       words[i] = expansion;
