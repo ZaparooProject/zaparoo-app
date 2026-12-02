@@ -113,8 +113,10 @@ export const launchFeedback = {
   },
 
   /** Beat 2 (success): Core reported media started in the primary slot. */
-  mediaStarted(media: LaunchMedia) {
+  mediaStarted(media: LaunchMedia, launchId?: number) {
     if (!pending) return;
+    // A launch the app ran itself names its ID; Core's media.started can't.
+    if (launchId !== undefined && pending.id !== launchId) return;
     const { id, source } = pending;
     clearPending();
     emit({ kind: "launched", id, source, media });
