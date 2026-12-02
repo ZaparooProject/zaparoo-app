@@ -82,7 +82,7 @@ public class LocalMediaPlugin extends Plugin {
     // Main thread only.
     private ListenableFuture<MediaController> controllerFuture;
     private MediaController controller;
-    private final List<Runnable> pendingCommands = new ArrayList<>();
+    private final List<PendingCommand> pendingCommands = new ArrayList<>();
     private String lastStateKey;
 
     private final Player.Listener playerListener = new Player.Listener() {
@@ -100,7 +100,9 @@ public class LocalMediaPlugin extends Plugin {
                     Player.EVENT_TIMELINE_CHANGED
                 )
             ) {
-                emitState(true);
+                // A seek while paused changes only the position, which the
+                // dedupe ignores, so always report discontinuities.
+                emitState(!events.contains(Player.EVENT_POSITION_DISCONTINUITY));
             }
             scheduleProgress();
             // Playback was cleared somewhere else, such as closing the video
@@ -215,7 +217,10 @@ public class LocalMediaPlugin extends Plugin {
                 stored.put("name", treeDisplayName(tree));
                 stored.put("uri", treeString);
                 folders.add(stored);
-                writeFolders(folders);
+                if (!writeFolders(folders)) {
+                    call.reject("Could not save the folder");
+                    return;
+                }
                 resolveFolder(call, stored);
             } catch (JSONException e) {
                 call.reject("Could not save the folder", e);
@@ -231,22 +236,24 @@ public class LocalMediaPlugin extends Plugin {
             return;
         }
         executor.execute(() -> {
-            List<JSONObject> folders = readFolders();
             List<JSONObject> kept = new ArrayList<>();
-            for (JSONObject stored : folders) {
-                if (id.equals(stored.optString("id"))) {
-                    try {
-                        getContext()
-                            .getContentResolver()
-                            .releasePersistableUriPermission(Uri.parse(stored.optString("uri")), Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    } catch (SecurityException ignored) {
-                        // Already revoked.
-                    }
-                } else {
-                    kept.add(stored);
+            List<JSONObject> removed = new ArrayList<>();
+            for (JSONObject stored : readFolders()) {
+                (id.equals(stored.optString("id")) ? removed : kept).add(stored);
+            }
+            if (!writeFolders(kept)) {
+                call.reject("Could not remove the folder");
+                return;
+            }
+            for (JSONObject stored : removed) {
+                try {
+                    getContext()
+                        .getContentResolver()
+                        .releasePersistableUriPermission(Uri.parse(stored.optString("uri")), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (SecurityException ignored) {
+                    // Already revoked.
                 }
             }
-            writeFolders(kept);
             removeFromIndex(id);
             call.resolve();
         });
@@ -290,7 +297,26 @@ public class LocalMediaPlugin extends Plugin {
 
     @PluginMethod
     public void getIndex(PluginCall call) {
-        executor.execute(() -> call.resolve(readIndex()));
+        executor.execute(() -> {
+            // Drop files of removed folders in case rewriting the index failed.
+            Set<String> folderIds = new HashSet<>();
+            for (JSONObject stored : readFolders()) {
+                folderIds.add(stored.optString("id"));
+            }
+            JSObject index = readIndex();
+            JSONArray files = index.optJSONArray("files");
+            if (files != null) {
+                JSArray kept = new JSArray();
+                for (int i = 0; i < files.length(); i++) {
+                    JSONObject entry = files.optJSONObject(i);
+                    if (entry != null && folderIds.contains(entry.optString("folderId"))) {
+                        kept.put(entry);
+                    }
+                }
+                index.put("files", kept);
+            }
+            call.resolve(index);
+        });
     }
 
     @PluginMethod
@@ -359,7 +385,10 @@ public class LocalMediaPlugin extends Plugin {
                         player.play();
                         if ("video".equals(kind)) {
                             Context context = getActivity() != null ? getActivity() : getContext();
-                            Intent intent = new Intent(context, LocalMediaPlayerActivity.class);
+                            Intent intent = new Intent(context, LocalMediaPlayerActivity.class).putExtra(
+                                LocalMediaPlayerActivity.EXTRA_URI,
+                                uri
+                            );
                             if (!(context instanceof Activity)) {
                                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                             }
@@ -437,6 +466,17 @@ public class LocalMediaPlugin extends Plugin {
         void run(Player player);
     }
 
+    private static class PendingCommand {
+
+        final PlayerCommand command;
+        final PluginCall call;
+
+        PendingCommand(PlayerCommand command, PluginCall call) {
+            this.command = command;
+            this.call = call;
+        }
+    }
+
     /** Runs the command once connected, connecting (and starting the service) if needed. */
     private void withController(PlayerCommand command, PluginCall call) {
         if (controller != null && !controller.isConnected()) {
@@ -450,7 +490,7 @@ public class LocalMediaPlugin extends Plugin {
             return;
         }
         if (command != null) {
-            pendingCommands.add(() -> command.run(controller));
+            pendingCommands.add(new PendingCommand(command, call));
         }
         if (controllerFuture != null) {
             return;
@@ -467,17 +507,22 @@ public class LocalMediaPlugin extends Plugin {
                     controller = future.get();
                 } catch (ExecutionException | InterruptedException e) {
                     controllerFuture = null;
+                    List<PendingCommand> failed = new ArrayList<>(pendingCommands);
                     pendingCommands.clear();
-                    if (call != null) {
-                        call.reject("Could not start the media player", e);
+                    for (PendingCommand pending : failed) {
+                        if (pending.call != null) {
+                            pending.call.reject("Could not start the media player", e);
+                        }
                     }
                     return;
                 }
                 controller.addListener(playerListener);
-                List<Runnable> commands = new ArrayList<>(pendingCommands);
+                List<PendingCommand> commands = new ArrayList<>(pendingCommands);
                 pendingCommands.clear();
-                for (Runnable pending : commands) {
-                    pending.run();
+                for (PendingCommand pending : commands) {
+                    // Goes through withController again: an earlier queued
+                    // stop() may have released this controller.
+                    withController(pending.command, pending.call);
                 }
                 emitState(true);
                 scheduleProgress();
@@ -613,12 +658,12 @@ public class LocalMediaPlugin extends Plugin {
         return folders;
     }
 
-    private void writeFolders(List<JSONObject> folders) {
+    private boolean writeFolders(List<JSONObject> folders) {
         JSONArray array = new JSONArray();
         for (JSONObject stored : folders) {
             array.put(stored);
         }
-        prefs().edit().putString(PREF_FOLDERS, array.toString()).commit();
+        return prefs().edit().putString(PREF_FOLDERS, array.toString()).commit();
     }
 
     private void resolveFolder(PluginCall call, JSONObject stored) {

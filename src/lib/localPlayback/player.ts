@@ -25,6 +25,7 @@ export function canIndexFiles(): boolean {
 let listener: PluginListenerHandle | null = null;
 let initializing: Promise<void> | null = null;
 let webAudio: HTMLAudioElement | null = null;
+let scanInFlight: Promise<void> | null = null;
 
 function applyNativeState(state: LocalPlaybackState) {
   const store = useLocalPlaybackStore.getState();
@@ -67,16 +68,36 @@ export function initLocalMedia(): Promise<void> {
         action: "localMediaInit",
       });
       store.setLoaded([], { files: [], scannedAt: 0 }, []);
+      // Let a later call try again with a fresh listener.
+      await listener?.remove().catch(() => undefined);
+      listener = null;
+      initializing = null;
     }
   })();
   return initializing;
 }
 
-/** Walks every folder again and replaces the index. */
+/**
+ * Walks every folder again and replaces the index. A call made while a scan
+ * runs waits for it and then scans again, so the result reflects folder
+ * changes made in the meantime.
+ */
 export async function scanLocalMedia(): Promise<void> {
   if (!canIndexFiles()) return;
+  while (scanInFlight) {
+    await scanInFlight.catch(() => undefined);
+  }
+  const scan = runScan();
+  scanInFlight = scan;
+  try {
+    await scan;
+  } finally {
+    if (scanInFlight === scan) scanInFlight = null;
+  }
+}
+
+async function runScan(): Promise<void> {
   const store = useLocalPlaybackStore.getState();
-  if (store.scanning) return;
   store.setScanning(true);
   try {
     const platform = localPlatform();
@@ -141,7 +162,11 @@ function playWebAudio(match: LocalMatch) {
     report("error", audio.error?.message || "playback error"),
   );
   report("loading");
-  return audio.play();
+  // A blocked autoplay rejects without an error event.
+  return audio.play().catch((e: unknown) => {
+    report("error", e instanceof Error ? e.message : "playback error");
+    throw e;
+  });
 }
 
 /** Starts playing or showing a match. Rejects when the player can't. */
@@ -213,5 +238,6 @@ export async function resetLocalMediaForTests(): Promise<void> {
   await listener?.remove();
   listener = null;
   initializing = null;
+  scanInFlight = null;
   useLocalPlaybackStore.getState().reset();
 }

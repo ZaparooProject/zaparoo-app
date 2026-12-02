@@ -147,6 +147,24 @@ describe("matchTitle with numbered files", () => {
     );
     expect(match(catalog, "Audio", "Song")).toBe("Music/Song.mp3");
   });
+
+  it("prefers an exact numbered form over a longer title's word prefix", () => {
+    const catalog = buildCatalog(
+      [file("Music/01. Song.mp3"), file("Music/Song Extended.mp3")],
+      "android",
+    );
+    expect(match(catalog, "Audio", "Song")).toBe("Music/01. Song.mp3");
+  });
+
+  it("trims trailing words from a title with an apostrophe", () => {
+    const catalog = buildCatalog(
+      [file("Music/Don't Stop Me Now.mp3")],
+      "android",
+    );
+    expect(match(catalog, "Audio", "Don't Stop Me Now Extra Words")).toBe(
+      "Music/Don't Stop Me Now.mp3",
+    );
+  });
 });
 
 describe("matchPath", () => {

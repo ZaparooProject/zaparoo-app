@@ -6,6 +6,7 @@ import { CoreAPI } from "@/lib/coreApi";
 import { launchFeedback, type LaunchFeedbackEvent } from "@/lib/launchFeedback";
 import { LocalMedia } from "@/lib/localMedia";
 import { __setLocalMediaIndex } from "@/lib/__mocks__/localMedia";
+import { runLocally } from "@/lib/localPlayback/route";
 import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
 import { usePreferencesStore } from "@/lib/preferencesStore";
 import { runToken } from "@/lib/tokenOperations";
@@ -121,6 +122,17 @@ describe("local playback routing", () => {
       error: { message: i18n.t("localMedia.notFound") },
     });
     expect(toast.error).toHaveBeenCalledWith(i18n.t("localMedia.notFound"));
+  });
+
+  it("fails a #app token when its error handler throws", async () => {
+    const onError = vi.fn(() => {
+      throw new Error("handler broke");
+    });
+    await expect(
+      runLocally("@Audio/Another Song||#app", { onError }),
+    ).resolves.toMatchObject({ result: false });
+    expect(onError).toHaveBeenCalled();
+    expect(CoreAPI.run).not.toHaveBeenCalled();
   });
 
   it("keeps a token for the device while it is disconnected", async () => {

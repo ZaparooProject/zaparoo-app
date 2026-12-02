@@ -11,6 +11,7 @@ import android.graphics.RectF;
 import android.graphics.drawable.Animatable;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
+import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -36,6 +37,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -44,6 +46,7 @@ import java.net.URL;
 import java.nio.ByteBuffer;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /**
  * Full-screen image for local playback, with pinch and double-tap zoom. A tap
@@ -58,7 +61,9 @@ public class LocalMediaImageActivity extends AppCompatActivity {
     private static final int MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024;
     private static final int MAX_DECODE_SIDE = 4096;
 
-    private final ExecutorService decoder = Executors.newSingleThreadExecutor();
+    // Not serial: a new image must not wait behind a slow superseded decode.
+    private final ExecutorService decoder = Executors.newCachedThreadPool();
+    private Future<?> pendingLoad;
     private final Handler main = new Handler(Looper.getMainLooper());
     private ZoomImageView image;
     private TextView message;
@@ -149,6 +154,10 @@ public class LocalMediaImageActivity extends AppCompatActivity {
         message.setVisibility(View.GONE);
         setChromeShown(true);
         int id = ++loadId;
+        if (pendingLoad != null) {
+            pendingLoad.cancel(true);
+            pendingLoad = null;
+        }
         if (uri == null) {
             showFailure();
             return;
@@ -156,11 +165,11 @@ public class LocalMediaImageActivity extends AppCompatActivity {
         DisplayMetrics metrics = getResources().getDisplayMetrics();
         int target = Math.min(MAX_DECODE_SIDE, 2 * Math.max(metrics.widthPixels, metrics.heightPixels));
         Context context = getApplicationContext();
-        decoder.execute(() -> {
+        pendingLoad = decoder.submit(() -> {
             Drawable drawable;
             try {
                 drawable = decode(context, Uri.parse(uri), target);
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
                 drawable = null;
             }
             Drawable result = drawable;
@@ -203,30 +212,81 @@ public class LocalMediaImageActivity extends AppCompatActivity {
                 }
             });
         }
-        byte[] bytes;
-        if (remote) {
-            bytes = download(uri);
-        } else {
-            try (InputStream in = context.getContentResolver().openInputStream(uri)) {
-                if (in == null) {
-                    throw new IOException("cannot open " + uri);
-                }
-                bytes = readAll(in, Integer.MAX_VALUE);
-            }
-        }
+        // Local files are opened again for each pass rather than read into
+        // memory; downloads are already capped at MAX_DOWNLOAD_BYTES.
+        byte[] bytes = remote ? download(uri) : null;
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+        try (InputStream in = open(context, uri, bytes)) {
+            BitmapFactory.decodeStream(in, null, bounds);
+        }
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inSampleSize = 1;
         while (Math.max(bounds.outWidth, bounds.outHeight) / (options.inSampleSize * 2) >= target) {
             options.inSampleSize *= 2;
         }
-        Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+        Bitmap bitmap;
+        try (InputStream in = open(context, uri, bytes)) {
+            bitmap = BitmapFactory.decodeStream(in, null, options);
+        }
         if (bitmap == null) {
             throw new IOException("cannot decode " + uri);
         }
-        return new BitmapDrawable(context.getResources(), bitmap);
+        int orientation;
+        try (InputStream in = open(context, uri, bytes)) {
+            orientation = new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+        } catch (IOException | RuntimeException e) {
+            orientation = ExifInterface.ORIENTATION_NORMAL;
+        }
+        return new BitmapDrawable(context.getResources(), applyOrientation(bitmap, orientation));
+    }
+
+    private static InputStream open(Context context, Uri uri, byte[] bytes) throws IOException {
+        if (bytes != null) {
+            return new ByteArrayInputStream(bytes);
+        }
+        InputStream in = context.getContentResolver().openInputStream(uri);
+        if (in == null) {
+            throw new IOException("cannot open " + uri);
+        }
+        return in;
+    }
+
+    /** Applies an EXIF orientation, which ImageDecoder does itself on API 28+. */
+    private static Bitmap applyOrientation(Bitmap bitmap, int orientation) {
+        Matrix matrix = new Matrix();
+        switch (orientation) {
+            case ExifInterface.ORIENTATION_FLIP_HORIZONTAL:
+                matrix.setScale(-1, 1);
+                break;
+            case ExifInterface.ORIENTATION_ROTATE_180:
+                matrix.setRotate(180);
+                break;
+            case ExifInterface.ORIENTATION_FLIP_VERTICAL:
+                matrix.setScale(1, -1);
+                break;
+            case ExifInterface.ORIENTATION_TRANSPOSE:
+                matrix.setRotate(90);
+                matrix.postScale(-1, 1);
+                break;
+            case ExifInterface.ORIENTATION_ROTATE_90:
+                matrix.setRotate(90);
+                break;
+            case ExifInterface.ORIENTATION_TRANSVERSE:
+                matrix.setRotate(-90);
+                matrix.postScale(-1, 1);
+                break;
+            case ExifInterface.ORIENTATION_ROTATE_270:
+                matrix.setRotate(-90);
+                break;
+            default:
+                return bitmap;
+        }
+        Bitmap oriented = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
+        if (oriented != bitmap) {
+            bitmap.recycle();
+        }
+        return oriented;
     }
 
     private static byte[] download(Uri uri) throws IOException {

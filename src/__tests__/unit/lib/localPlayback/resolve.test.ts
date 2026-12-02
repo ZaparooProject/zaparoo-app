@@ -52,6 +52,7 @@ describe("parseToken", () => {
     "@Audio/Song||**stop",
     "@Audio/Song (year:1999)",
     "@Audio/Song?tags=genre:rock",
+    "Audio/Song?tags=genre:rock",
     "https://example.com/page",
     "steam://run/1",
   ])("does not play %s in the app", (text) => {

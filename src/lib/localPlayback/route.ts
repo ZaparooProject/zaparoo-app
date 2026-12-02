@@ -94,7 +94,16 @@ export async function runLocally(
   const launchId = source ? launchFeedback.begin(source) : null;
   const fail = (error: LaunchError) => {
     if (launchId !== null) launchFeedback.failed(launchId, error);
-    onError?.(error);
+    try {
+      onError?.(error);
+    } catch (e) {
+      // A throwing callback must not reject, or the caller would send an
+      // #app token on to the device.
+      logger.error("local playback error handler failed", e, {
+        category: "general",
+        action: "localOnError",
+      });
+    }
     return { result: false as const, error };
   };
 
@@ -122,12 +131,15 @@ export async function runLocally(
     return fail(localError(i18n.t("localMedia.playFailed")));
   }
   if (launchId !== null) {
-    launchFeedback.mediaStarted({
-      name: match.title,
-      systemId: match.system,
-      systemName: match.system,
-      path: "",
-    });
+    launchFeedback.mediaStarted(
+      {
+        name: match.title,
+        systemId: match.system,
+        systemName: match.system,
+        path: "",
+      },
+      launchId,
+    );
   }
   return { result: true };
 }

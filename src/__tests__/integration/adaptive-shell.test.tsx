@@ -454,6 +454,7 @@ describe("Adaptive application shell", () => {
       "settings.languageRegion.title",
       "settings.accessibility.title",
       "online.title",
+      "localMedia.title",
     ]);
     expect(grouped("settings.groups.device")).toEqual([
       "nav.devices",

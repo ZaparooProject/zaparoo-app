@@ -1,4 +1,4 @@
-import { slugifyWithTokens } from "@/lib/slugs";
+import { slugify, slugifyWithTokens, type MediaType } from "@/lib/slugs";
 import { titleParts, type CatalogEntry } from "./catalog";
 import {
   LOCAL_SYSTEM_MEDIA_TYPE,
@@ -66,70 +66,94 @@ function best(entries: CatalogEntry[]): CatalogEntry | undefined {
     : [...entries].sort(compareQuality)[0];
 }
 
+/**
+ * Core's cascade as ordered stages. Each returns the entries it matches, or
+ * null when it does not apply to this query.
+ */
+function titleStages(
+  mediaType: MediaType,
+  title: string,
+): ((entries: CatalogEntry[]) => CatalogEntry[] | null)[] | null {
+  const { slug, tokens } = slugifyWithTokens(mediaType, title);
+  if (slug === "") return null;
+  const query = titleParts(mediaType, title);
+
+  const trimmed = new Set<string>();
+  if (tokens.length >= MIN_TRIM_WORDS) {
+    for (let drop = 1; drop <= MAX_TRIM_DEPTH; drop++) {
+      if (tokens.length - drop < 1) break;
+      // Slugify the kept words so they drop characters the catalog slugs
+      // drop, such as the apostrophe in "Don't".
+      const candidate = slugify(
+        mediaType,
+        tokens.slice(0, tokens.length - drop).join(" "),
+      );
+      if (candidate.length < MIN_TRIM_SLUG) break;
+      if (sameTitleNumbers(candidate, slug)) trimmed.add(candidate);
+    }
+  }
+
+  return [
+    (entries) => entries.filter((e) => e.slug === slug),
+    // Subtitle on one side only: "Ocarina of Time" ↔ "Zelda: Ocarina of Time",
+    // and for audio "Bohemian Rhapsody" ↔ "Queen - Bohemian Rhapsody".
+    (entries) =>
+      entries.filter((e) =>
+        query.hasSecondary
+          ? !e.hasSecondary && e.slug === query.secondarySlug
+          : e.hasSecondary && e.secondarySlug === slug,
+      ),
+    (entries) => {
+      if (slug.length < MIN_SIGNATURE_SLUG) return null;
+      const wanted = signature(tokens);
+      return entries.filter((e) => signature(e.tokens) === wanted);
+    },
+    (entries) =>
+      entries.filter((e) => !e.hasSecondary && e.slug === query.mainSlug),
+    (entries) =>
+      entries.filter((e) => {
+        if (!query.hasSecondary && e.hasSecondary) {
+          return (
+            e.mainSlug.startsWith(query.mainSlug) &&
+            sameTitleNumbers(query.mainSlug, e.mainSlug)
+          );
+        }
+        if (query.hasSecondary && e.hasSecondary) {
+          return (
+            e.mainSlug.startsWith(slug) && sameTitleNumbers(slug, e.mainSlug)
+          );
+        }
+        if (!query.hasSecondary && !e.hasSecondary) {
+          return (
+            sameTitleNumbers(query.mainSlug, e.mainSlug) &&
+            isTokenPrefix(tokens, e.tokens)
+          );
+        }
+        return false;
+      }),
+    (entries) =>
+      trimmed.size === 0 ? null : entries.filter((e) => trimmed.has(e.slug)),
+  ];
+}
+
 function matchInSystem(
   entries: CatalogEntry[],
   title: string,
 ): CatalogEntry | undefined {
   if (entries.length === 0) return undefined;
-  const mediaType = LOCAL_SYSTEM_MEDIA_TYPE[entries[0]!.system];
-  const { slug, tokens } = slugifyWithTokens(mediaType, title);
-  if (slug === "") return undefined;
-  const query = titleParts(mediaType, title);
-
-  const exact = entries.filter((e) => e.slug === slug);
-  if (exact.length > 0) return best(exact);
-
-  // Subtitle on one side only: "Ocarina of Time" ↔ "Zelda: Ocarina of Time",
-  // and for audio "Bohemian Rhapsody" ↔ "Queen - Bohemian Rhapsody".
-  const secondary = entries.filter((e) =>
-    query.hasSecondary
-      ? !e.hasSecondary && e.slug === query.secondarySlug
-      : e.hasSecondary && e.secondarySlug === slug,
+  const stages = titleStages(
+    LOCAL_SYSTEM_MEDIA_TYPE[entries[0]!.system],
+    title,
   );
-  if (secondary.length > 0) return best(secondary);
-
-  if (slug.length >= MIN_SIGNATURE_SLUG) {
-    const wanted = signature(tokens);
-    const reordered = entries.filter((e) => signature(e.tokens) === wanted);
-    if (reordered.length > 0) return best(reordered);
+  if (!stages) return undefined;
+  const primary = entries.filter((e) => !e.alias);
+  const aliases = entries.filter((e) => e.alias);
+  for (const stage of stages) {
+    // A file's own title wins over its other prefix form at the same stage,
+    // but an earlier stage on either form beats a later one.
+    const hit = best(stage(primary) ?? []) ?? best(stage(aliases) ?? []);
+    if (hit) return hit;
   }
-
-  const mainExact = entries.filter(
-    (e) => !e.hasSecondary && e.slug === query.mainSlug,
-  );
-  if (mainExact.length > 0) return best(mainExact);
-  const mainPartial = entries.filter((e) => {
-    if (!query.hasSecondary && e.hasSecondary) {
-      return (
-        e.mainSlug.startsWith(query.mainSlug) &&
-        sameTitleNumbers(query.mainSlug, e.mainSlug)
-      );
-    }
-    if (query.hasSecondary && e.hasSecondary) {
-      return e.mainSlug.startsWith(slug) && sameTitleNumbers(slug, e.mainSlug);
-    }
-    if (!query.hasSecondary && !e.hasSecondary) {
-      return (
-        sameTitleNumbers(query.mainSlug, e.mainSlug) &&
-        isTokenPrefix(tokens, e.tokens)
-      );
-    }
-    return false;
-  });
-  if (mainPartial.length > 0) return best(mainPartial);
-
-  if (tokens.length >= MIN_TRIM_WORDS) {
-    const trimmed = new Set<string>();
-    for (let drop = 1; drop <= MAX_TRIM_DEPTH; drop++) {
-      if (tokens.length - drop < 1) break;
-      const candidate = tokens.slice(0, tokens.length - drop).join("");
-      if (candidate.length < MIN_TRIM_SLUG) break;
-      if (sameTitleNumbers(candidate, slug)) trimmed.add(candidate);
-    }
-    const hits = entries.filter((e) => trimmed.has(e.slug));
-    if (hits.length > 0) return best(hits);
-  }
-
   return undefined;
 }
 
@@ -139,17 +163,10 @@ export function matchTitle(
   title: string,
 ): CatalogEntry | undefined {
   for (const localSystem of localSystemsFor(system)) {
-    const inSystem = catalog.filter((e) => e.system === localSystem);
-    // A file's own title wins over its other prefix form.
-    const hit =
-      matchInSystem(
-        inSystem.filter((e) => !e.alias),
-        title,
-      ) ??
-      matchInSystem(
-        inSystem.filter((e) => e.alias),
-        title,
-      );
+    const hit = matchInSystem(
+      catalog.filter((e) => e.system === localSystem),
+      title,
+    );
     if (hit) return hit;
   }
   return undefined;

@@ -1,6 +1,7 @@
 package dev.wizzo.tapto;
 
 import android.content.ComponentName;
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -31,13 +32,17 @@ import java.util.concurrent.ExecutionException;
  */
 public class LocalMediaPlayerActivity extends AppCompatActivity {
 
+    static final String EXTRA_URI = "uri";
+
     private PlayerView playerView;
+    private String videoUri;
     private ListenableFuture<MediaController> controllerFuture;
     private MediaController controller;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        videoUri = getIntent().getStringExtra(EXTRA_URI);
 
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -81,6 +86,13 @@ public class LocalMediaPlayerActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        videoUri = intent.getStringExtra(EXTRA_URI);
+    }
+
+    @Override
     protected void onStart() {
         super.onStart();
         SessionToken token = new SessionToken(this, new ComponentName(this, LocalMediaPlaybackService.class));
@@ -105,30 +117,50 @@ public class LocalMediaPlayerActivity extends AppCompatActivity {
 
     @Override
     protected void onStop() {
-        if (controller != null && isVideoLoaded(controller)) {
-            if (isFinishing()) {
-                // Back or close: the video is done.
-                controller.stop();
-                controller.clearMediaItems();
-            } else if (!isChangingConfigurations()) {
-                controller.pause();
-            }
-        }
+        // Back or close: the video is done. Leaving the app pauses it.
+        boolean finishing = isFinishing();
+        boolean pausing = !finishing && !isChangingConfigurations();
+        String uri = videoUri;
+        ListenableFuture<MediaController> future = controllerFuture;
         playerView.setPlayer(null);
-        if (controllerFuture != null) {
-            MediaController.releaseFuture(controllerFuture);
-        }
         controllerFuture = null;
         controller = null;
+        if (future != null) {
+            // The controller may still be connecting; clean up once it is.
+            future.addListener(
+                () -> {
+                    if (future.isDone() && !future.isCancelled()) {
+                        try {
+                            MediaController connected = future.get();
+                            if (isOwnVideo(connected, uri)) {
+                                if (finishing) {
+                                    connected.stop();
+                                    connected.clearMediaItems();
+                                } else if (pausing && controllerFuture == null) {
+                                    // Skipped when the user already came back.
+                                    connected.pause();
+                                }
+                            }
+                        } catch (ExecutionException | InterruptedException ignored) {
+                            // Nothing connected, so nothing to clean up.
+                        }
+                    }
+                    MediaController.releaseFuture(future);
+                },
+                ContextCompat.getMainExecutor(this)
+            );
+        }
         super.onStop();
     }
 
-    private static boolean isVideoLoaded(Player player) {
+    /** Whether the player still has this activity's video, not something played since. */
+    private static boolean isOwnVideo(Player player, String uri) {
         MediaItem item = player.getCurrentMediaItem();
         return (
             item != null &&
             item.mediaMetadata.extras != null &&
-            "video".equals(item.mediaMetadata.extras.getString(LocalMediaPlugin.EXTRA_KIND))
+            "video".equals(item.mediaMetadata.extras.getString(LocalMediaPlugin.EXTRA_KIND)) &&
+            (uri == null || uri.equals(item.mediaId))
         );
     }
 }

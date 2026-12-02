@@ -105,7 +105,8 @@ function parseLaunch(
   // Core's `mightBeTitle`: System/Title without wildcards or backslashes.
   const slash = target.indexOf("/");
   if (slash > 0 && !/[*\\]/.test(target)) {
-    return parseTitle(target);
+    // Pass the arguments too, so a tag filter still sends it to the device.
+    return parseTitle(value);
   }
   return null;
 }

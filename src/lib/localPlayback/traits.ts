@@ -33,7 +33,13 @@ export function splitSegments(text: string): string[] {
       continue;
     }
     if (quote) {
-      if (ch === quote) quote = null;
+      if (quote === "json" && ch === "\\") i++;
+      else if (ch === (quote === "json" ? '"' : quote)) quote = null;
+      continue;
+    }
+    if (ch === '"' && /^\s*\*\*traits:/i.test(text.slice(start, i))) {
+      // JSON strings in `**traits:{...}` may hold `||` and `\"` escapes.
+      quote = "json";
       continue;
     }
     if (ch === '"' || ch === "'") {

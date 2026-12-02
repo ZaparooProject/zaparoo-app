@@ -40,6 +40,17 @@ describe("splitTraits", () => {
     });
   });
 
+  it("keeps || inside a **traits JSON string", () => {
+    expect(
+      splitTraits(
+        '**traits:{"app":true,"label":"a||b \\" c"} || Audio/Song.mp3',
+      ),
+    ).toEqual({
+      commands: ["Audio/Song.mp3"],
+      traits: { app: true, label: 'a||b " c' },
+    });
+  });
+
   it("leaves a segment that is not all traits as a command", () => {
     expect(splitTraits("#app and more").commands).toEqual(["#app and more"]);
   });

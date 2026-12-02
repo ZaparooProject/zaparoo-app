@@ -98,9 +98,12 @@ public class LocalMediaPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
     private var itemNotifications: [NSObjectProtocol] = []
     private var playerObservers: [NSKeyValueObservation] = []
     private var timeObserver: Any?
+    private var remoteTargets: [(command: MPRemoteCommand, target: Any)] = []
     private var videoController: AVPlayerViewController?
     private var videoPresented = false
     private var resumeAfterInterruption = false
+    // True while playback is wanted: set by play and resume, cleared by any deliberate pause.
+    private var wantsPlayback = false
     private var lastStateKey: String?
     // Bumped by each play or stop, so a play that finishes downloading late doesn't win.
     private var playRequest = 0
@@ -113,6 +116,7 @@ public class LocalMediaPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
 
     private static let downloadTimeout: TimeInterval = 60
     private static let maxRemoteImageBytes: Int64 = 50 * 1024 * 1024
+    private static let maxPlaceholderBytes = 64 * 1024
 
     private lazy var imageSession: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -132,6 +136,11 @@ public class LocalMediaPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
 
     deinit {
         NotificationCenter.default.removeObserver(self)
+        if let timeObserver = timeObserver {
+            player.removeTimeObserver(timeObserver)
+        }
+        // The command center is shared, so a later plugin instance shouldn't find these.
+        remoteTargets.forEach { $0.command.removeTarget($0.target) }
     }
 
     @objc func isAvailable(_ call: CAPPluginCall) {
@@ -250,7 +259,12 @@ public class LocalMediaPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
 
     @objc func getIndex(_ call: CAPPluginCall) {
         ioQueue.async {
-            call.resolve(self.readIndex())
+            var index = self.readIndex()
+            // Drop removed folders in case removeFolder couldn't rewrite the index.
+            let ids = Set(self.readFolders().map(\.id)).union([LocalMediaPlugin.appFolderId])
+            let files = index["files"] as? [[String: Any]] ?? []
+            index["files"] = files.filter { ($0["folderId"] as? String).map(ids.contains) ?? false }
+            call.resolve(index)
         }
     }
 
@@ -301,7 +315,7 @@ public class LocalMediaPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
     @objc func pause(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             if self.current != nil {
-                self.player.pause()
+                self.pausePlayback()
             }
             call.resolve()
         }
@@ -594,33 +608,40 @@ public class LocalMediaPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
             name: AVAudioSession.interruptionNotification,
             object: AVAudioSession.sharedInstance()
         )
+        // Catches pauses from the video player's own controls.
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(playerRateChanged(_:)),
+            name: AVPlayer.rateDidChangeNotification,
+            object: player
+        )
 
         let commands = MPRemoteCommandCenter.shared()
-        commands.playCommand.addTarget { [weak self] _ in
+        addRemoteTarget(commands.playCommand) { [weak self] _ in
             guard let self = self, self.current != nil else { return .noActionableNowPlayingItem }
             self.resumePlayback()
             return .success
         }
-        commands.pauseCommand.addTarget { [weak self] _ in
+        addRemoteTarget(commands.pauseCommand) { [weak self] _ in
             guard let self = self, self.current != nil else { return .noActionableNowPlayingItem }
-            self.player.pause()
+            self.pausePlayback()
             return .success
         }
-        commands.togglePlayPauseCommand.addTarget { [weak self] _ in
+        addRemoteTarget(commands.togglePlayPauseCommand) { [weak self] _ in
             guard let self = self, self.current != nil else { return .noActionableNowPlayingItem }
             if self.player.timeControlStatus == .paused {
                 self.resumePlayback()
             } else {
-                self.player.pause()
+                self.pausePlayback()
             }
             return .success
         }
-        commands.stopCommand.addTarget { [weak self] _ in
+        addRemoteTarget(commands.stopCommand) { [weak self] _ in
             guard let self = self, self.current != nil else { return .noActionableNowPlayingItem }
             self.stopPlayback()
             return .success
         }
-        commands.changePlaybackPositionCommand.addTarget { [weak self] event in
+        addRemoteTarget(commands.changePlaybackPositionCommand) { [weak self] event in
             guard let self = self, self.current != nil,
                   let event = event as? MPChangePlaybackPositionCommandEvent else {
                 return .noActionableNowPlayingItem
@@ -629,6 +650,13 @@ public class LocalMediaPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
             return .success
         }
         setRemoteCommandsEnabled(false)
+    }
+
+    private func addRemoteTarget(
+        _ command: MPRemoteCommand,
+        handler: @escaping (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus
+    ) {
+        remoteTargets.append((command, command.addTarget(handler: handler)))
     }
 
     private func setRemoteCommandsEnabled(_ enabled: Bool) {
@@ -681,6 +709,7 @@ public class LocalMediaPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
 
         current = item
         player.replaceCurrentItem(with: playerItem)
+        wantsPlayback = true
         player.play()
         setRemoteCommandsEnabled(true)
 
@@ -697,7 +726,13 @@ public class LocalMediaPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
             player.seek(to: .zero)
         }
         try? AVAudioSession.sharedInstance().setActive(true)
+        wantsPlayback = true
         player.play()
+    }
+
+    private func pausePlayback() {
+        wantsPlayback = false
+        player.pause()
     }
 
     private func seek(to position: Double) {
@@ -738,6 +773,7 @@ public class LocalMediaPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
         ended = false
         errorMessage = nil
         resumeAfterInterruption = false
+        wantsPlayback = false
         setRemoteCommandsEnabled(false)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
@@ -750,7 +786,7 @@ public class LocalMediaPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
             switch type {
             case .began:
                 // The system has already paused the player.
-                self.resumeAfterInterruption = self.current != nil && !self.ended
+                self.resumeAfterInterruption = self.current != nil && !self.ended && self.wantsPlayback
             case .ended:
                 let shouldResume = AVAudioSession.InterruptionOptions(rawValue: optionsRaw).contains(.shouldResume)
                 if self.resumeAfterInterruption && shouldResume {
@@ -759,6 +795,16 @@ public class LocalMediaPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
                 self.resumeAfterInterruption = false
             @unknown default:
                 break
+            }
+        }
+    }
+
+    @objc private func playerRateChanged(_ notification: Notification) {
+        let reason = notification.userInfo?[AVPlayer.rateDidChangeReasonKey] as? AVPlayer.RateDidChangeReason
+        DispatchQueue.main.async {
+            // An interruption pause has its own reason; a stale pause from before a play sees rate > 0.
+            if reason == .setRateCalled && self.player.rate == 0 {
+                self.wantsPlayback = false
             }
         }
     }
@@ -1162,8 +1208,11 @@ public class LocalMediaPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
         let stubName = stub.lastPathComponent
         let suffix = ".icloud"
         guard stubName.count > suffix.count + 1, stubName.hasSuffix(suffix) else { return nil }
-        let info = (try? Data(contentsOf: stub))
-            .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) } as? [String: Any]
+        // Stubs are a few hundred bytes; don't read a large file that only looks like one.
+        let info = (values.fileSize ?? Int.max) <= LocalMediaPlugin.maxPlaceholderBytes
+            ? (try? Data(contentsOf: stub))
+                .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) } as? [String: Any]
+            : nil
         if info?["NSURLFileResourceTypeKey"] as? String == URLFileResourceType.directory.rawValue {
             return nil
         }
@@ -1171,7 +1220,11 @@ public class LocalMediaPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
         let name = (info?["NSURLNameKey"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? derived
         guard !name.hasPrefix("."), !name.contains("/") else { return nil }
         let url = dir.appendingPathComponent(name, isDirectory: false)
-        let real = try? url.resourceValues(forKeys: [.fileSizeKey, .totalFileSizeKey, .contentModificationDateKey])
+        let real = try? url.resourceValues(forKeys: [
+            .fileSizeKey, .totalFileSizeKey, .contentModificationDateKey, .isUbiquitousItemKey
+        ])
+        // Without a readable stub, only trust the name if the provider knows the real item.
+        guard info != nil || real?.isUbiquitousItem == true else { return nil }
         let size = real?.fileSize ?? real?.totalFileSize ?? (info?["NSURLFileSizeKey"] as? NSNumber)?.intValue ?? 0
         return Placeholder(
             name: name,

@@ -40,6 +40,21 @@ describe("launchFeedback", () => {
     expect(events.filter((e) => e.kind === "launched")).toHaveLength(1);
   });
 
+  it("ignores media started for a launch that was replaced", () => {
+    const first = launchFeedback.begin("nfc");
+    const second = launchFeedback.begin("camera");
+    launchFeedback.mediaStarted(media, first);
+
+    expect(events.some((e) => e.kind === "launched")).toBe(false);
+    launchFeedback.mediaStarted(media, second);
+    expect(events.at(-1)).toEqual({
+      kind: "launched",
+      id: second,
+      source: "camera",
+      media,
+    });
+  });
+
   it("lands on media that starts shortly after the run resolves", () => {
     const id = launchFeedback.begin("shake");
     launchFeedback.resolved(id);
