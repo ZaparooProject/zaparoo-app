@@ -22,14 +22,15 @@ export type WhatsNewAnnouncement = {
 export const WHATS_NEW_ANNOUNCEMENTS: WhatsNewAnnouncement[] = [
   {
     // Store release 2.2.0 build 34, the first native build with the Bluetooth
-    // plugin. Everything else in it already reached builds 30 to 33 as the
-    // 2.1.0 live update.
+    // and local media plugins. Everything else in it already reached builds 30
+    // to 33 as the 2.1.0 live update.
     id: "release-2.2.0",
     version: "2.2.0",
     releaseKeys: ["native:2.2.0+34", "live:2.2.0-ota.1"],
     title: "What's new in v2.2.0",
     items: [
       "Connect to a Zaparoo device over Bluetooth, no Wi-Fi network needed. Needs Zaparoo Core 2.23 or newer.",
+      "Play audio, video and image tokens in the App itself. Add folders and choose where media plays in Settings > Local media. Add #app or #device to a token to choose for that token.",
     ],
   },
   {
