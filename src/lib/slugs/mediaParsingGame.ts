@@ -6,6 +6,7 @@ import {
   collapseDottedInitialisms,
   convertRomanNumerals,
   expandAbbreviationsAndNumbers,
+  expandPeriodRequiredAbbreviations,
   normalizeOrdinals,
   splitAndStripArticles,
   stripEditionAndVersionSuffixes,
@@ -57,6 +58,8 @@ export function parseGame(title: string): string {
   // {2,} threshold. Must happen here so the Roman numeral pass below doesn't
   // see an isolated "V" → "5".
   s = collapseDottedInitialisms(s);
+
+  s = expandPeriodRequiredAbbreviations(s);
 
   // Trim trailing separators so "Bros-" → "Bros" and abbreviation matching
   // works

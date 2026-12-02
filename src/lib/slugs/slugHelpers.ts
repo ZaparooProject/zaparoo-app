@@ -387,6 +387,29 @@ export function collapseDottedInitialisms(s: string): string {
   return s.replace(dottedInitialismRegex, (m) => m.split(".").join(""));
 }
 
+/**
+ * Expands "St.", "No." and "feat." while their periods are still there.
+ * Separator normalization turns periods into spaces, after which they can no
+ * longer be told apart from "st", "no" and "feat". A match that ends the title
+ * is left alone, since its period is more likely the end of a sentence
+ * ("Just Say No.").
+ */
+export function expandPeriodRequiredAbbreviations(s: string): string {
+  if (!s.includes(".")) {
+    return s;
+  }
+  const words = fields(s);
+  let changed = false;
+  for (let i = 0; i < words.length - 1; i++) {
+    const expansion = periodRequiredAbbreviations.get(toLower(words[i]!));
+    if (expansion !== undefined) {
+      words[i] = expansion;
+      changed = true;
+    }
+  }
+  return changed ? words.join(" ") : s;
+}
+
 // checkAbbreviation checks if a lowercase word matches a known abbreviation.
 function checkAbbreviation(lowerWord: string): string | undefined {
   // Period-required abbreviations are checked before stripping the period
@@ -568,9 +591,12 @@ export function convertRomanNumerals(s: string): string {
           continue;
         }
         const endIdx = i + num.pattern.length;
+        // A non-ASCII Latin letter after the numeral means it is part of a
+        // word: "Viña" is not "VI" followed by "ña".
         const atEnd =
           endIdx === runeSlice.length ||
-          !isLatinWordCharForRoman(runeSlice[endIdx]!);
+          (!isLatinWordCharForRoman(runeSlice[endIdx]!) &&
+            !latinScript.test(runeSlice[endIdx]!));
 
         if (atEnd) {
           result += num.replacement;

@@ -75,8 +75,10 @@ export function parseMusic(title: string): string {
 export function stripMusicSceneTags(s: string): string {
   s = trimSpace(s.replace(musicFormatRegex, ""));
   s = trimSpace(s.replace(musicQualityRegex, ""));
-  s = trimSpace(s.replace(musicSourceRegex, ""));
+  // Disc numbers go before source tags, which would otherwise take the "CD"
+  // out of "CD 1" and leave the number behind.
   s = trimSpace(s.replace(musicDiscRegex, ""));
+  s = trimSpace(s.replace(musicSourceRegex, ""));
   s = trimSpace(s.replace(sceneGroupRegex, ""));
   return s;
 }
