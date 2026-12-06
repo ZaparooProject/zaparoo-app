@@ -61,8 +61,13 @@ trap 'rm -rf "$work"' EXIT
 rm -rf "$out"
 mkdir -p "$out"
 
-npm run build:web
+# A bundle built with update checks off can never be replaced by another live
+# update. The shell value overrides any .env file, so always build with checks
+# on, then make sure the build really has them.
+VITE_DISABLE_LIVE_UPDATE_SYNC=false npm run build:web
 [[ -f dist/index.html ]] || fail "dist/index.html is missing"
+! grep -rqF "LiveUpdate: Sync disabled for this build" dist ||
+  fail "the build has live update checks turned off"
 (cd dist && zip -qrX "$out/bundle.zip" .)
 
 checksum=$(sha256 "$out/bundle.zip")

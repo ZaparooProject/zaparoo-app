@@ -78,6 +78,20 @@ describe("release configuration", () => {
     expect(publishScript).toContain("^production-[0-9]+$");
   });
 
+  it("should always publish live updates with update checks on", () => {
+    const publishScript = readProjectFile("scripts/live-update.sh");
+    const liveUpdateHook = readProjectFile("src/hooks/useLiveUpdate.ts");
+    // The publish script looks for this log message to catch a bundle built
+    // with checks off; it must match the hook.
+    const disabledMessage = "LiveUpdate: Sync disabled for this build";
+
+    expect(publishScript).toContain(
+      "VITE_DISABLE_LIVE_UPDATE_SYNC=false npm run build:web",
+    );
+    expect(publishScript).toContain(disabledMessage);
+    expect(liveUpdateHook).toContain(disabledMessage);
+  });
+
   it("should use RevenueCat-compatible Android activity launch mode", () => {
     const androidManifest = readProjectFile(
       "android/app/src/main/AndroidManifest.xml",
