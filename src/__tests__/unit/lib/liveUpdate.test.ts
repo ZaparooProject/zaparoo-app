@@ -136,11 +136,10 @@ describe("checkForLiveUpdate", () => {
       "2.2.0-ota.1-0123456789ab",
     );
 
-    expect(fetchMock.mock.calls[0]?.[0]).toMatch(
-      new RegExp(
-        `^${LIVE_UPDATE_BASE_URL}/${CHANNEL}/manifest\\.json\\?t=\\d+$`,
-      ),
-    );
+    const manifestUrl = String(fetchMock.mock.calls[0]?.[0]);
+    const manifestPrefix = `${LIVE_UPDATE_BASE_URL}/${CHANNEL}/manifest.json?t=`;
+    expect(manifestUrl.startsWith(manifestPrefix)).toBe(true);
+    expect(manifestUrl.slice(manifestPrefix.length)).toMatch(/^\d+$/);
     expect(LiveUpdate.downloadBundle).toHaveBeenCalledWith({
       artifactType: "zip",
       bundleId: "2.2.0-ota.1-0123456789ab",
