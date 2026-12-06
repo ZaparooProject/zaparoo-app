@@ -55,10 +55,22 @@ done
 
 sha256() { openssl dgst -sha256 -r "$1" | cut -d' ' -f1; }
 
-out="$root/live-update-out/$channel"
+# Runs share dist/ and the output folder, so only one may run at a time.
+lock="$root/live-update-out/.lock"
+mkdir -p "$root/live-update-out"
+mkdir "$lock" 2>/dev/null ||
+  fail "another live update run is in progress (or remove $lock if one was killed)"
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-rm -rf "$out"
+trap 'rm -rf "$work" "$lock"' EXIT
+
+# A publish keeps its files private to this run; a dry run leaves them in
+# live-update-out/<channel> for inspection.
+if $dry_run; then
+  out="$root/live-update-out/$channel"
+  rm -rf "$out"
+else
+  out="$work/out"
+fi
 mkdir -p "$out"
 
 # A bundle built with update checks off can never be replaced by another live
