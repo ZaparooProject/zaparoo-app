@@ -164,7 +164,7 @@ describe("useLiveUpdate", () => {
     expect(checkForLiveUpdate).not.toHaveBeenCalled();
   });
 
-  it("should handle a failed check gracefully", async () => {
+  it("should report a failed check as a warning", async () => {
     const { logger } = await import("@/lib/logger");
     const checkError = new Error("Check failed");
     vi.mocked(checkForLiveUpdate).mockRejectedValue(checkError);
@@ -172,9 +172,14 @@ describe("useLiveUpdate", () => {
     renderHook(() => useLiveUpdate(true));
 
     await waitFor(() => {
-      expect(logger.warn).toHaveBeenCalledWith(
+      expect(logger.error).toHaveBeenCalledWith(
         "LiveUpdate: Update check failed",
         checkError,
+        {
+          category: "lifecycle",
+          action: "liveUpdateCheck",
+          severity: "warning",
+        },
       );
     });
   });

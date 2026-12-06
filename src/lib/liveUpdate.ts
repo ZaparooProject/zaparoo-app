@@ -112,10 +112,18 @@ async function fetchManifest(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), MANIFEST_TIMEOUT_MS);
   try {
-    const response = await fetch(
-      `${LIVE_UPDATE_BASE_URL}/${channel}/manifest.json?t=${Date.now()}`,
-      { cache: "no-store", signal: controller.signal },
-    );
+    let response: Response;
+    try {
+      response = await fetch(
+        `${LIVE_UPDATE_BASE_URL}/${channel}/manifest.json?t=${Date.now()}`,
+        { cache: "no-store", signal: controller.signal },
+      );
+    } catch (error) {
+      // Offline or timed out: try again on the next start or resume. Only
+      // failures after the server answers are worth reporting.
+      logger.warn("LiveUpdate: Update server unreachable", error);
+      return null;
+    }
     // No manifest yet means no live update for this build.
     if (response.status === 404) return null;
     if (!response.ok) {
