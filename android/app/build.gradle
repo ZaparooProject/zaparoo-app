@@ -7,6 +7,11 @@ def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
+// An incomplete file fails release builds only, so debug builds and sync still work.
+def keystoreMissingKeys = keystorePropertiesFile.exists()
+    ? ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].findAll { !keystoreProperties[it] }
+    : []
+def releaseSigningReady = keystorePropertiesFile.exists() && keystoreMissingKeys.isEmpty()
 
 android {
     namespace = "dev.wizzo.tapto"
@@ -26,7 +31,7 @@ android {
         }
     }
     signingConfigs {
-        if (keystorePropertiesFile.exists()) {
+        if (releaseSigningReady) {
             release {
                 storeFile rootProject.file(keystoreProperties['storeFile'])
                 storePassword keystoreProperties['storePassword']
@@ -37,7 +42,7 @@ android {
     }
     buildTypes {
         release {
-            if (keystorePropertiesFile.exists()) {
+            if (releaseSigningReady) {
                 signingConfig signingConfigs.release
             }
             minifyEnabled true
@@ -49,6 +54,14 @@ android {
     }
     dataBinding {
         enabled = true
+    }
+}
+
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        if (!keystoreMissingKeys.isEmpty()) {
+            throw new GradleException("android/keystore.properties is missing: ${keystoreMissingKeys.join(', ')}")
+        }
     }
 }
 
