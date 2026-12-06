@@ -57,12 +57,12 @@ describe("release configuration", () => {
     expect(androidVersionCode).toBe(34);
   });
 
-  it("should use versioned Capawesome live update channels", () => {
+  it("should use versioned live update channels", () => {
     const androidGradle = readProjectFile("android/app/build.gradle");
     const iosInfoPlist = readProjectFile("ios/App/App/Info.plist");
     const capacitorConfig = readProjectFile("capacitor.config.ts");
     const packageJson = readPackageJson();
-    const liveUpdateScript = packageJson.scripts["live-update"];
+    const publishScript = readProjectFile("scripts/live-update.sh");
 
     expect(androidGradle).toContain(
       'resValue "string", "capawesome_live_update_default_channel", "production-" + defaultConfig.versionCode',
@@ -70,8 +70,20 @@ describe("release configuration", () => {
     expect(iosInfoPlist).toContain("CapawesomeLiveUpdateDefaultChannel");
     expect(iosInfoPlist).toContain("production-$(CURRENT_PROJECT_VERSION)");
     expect(capacitorConfig).not.toContain('defaultChannel: "production"');
-    expect(liveUpdateScript).toContain("LIVE_UPDATE_CHANNEL");
-    expect(liveUpdateScript).not.toContain("--channel production");
+    expect(packageJson.scripts["live-update"]).toBe(
+      "bash scripts/live-update.sh",
+    );
+    expect(publishScript).toContain("^production-[0-9]+$");
+  });
+
+  it("should check self-hosted live updates only from JS", () => {
+    const capacitorConfig = readProjectFile("capacitor.config.ts");
+
+    // The native background strategy syncs from Capawesome Cloud only.
+    expect(capacitorConfig).toContain('autoUpdateStrategy: "none"');
+    expect(capacitorConfig).not.toMatch(/LiveUpdate: \{[^}]*\bappId:/);
+    expect(capacitorConfig).toContain("readyTimeout: 10000");
+    expect(capacitorConfig).toContain("-----BEGIN PUBLIC KEY-----");
   });
 
   it("should use RevenueCat-compatible Android activity launch mode", () => {
@@ -216,6 +228,10 @@ describe("release configuration", () => {
       "live:2.0.0-ota.4",
       "live:2.0.1-ota.4",
       "live:2.0.2-ota.4",
+      "live:1.14.1-ota.7",
+      "live:2.0.0-ota.5",
+      "live:2.0.1-ota.5",
+      "live:2.0.2-ota.5",
     ]) {
       expect(versionFor(releaseKey)).toBe("2.1.0");
     }
