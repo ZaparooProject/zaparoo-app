@@ -65,8 +65,13 @@ export function useLiveUpdate(appReady: boolean) {
           );
         }
       } catch (error) {
-        // Non-fatal - live updates are optional
-        logger.warn("LiveUpdate: Update check failed", error);
+        // Non-fatal, but a bad manifest or bundle keeps every phone on its
+        // old code, so it goes to Rollbar.
+        logger.error("LiveUpdate: Update check failed", error, {
+          category: "lifecycle",
+          action: "liveUpdateCheck",
+          severity: "warning",
+        });
       } finally {
         checking = false;
       }

@@ -207,6 +207,16 @@ describe("checkForLiveUpdate", () => {
     expect(LiveUpdate.downloadBundle).not.toHaveBeenCalled();
   });
 
+  it("gives up quietly when the update server is unreachable", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+    );
+
+    await expect(checkForLiveUpdate()).resolves.toBeNull();
+    expect(LiveUpdate.downloadBundle).not.toHaveBeenCalled();
+  });
+
   it("fails on an invalid manifest", async () => {
     mockFetch(200, manifest({ url: "https://example.com/x.zip" }));
 

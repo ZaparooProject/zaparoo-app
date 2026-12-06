@@ -299,7 +299,7 @@ There's no "rollback to previous version" command - you always push forward.
 
 ### Update Success Tracking
 
-There is no update dashboard. Bundle downloads show in the bunny.net pull zone statistics for `updates.zaparoo.org`, and the release key of the running bundle is attached to Rollbar reports. Failed checks and downloads are logged as `LiveUpdate: Update check failed`.
+There is no update dashboard. Bundle downloads show in the bunny.net pull zone statistics for `updates.zaparoo.org`, and the release key of the running bundle is attached to Rollbar reports. A check that gets an error response or an invalid manifest, or a download that fails (including its signature check), is reported to Rollbar as a warning, `LiveUpdate: Update check failed`. A phone that can't reach the update server at all is not reported; it tries again on the next start or resume.
 
 ### Error Tracking
 
