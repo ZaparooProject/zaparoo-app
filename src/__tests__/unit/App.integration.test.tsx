@@ -5,6 +5,7 @@ import { LiveUpdate } from "@capawesome/capacitor-live-update";
 import App from "@/App";
 import { PAGE_SCROLL_RESTORATION_SELECTOR } from "@/components/PageFrame";
 import { isNativePluginAvailable } from "@/lib/capacitorBridge";
+import { checkForLiveUpdate } from "@/lib/liveUpdate";
 import { logger } from "@/lib/logger";
 import { useTheme } from "@/components/theme-provider";
 
@@ -95,6 +96,12 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     ),
   };
 });
+
+vi.mock("@/lib/liveUpdate", () => ({
+  checkForLiveUpdate: vi.fn(),
+  recordRolledBackBundle: vi.fn(),
+  stopCloudAutoUpdate: vi.fn(),
+}));
 
 vi.mock("react-hot-toast", () => ({
   default: {
@@ -368,20 +375,19 @@ describe("App Integration", () => {
       currentBundleId: null,
       rollback: false,
     });
-    vi.mocked(LiveUpdate.sync).mockResolvedValue({ nextBundleId: null });
     mockPreferencesState._hasHydrated = false;
 
     const { rerender } = render(<App />);
 
     expect(LiveUpdate.ready).not.toHaveBeenCalled();
-    expect(LiveUpdate.sync).not.toHaveBeenCalled();
+    expect(checkForLiveUpdate).not.toHaveBeenCalled();
 
     mockPreferencesState._hasHydrated = true;
     rerender(<App />);
 
     await waitFor(() => {
       expect(LiveUpdate.ready).toHaveBeenCalledTimes(1);
-      expect(LiveUpdate.sync).toHaveBeenCalledTimes(1);
+      expect(checkForLiveUpdate).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -393,7 +399,7 @@ describe("App Integration", () => {
 
     expect(screen.getByTestId("router")).toBeInTheDocument();
     expect(LiveUpdate.ready).not.toHaveBeenCalled();
-    expect(LiveUpdate.sync).not.toHaveBeenCalled();
+    expect(checkForLiveUpdate).not.toHaveBeenCalled();
   });
 
   it("should accept the live update when preference reads only timed out", async () => {
@@ -403,7 +409,6 @@ describe("App Integration", () => {
       currentBundleId: null,
       rollback: false,
     });
-    vi.mocked(LiveUpdate.sync).mockResolvedValue({ nextBundleId: null });
     mockPreferencesState._preferencesHydrationSucceeded = false;
     mockPreferencesState._preferencesHydrationTimedOut = true;
 
@@ -423,7 +428,6 @@ describe("App Integration", () => {
       currentBundleId: null,
       rollback: false,
     });
-    vi.mocked(LiveUpdate.sync).mockResolvedValue({ nextBundleId: null });
     mockPreferencesState._nfcAvailabilityHydrated = false;
 
     render(<App />);

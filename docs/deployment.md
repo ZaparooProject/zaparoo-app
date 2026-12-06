@@ -62,6 +62,19 @@ For later OTAs on the same native build, increment the OTA sequence (`ota.2`, `o
 
 The displayed version can be any bump, not just a patch. 1.15.0 shipped as a live update on the 1.14.1 build 30 binary: channel `production-30`, release key `live:1.14.1-ota.2`. 2.0.0 ships the same way as the third live update on that binary: channel `production-30`, release key `live:1.14.1-ota.3`. `live:1.14.1-ota.1` stays mapped to the 1.14.1 announcement and `live:1.14.1-ota.2` to 1.15.0. The 2.0.0 store release (native `2.0.0+31`, channel `production-31`, release key `live:2.0.0-ota.1`) reuses the 2.0.0 announcement so people who already received 2.0.0 over the air do not see it again. 2.0.1 (native `2.0.1+32`, channel `production-32`, release key `live:2.0.1-ota.1`) adds iPad support to the iOS target and reuses the same announcement. 2.0.2 (native `2.0.2+33`, channel `production-33`, release key `live:2.0.2-ota.1`) fixes the iOS launch storyboard name that blocked the 2.0.1 upload and reuses the same announcement. 2.0.3 ships as a live update on all four of those binaries: release keys `live:1.14.1-ota.4` (`production-30`), `live:2.0.0-ota.2` (`production-31`), `live:2.0.1-ota.2` (`production-32`) and `live:2.0.2-ota.2` (`production-33`), each built and uploaded separately because the key is baked into the bundle. The next store release must use a version above 2.0.3. 2.1.0 is a live update on the same four builds: channels `production-30` to `production-33`, release keys `live:1.14.1-ota.6`, `live:2.0.0-ota.4`, `live:2.0.1-ota.4` and `live:2.0.2-ota.4`. Those builds have no Bluetooth plugin, so `isBluetoothTransportSupported()` keeps Bluetooth off there.
 
+### Moving Builds 30 to 33 to Self-Hosted Updates
+
+This branch is the 2.1.0 live update plus `src/lib/liveUpdate.ts`, which stops Capawesome Cloud sync on these builds and reads the self-hosted manifest on `updates.zaparoo.org` instead. It ships with release keys `live:1.14.1-ota.7` (`production-30`), `live:2.0.0-ota.5` (`production-31`), `live:2.0.1-ota.5` (`production-32`) and `live:2.0.2-ota.5` (`production-33`), all mapped to the 2.1.0 announcement so nothing new is shown.
+
+Publish from the main checkout (it holds `.env`, `src/firebase.json` and `live-update-private.pem`), one channel at a time, self-hosted first so the manifest already names the release when the Cloud bundle starts checking it:
+
+```bash
+LIVE_UPDATE_CHANNEL=production-30 VITE_RELEASE_KEY=live:1.14.1-ota.7 npm run live-update
+LIVE_UPDATE_CHANNEL=production-30 VITE_RELEASE_KEY=live:1.14.1-ota.7 npm run live-update:cloud
+```
+
+The app skips a manifest whose release key matches the running bundle, so installs that got the bundle from Cloud do not download it again.
+
 ### Pushing a Live Update
 
 ```bash

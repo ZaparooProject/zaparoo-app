@@ -62,7 +62,8 @@ describe("release configuration", () => {
     const iosInfoPlist = readProjectFile("ios/App/App/Info.plist");
     const capacitorConfig = readProjectFile("capacitor.config.ts");
     const packageJson = readPackageJson();
-    const liveUpdateScript = packageJson.scripts["live-update"];
+    const cloudUpdateScript = packageJson.scripts["live-update:cloud"];
+    const publishScript = readProjectFile("scripts/live-update.sh");
 
     expect(androidGradle).toContain(
       'resValue "string", "capawesome_live_update_default_channel", "production-" + defaultConfig.versionCode',
@@ -70,8 +71,11 @@ describe("release configuration", () => {
     expect(iosInfoPlist).toContain("CapawesomeLiveUpdateDefaultChannel");
     expect(iosInfoPlist).toContain("production-$(CURRENT_PROJECT_VERSION)");
     expect(capacitorConfig).not.toContain('defaultChannel: "production"');
-    expect(liveUpdateScript).toContain("LIVE_UPDATE_CHANNEL");
-    expect(liveUpdateScript).not.toContain("--channel production");
+    expect(cloudUpdateScript).toContain('--channel "$LIVE_UPDATE_CHANNEL"');
+    expect(packageJson.scripts["live-update"]).toBe(
+      "bash scripts/live-update.sh",
+    );
+    expect(publishScript).toContain("^production-[0-9]+$");
   });
 
   it("should use RevenueCat-compatible Android activity launch mode", () => {
@@ -216,6 +220,10 @@ describe("release configuration", () => {
       "live:2.0.0-ota.4",
       "live:2.0.1-ota.4",
       "live:2.0.2-ota.4",
+      "live:1.14.1-ota.7",
+      "live:2.0.0-ota.5",
+      "live:2.0.1-ota.5",
+      "live:2.0.2-ota.5",
     ]) {
       expect(versionFor(releaseKey)).toBe("2.1.0");
     }
