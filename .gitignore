@@ -48,3 +48,6 @@ coverage/
 .tanstack/
 docs/plans/
 .worktrees/
+
+# Live update build output
+live-update-out

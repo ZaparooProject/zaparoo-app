@@ -36,7 +36,9 @@ export const WHATS_NEW_ANNOUNCEMENTS: WhatsNewAnnouncement[] = [
   {
     // Live update on every native build that runs 2.0: 1.14.1 build 30,
     // 2.0.0 build 31, 2.0.1 build 32 and 2.0.2 build 33. None of them has the
-    // Bluetooth plugin, so Bluetooth stays off there.
+    // Bluetooth plugin, so Bluetooth stays off there. The second set of keys
+    // is the same release moved to self-hosted live updates, with no
+    // user-facing changes, so it keeps this announcement.
     id: "release-2.1.0",
     version: "2.1.0",
     releaseKeys: [
@@ -44,6 +46,10 @@ export const WHATS_NEW_ANNOUNCEMENTS: WhatsNewAnnouncement[] = [
       "live:2.0.0-ota.4",
       "live:2.0.1-ota.4",
       "live:2.0.2-ota.4",
+      "live:1.14.1-ota.7",
+      "live:2.0.0-ota.5",
+      "live:2.0.1-ota.5",
+      "live:2.0.2-ota.5",
     ],
     title: "What's new in v2.1.0",
     items: [

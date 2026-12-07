@@ -1,5 +1,18 @@
 apply plugin: 'com.android.application'
 
+// Release builds are signed with the Play upload key when android/keystore.properties
+// exists (gitignored; see docs/deployment.md). Without it the release bundle is unsigned.
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+// An incomplete file fails release builds only, so debug builds and sync still work.
+def keystoreMissingKeys = keystorePropertiesFile.exists()
+    ? ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].findAll { !keystoreProperties[it] }
+    : []
+def releaseSigningReady = keystorePropertiesFile.exists() && keystoreMissingKeys.isEmpty()
+
 android {
     namespace = "dev.wizzo.tapto"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -17,8 +30,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (releaseSigningReady) {
+            release {
+                storeFile rootProject.file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            if (releaseSigningReady) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
@@ -28,6 +54,14 @@ android {
     }
     dataBinding {
         enabled = true
+    }
+}
+
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        if (!keystoreMissingKeys.isEmpty()) {
+            throw new GradleException("android/keystore.properties is missing: ${keystoreMissingKeys.join(', ')}")
+        }
     }
 }
 
