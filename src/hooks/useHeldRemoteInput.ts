@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CoreAPI, isHeldInputUnsupportedError } from "@/lib/coreApi";
-import { ConnectionState, useStatusStore } from "@/lib/store";
+import {
+  useLiveCoreControls,
+  type LiveCoreTarget,
+} from "@/hooks/useLiveCoreControls";
 
 // Matches Core's DefaultInputDelay between a tap's key down and key up, so a
 // quick press still lasts long enough for frame-polled programs to see it.
@@ -8,6 +11,8 @@ const MIN_HOLD_MS = 40;
 
 type HeldKey = {
   pointers: Set<number>;
+  target: LiveCoreTarget;
+  session: number;
   generation: number;
   pressedAt: number | null;
   tapped: boolean;
@@ -22,18 +27,18 @@ function wait(ms: number): Promise<void> {
 }
 
 /**
- * Sends Controls remote input to Core. With held input, each key goes down when
- * its first pointer presses and up when its last pointer lifts, so several keys
- * can be held at once. Taps and holds share one queue to keep Core's order.
+ * Sends Controls remote input to the live Core. With held input, each key goes
+ * down when its first pointer presses and up when its last pointer lifts, so
+ * several keys can be held at once. Taps and holds share one queue to keep
+ * Core's order.
  */
 export function useHeldRemoteInput(options: {
   heldInputAvailable: boolean;
-  onDisconnected: () => void;
   onError: (error: unknown) => void;
+  /** Runs after the live Core changed and pending input was dropped. */
+  onInvalidated?: () => void;
 }) {
-  const { heldInputAvailable, onDisconnected, onError } = options;
-  const connected = useStatusStore((state) => state.connected);
-  const connectionState = useStatusStore((state) => state.connectionState);
+  const { heldInputAvailable, onError, onInvalidated } = options;
   const [heldKeys, setHeldKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -41,13 +46,15 @@ export function useHeldRemoteInput(options: {
   const heldRef = useRef(new Map<string, HeldKey>());
   const pointerKeysRef = useRef(new Map<number, string>());
   const generationRef = useRef(0);
+  // Bumped only when the live Core changes. Unmounting keeps the session, so
+  // the releases sent on the way out still reach the Core that holds the keys.
+  const sessionRef = useRef(0);
   const unsupportedRef = useRef(false);
-  const previousConnectionStateRef = useRef(connectionState);
-  const latestRef = useRef({ connected, onDisconnected, onError });
+  const latestRef = useRef({ onError, onInvalidated });
 
   useEffect(() => {
-    latestRef.current = { connected, onDisconnected, onError };
-  }, [connected, onDisconnected, onError]);
+    latestRef.current = { onError, onInvalidated };
+  }, [onError, onInvalidated]);
 
   const publish = useCallback(() => {
     setHeldKeys((current) =>
@@ -56,20 +63,6 @@ export function useHeldRemoteInput(options: {
         : new Set(heldRef.current.keys()),
     );
   }, []);
-
-  const enqueue = useCallback(
-    (getKeys: () => Promise<string | null> | string | null) => {
-      const run = queueRef.current.then(async () => {
-        const keys = await getKeys();
-        if (keys !== null) {
-          await CoreAPI.inputKeyboard({ keys });
-        }
-      });
-      queueRef.current = run.catch(() => undefined);
-      return run;
-    },
-    [],
-  );
 
   // Core releases everything a connection holds when an input request fails
   // or the socket closes, so local state is dropped without sending releases.
@@ -80,27 +73,72 @@ export function useHeldRemoteInput(options: {
     publish();
   }, [publish]);
 
-  const sendTap = useCallback(
-    (keys: string) => {
-      if (!latestRef.current.connected) {
-        latestRef.current.onDisconnected();
-        return;
-      }
-      enqueue(() => keys).catch((error: unknown) => {
-        latestRef.current.onError(error);
+  const handleInvalidated = useCallback(() => {
+    // Nothing queued for the old Core may reach the new one, and the new
+    // socket may reach a Core that can hold keys.
+    sessionRef.current += 1;
+    queueRef.current = Promise.resolve();
+    unsupportedRef.current = false;
+    forgetHeldKeys();
+    latestRef.current.onInvalidated?.();
+  }, [forgetHeldKeys]);
+
+  const controls = useLiveCoreControls(handleInvalidated);
+  const controlsRef = useRef(controls);
+  useEffect(() => {
+    controlsRef.current = controls;
+  }, [controls]);
+
+  const enqueue = useCallback(
+    (
+      session: number,
+      getKeys: () => Promise<string | null> | string | null,
+    ) => {
+      const run = queueRef.current.then(async () => {
+        if (session !== sessionRef.current) return;
+        const keys = await getKeys();
+        if (keys !== null && session === sessionRef.current) {
+          await CoreAPI.inputKeyboard({ keys });
+        }
+      });
+      queueRef.current = run.catch(() => undefined);
+      return run;
+    },
+    [],
+  );
+
+  const reportError = useCallback(
+    (target: LiveCoreTarget, error: unknown) => {
+      if (!controlsRef.current.isCurrentTarget(target)) return;
+      forgetHeldKeys();
+      latestRef.current.onError(error);
+    },
+    [forgetHeldKeys],
+  );
+
+  const sendTapTo = useCallback(
+    (target: LiveCoreTarget, keys: string, session = sessionRef.current) => {
+      enqueue(session, () => keys).catch((error: unknown) => {
+        reportError(target, error);
       });
     },
-    [enqueue],
+    [enqueue, reportError],
+  );
+
+  const sendTap = useCallback(
+    (keys: string) => {
+      const target = controlsRef.current.captureTarget();
+      if (target) sendTapTo(target, keys);
+    },
+    [sendTapTo],
   );
 
   const press = useCallback(
     (keys: string, pointerId: number) => {
-      if (!latestRef.current.connected) {
-        latestRef.current.onDisconnected();
-        return;
-      }
+      const target = controlsRef.current.captureTarget();
+      if (!target) return;
       if (!heldInputAvailable || unsupportedRef.current) {
-        sendTap(keys);
+        sendTapTo(target, keys);
         return;
       }
 
@@ -113,6 +151,8 @@ export function useHeldRemoteInput(options: {
 
       const held: HeldKey = {
         pointers: new Set([pointerId]),
+        target,
+        session: sessionRef.current,
         generation: generationRef.current,
         pressedAt: null,
         tapped: false,
@@ -122,14 +162,13 @@ export function useHeldRemoteInput(options: {
 
       // Handlers attach to the request itself so they settle before a release
       // queued behind it reads `pressedAt`, `tapped` or the generation.
-      enqueue(() => `{press:${holdName(keys)}}`).then(
+      enqueue(held.session, () => `{press:${holdName(keys)}}`).then(
         () => {
           held.pressedAt = Date.now();
         },
         (error: unknown) => {
           if (!isHeldInputUnsupportedError(error)) {
-            forgetHeldKeys();
-            latestRef.current.onError(error);
+            reportError(target, error);
             return;
           }
 
@@ -140,11 +179,11 @@ export function useHeldRemoteInput(options: {
             held.pointers.forEach((id) => pointerKeysRef.current.delete(id));
             publish();
           }
-          sendTap(keys);
+          sendTapTo(target, keys, held.session);
         },
       );
     },
-    [enqueue, forgetHeldKeys, heldInputAvailable, publish, sendTap],
+    [enqueue, heldInputAvailable, publish, reportError, sendTapTo],
   );
 
   const release = useCallback(
@@ -161,7 +200,7 @@ export function useHeldRemoteInput(options: {
       heldRef.current.delete(keys);
       publish();
 
-      enqueue(async () => {
+      enqueue(held.session, async () => {
         if (held.tapped || held.generation !== generationRef.current) {
           return null;
         }
@@ -173,32 +212,15 @@ export function useHeldRemoteInput(options: {
           ? `{release:${holdName(keys)}}`
           : null;
       }).catch((error: unknown) => {
-        forgetHeldKeys();
-        latestRef.current.onError(error);
+        reportError(held.target, error);
       });
     },
-    [enqueue, forgetHeldKeys, publish],
+    [enqueue, publish, reportError],
   );
 
   const releaseAll = useCallback(() => {
-    if (!latestRef.current.connected) {
-      forgetHeldKeys();
-      return;
-    }
     [...pointerKeysRef.current.keys()].forEach(release);
-  }, [forgetHeldKeys, release]);
-
-  useEffect(() => {
-    const previous = previousConnectionStateRef.current;
-    previousConnectionStateRef.current = connectionState;
-    if (previous === connectionState) return;
-
-    // A new socket starts with nothing held and may reach a different Core.
-    unsupportedRef.current = false;
-    if (previous === ConnectionState.CONNECTED) {
-      forgetHeldKeys();
-    }
-  }, [connectionState, forgetHeldKeys]);
+  }, [release]);
 
   useEffect(() => {
     const handleVisibilityChange = () => {
@@ -211,5 +233,5 @@ export function useHeldRemoteInput(options: {
     };
   }, [releaseAll]);
 
-  return { heldKeys, sendTap, press, release, releaseAll };
+  return { controls, heldKeys, sendTap, press, release, releaseAll };
 }

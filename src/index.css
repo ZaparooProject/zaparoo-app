@@ -347,6 +347,15 @@
   gap: 0.5rem;
 }
 
+/* Held input follows pointer down and up, so a press must not turn into a
+   scroll, zoom, text selection or long-press menu. */
+.remote-keyboard-pad[data-hold-input] .wui-button {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 @media (min-width: 1024px) {
   .zap-remote-surface .remote-keyboard-pad {
     flex-direction: row;

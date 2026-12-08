@@ -515,4 +515,47 @@ describe("Button", () => {
       expect(ref.current?.textContent).toBe("Ref test");
     });
   });
+
+  describe("hold-to-repeat props", () => {
+    it("should pass pointer events through without losing click or haptics", () => {
+      const onClick = vi.fn();
+      const onPointerDown = vi.fn();
+      const onPointerUp = vi.fn();
+      const onPointerCancel = vi.fn();
+      const onLostPointerCapture = vi.fn();
+      render(
+        <Button
+          label="Hold"
+          onClick={onClick}
+          onPointerDown={onPointerDown}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerCancel}
+          onLostPointerCapture={onLostPointerCapture}
+        />,
+      );
+      const button = screen.getByRole("button", { name: "Hold" });
+
+      fireEvent.pointerDown(button, { pointerId: 3, pointerType: "touch" });
+      fireEvent.pointerUp(button, { pointerId: 3, pointerType: "touch" });
+      fireEvent.pointerCancel(button, { pointerId: 4 });
+      fireEvent.lostPointerCapture(button, { pointerId: 5 });
+      fireEvent.click(button);
+
+      expect(onPointerDown).toHaveBeenCalledTimes(1);
+      expect(onPointerUp).toHaveBeenCalledTimes(1);
+      expect(onPointerCancel).toHaveBeenCalledTimes(1);
+      expect(onLostPointerCapture).toHaveBeenCalledTimes(1);
+      expect(mockImpact).toHaveBeenCalledWith("light");
+      expect(onClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("should show the pressed state while held unless disabled", () => {
+      const { rerender } = render(<Button label="Hold" held />);
+      const button = screen.getByRole("button", { name: "Hold" });
+      expect(button).toHaveAttribute("data-pressed", "true");
+
+      rerender(<Button label="Hold" held disabled />);
+      expect(button).toHaveAttribute("data-pressed", "false");
+    });
+  });
 });
