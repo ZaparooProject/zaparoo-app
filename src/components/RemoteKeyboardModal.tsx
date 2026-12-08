@@ -239,9 +239,11 @@ type RemotePadButtonProps = {
 };
 
 function RemotePadButton(props: RemotePadButtonProps) {
-  // A pointer press already sent its input, so its click is ignored. Clicks
-  // without one, from a keyboard or screen reader, still send a tap.
+  // A pointer press already sent its input, so the click it produces is
+  // ignored. Keyboard clicks (detail 0) and clicks without a pointer press,
+  // such as screen reader activation, still send a tap.
   const pointerPressedRef = useRef(false);
+  const ignoreClickRef = useRef(false);
 
   if (!props.holdInput) {
     return (
@@ -292,9 +294,15 @@ function RemotePadButton(props: RemotePadButtonProps) {
       }}
       onLostPointerCapture={releasePointer}
       onContextMenu={(event) => event.preventDefault()}
+      onClickCapture={(event) => {
+        // Runs even when the tactile press drops a moved touch's click, so the
+        // pointer press never outlives the click it produced.
+        ignoreClickRef.current = pointerPressedRef.current && event.detail > 0;
+        pointerPressedRef.current = false;
+      }}
       onClick={() => {
-        if (pointerPressedRef.current) {
-          pointerPressedRef.current = false;
+        if (ignoreClickRef.current) {
+          ignoreClickRef.current = false;
           return;
         }
         props.onTap(props.keys);

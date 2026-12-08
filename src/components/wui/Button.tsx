@@ -56,6 +56,8 @@ export interface ButtonProps {
   onPointerCancel?: (event: PointerEvent<HTMLButtonElement>) => void;
   onLostPointerCapture?: (event: PointerEvent<HTMLButtonElement>) => void;
   onContextMenu?: (event: MouseEvent<HTMLButtonElement>) => void;
+  /** Sees every click, including ones the tactile press suppresses. */
+  onClickCapture?: (event: MouseEvent<HTMLButtonElement>) => void;
 }
 
 export const Button = memo(
@@ -155,6 +157,7 @@ export const Button = memo(
         onPointerCancel={props.onPointerCancel}
         onLostPointerCapture={props.onLostPointerCapture}
         onContextMenu={props.onContextMenu}
+        onClickCapture={props.onClickCapture}
       >
         {props.readerStatus ? (
           <>

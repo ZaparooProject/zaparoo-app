@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CoreAPI, isHeldInputUnsupportedError } from "@/lib/coreApi";
+import {
+  CoreAPI,
+  CoreApiError,
+  isHeldInputUnsupportedError,
+} from "@/lib/coreApi";
 import {
   useLiveCoreControls,
   type LiveCoreTarget,
@@ -64,8 +68,9 @@ export function useHeldRemoteInput(options: {
     );
   }, []);
 
-  // Core releases everything a connection holds when an input request fails
-  // or the socket closes, so local state is dropped without sending releases.
+  // Core releases everything a connection holds when it rejects an input
+  // request or the socket closes, so local state is dropped without sending
+  // releases.
   const forgetHeldKeys = useCallback(() => {
     generationRef.current += 1;
     heldRef.current.clear();
@@ -110,7 +115,10 @@ export function useHeldRemoteInput(options: {
   const reportError = useCallback(
     (target: LiveCoreTarget, error: unknown) => {
       if (!controlsRef.current.isCurrentTarget(target)) return;
-      forgetHeldKeys();
+      // Without a reply from Core (a timeout), the request may still have been
+      // applied, so held keys stay tracked and their releases still go out.
+      // Core ignores a release for a key it is not holding.
+      if (error instanceof CoreApiError) forgetHeldKeys();
       latestRef.current.onError(error);
     },
     [forgetHeldKeys],
@@ -162,7 +170,11 @@ export function useHeldRemoteInput(options: {
 
       // Handlers attach to the request itself so they settle before a release
       // queued behind it reads `pressedAt`, `tapped` or the generation.
-      enqueue(held.session, () => `{press:${holdName(keys)}}`).then(
+      enqueue(held.session, () =>
+        held.generation === generationRef.current
+          ? `{press:${holdName(keys)}}`
+          : null,
+      ).then(
         () => {
           held.pressedAt = Date.now();
         },
