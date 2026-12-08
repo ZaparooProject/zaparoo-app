@@ -666,7 +666,7 @@ describe("OnlineDeviceSetup", () => {
     expect(
       screen.getByText("online.features.lastVerified"),
     ).toBeInTheDocument();
-    expect(screen.getByText("online.features.lastAttempt")).toBeInTheDocument();
+    expect(screen.getByText("online.features.lastProblem")).toBeInTheDocument();
   });
 
   it("should show an unknown protection state and attempt status as unknown", async () => {
@@ -715,7 +715,7 @@ describe("OnlineDeviceSetup", () => {
       screen.queryByText("online.features.protection"),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByText("online.features.lastAttempt"),
+      screen.queryByText("online.features.lastProblem"),
     ).not.toBeInTheDocument();
   });
 

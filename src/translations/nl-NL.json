@@ -1169,7 +1169,7 @@
         },
         "recoveryPoints": "Herstelpunten",
         "lastVerified": "Laatst gecontroleerd",
-        "lastAttempt": "Laatste poging",
+        "lastProblem": "Laatste probleem",
         "attemptStatuses": {
           "failed": "Mislukt",
           "skipped": "Overgeslagen",

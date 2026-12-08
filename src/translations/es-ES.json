@@ -1169,7 +1169,7 @@
         },
         "recoveryPoints": "Puntos de restauración",
         "lastVerified": "Última verificación",
-        "lastAttempt": "Último intento",
+        "lastProblem": "Último problema",
         "attemptStatuses": {
           "failed": "Fallido",
           "skipped": "Omitido",

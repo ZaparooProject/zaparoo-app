@@ -748,7 +748,7 @@ function BackupProtectionDetails({
             )}
           </StatRow>
           <StatRow label={t("online.features.recoveryPoints")}>
-            {protection.recoveryPoints}
+            {protection.recoveryPoints.toLocaleString()}
           </StatRow>
           {lastVerified && (
             <StatRow label={t("online.features.lastVerified")}>
@@ -758,7 +758,7 @@ function BackupProtectionDetails({
         </>
       )}
       {lastAttempt && (
-        <StatRow label={t("online.features.lastAttempt")}>
+        <StatRow label={t("online.features.lastProblem")}>
           {getBackupAttemptLabel(lastAttempt, t)}
         </StatRow>
       )}

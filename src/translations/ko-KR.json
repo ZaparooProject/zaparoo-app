@@ -1169,7 +1169,7 @@
         },
         "recoveryPoints": "복원 지점",
         "lastVerified": "마지막 확인",
-        "lastAttempt": "마지막 시도",
+        "lastProblem": "마지막 문제",
         "attemptStatuses": {
           "failed": "실패",
           "skipped": "건너뜀",

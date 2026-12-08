@@ -1169,7 +1169,7 @@
         },
         "recoveryPoints": "恢复点",
         "lastVerified": "上次验证",
-        "lastAttempt": "上次尝试",
+        "lastProblem": "上次问题",
         "attemptStatuses": {
           "failed": "失败",
           "skipped": "已跳过",

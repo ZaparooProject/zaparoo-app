@@ -1169,7 +1169,7 @@
         },
         "recoveryPoints": "復元ポイント",
         "lastVerified": "前回の検証",
-        "lastAttempt": "前回の試行",
+        "lastProblem": "前回の問題",
         "attemptStatuses": {
           "failed": "失敗",
           "skipped": "スキップ",

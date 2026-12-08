@@ -1170,7 +1170,7 @@
         },
         "recoveryPoints": "Recovery points",
         "lastVerified": "Last verified",
-        "lastAttempt": "Last attempt",
+        "lastProblem": "Last problem",
         "attemptStatuses": {
           "failed": "Failed",
           "skipped": "Skipped",
