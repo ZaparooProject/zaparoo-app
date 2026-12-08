@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { act, render, screen, waitFor, within } from "@/test-utils";
 import { NowPlayingCard } from "@/components/home/NowPlayingCard";
-import { CoreAPI } from "@/lib/coreApi";
+import { CoreAPI, CoreApiError } from "@/lib/coreApi";
 import type { MediaMetaResponse } from "@/lib/models";
 import { useStatusStore } from "@/lib/store";
 
@@ -365,18 +365,50 @@ describe("Now Playing preferences", () => {
     );
   });
 
-  it("keeps Favorite available on 2.17 and disables controls when a path cannot be indexed", async () => {
+  it("keeps only Favorite on 2.17", async () => {
     useStatusStore.setState({ coreVersion: "2.17.9" });
-    vi.spyOn(CoreAPI, "mediaMeta").mockRejectedValue(
-      new Error("media not found"),
-    );
+    vi.spyOn(CoreAPI, "mediaMeta").mockResolvedValue(meta(primary.mediaPath));
     render(<NowPlaying {...primary} />);
-    expect(
-      await screen.findByRole("button", { name: "library.addFavorite" }),
-    ).toBeDisabled();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "library.addFavorite" }),
+      ).toBeEnabled(),
+    );
     expect(
       screen.queryByRole("button", { name: "library.addLike" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("hides preferences for media that is not in the media database", async () => {
+    const lookup = vi
+      .spyOn(CoreAPI, "mediaMeta")
+      .mockRejectedValue(new CoreApiError("media not found", 1));
+    render(<NowPlaying {...primary} />);
+    await waitFor(() => expect(lookup).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("group", { name: "scan.mediaPreferences" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText(primary.mediaName)).toBeInTheDocument();
+  });
+
+  it("keeps preferences disabled when metadata fails for another reason", async () => {
+    let fail!: (error: Error) => void;
+    vi.spyOn(CoreAPI, "mediaMeta").mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    render(<NowPlaying {...primary} />);
+    const group = await screen.findByRole("group", {
+      name: "scan.mediaPreferences",
+    });
+    await act(async () => fail(new CoreApiError("database is locked", 1)));
+    expect(group).toBeInTheDocument();
+    expect(
+      within(group).getByRole("button", { name: "library.addFavorite" }),
+    ).toBeDisabled();
   });
 
   it("discards an old path's metadata when active media switches", async () => {
