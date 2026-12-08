@@ -1,9 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { CoreAPI } from "@/lib/coreApi";
 import {
+  entrySystemId,
   fetchLibraryMediaMeta,
   LIBRARY_QUERY_KEYS,
   mediaRefKey,
+  multiDiscFolderPath,
+  multiDiscSetEntries,
   type LibraryDetailFactType,
 } from "@/lib/libraryMedia";
 import { libraryTagDisplayLabel } from "@/lib/libraryTagLabels";
@@ -27,6 +31,36 @@ export function useLibraryMediaMeta(
       return fetchLibraryMediaMeta(entry, systemId, signal);
     },
     enabled: enabled && entry !== null,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+    retry: false,
+  });
+}
+
+/** The discs of a multi-disc entry, read by browsing its folder. */
+export function useLibraryMultiDiscSet(
+  entry: MediaBrowseEntry | null,
+  systemId: string,
+  deviceKey: string,
+  enabled: boolean,
+) {
+  const folder = entry ? multiDiscFolderPath(entry) : null;
+  const system = entry ? entrySystemId(entry, systemId) : "";
+  return useQuery({
+    queryKey: [LIBRARY_QUERY_KEYS.browse, deviceKey, "discSet", system, folder],
+    queryFn: async ({ signal }) => {
+      if (!folder) throw new Error("Multi-disc folder is unavailable");
+      const response = await CoreAPI.mediaBrowse(
+        {
+          path: folder,
+          systems: system ? [system] : undefined,
+          maxResults: 1000,
+        },
+        signal,
+      );
+      return multiDiscSetEntries(response);
+    },
+    enabled: enabled && folder !== null,
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     retry: false,

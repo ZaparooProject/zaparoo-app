@@ -266,6 +266,11 @@
       "gameFamily": "시리즈",
       "arcadeBoard": "아케이드 보드",
       "details": "세부 정보",
+      "discs": "디스크",
+      "discNumber": "디스크 {{number}}",
+      "discDefault": "디스크 {{number}}, 기본으로 실행",
+      "loadingDiscs": "디스크 불러오는 중...",
+      "discsError": "디스크를 불러올 수 없습니다",
       "technicalDetails": "기술 세부 정보",
       "path": "경로",
       "launcher": "런처",
@@ -1800,6 +1805,7 @@
       "profiles": "프로필",
       "mediaRecents": "최근 플레이",
       "mediaHistoryDistinct": "중복 없는 재생 기록",
+      "mediaFolderArt": "멀티 디스크 폴더 아트워크",
       "launchers": "런처 목록"
     },
     "inbox": {

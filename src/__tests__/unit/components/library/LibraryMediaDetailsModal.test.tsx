@@ -1372,6 +1372,117 @@ describe("LibraryMediaDetailsModal", () => {
     expect(mockRequestLibraryImage).not.toHaveBeenCalled();
   });
 
+  describe("multi-disc folders", () => {
+    const FOLDER: MediaBrowseEntry = {
+      mediaId: 72,
+      name: "Disc Saga",
+      path: "/roms/PSX/Disc Saga",
+      type: "directory",
+      systemId: "PSX",
+      multiDisc: true,
+      zapScript: "@PSX/Disc Saga (disc:2)",
+      tags: [{ type: "disc", tag: "2" }],
+      disambiguatingTags: [],
+    };
+    const disc = (number: string, mediaId: number): MediaBrowseEntry => ({
+      mediaId,
+      name: "Disc Saga",
+      path: `/roms/PSX/Disc Saga/Disc Saga (Disc ${number}).chd`,
+      type: "media",
+      systemId: "PSX",
+      tags: [{ type: "disc", tag: number }],
+    });
+
+    beforeEach(() => {
+      vi.spyOn(CoreAPI, "mediaBrowse").mockResolvedValue({
+        path: FOLDER.path,
+        entries: [
+          {
+            name: "Disc Saga",
+            path: "/roms/PSX/Disc Saga/Disc Saga.m3u",
+            type: "media",
+            systemId: "PSX",
+            mediaId: 70,
+          },
+          disc("3", 73),
+          disc("1", 71),
+          disc("2", 72),
+        ],
+        totalFiles: 4,
+      });
+    });
+
+    it("lists the discs in order and launches the one picked", async () => {
+      const user = userEvent.setup();
+      const runSpy = vi.spyOn(CoreAPI, "run").mockResolvedValue();
+      renderModal({ entry: FOLDER, systemId: "PSX" });
+
+      const discs = await screen.findByRole("heading", {
+        name: "library.discs",
+      });
+      const section = discs.closest("section")!;
+      expect(
+        within(section)
+          .getAllByRole("button")
+          .map(
+            (button) => button.getAttribute("aria-label") ?? button.textContent,
+          ),
+      ).toEqual([
+        "library.discNumber",
+        "library.discDefault",
+        "library.discNumber",
+      ]);
+      expect(CoreAPI.mediaBrowse).toHaveBeenCalledWith(
+        { path: FOLDER.path, systems: ["PSX"], maxResults: 1000 },
+        expect.any(AbortSignal),
+      );
+
+      await user.click(within(section).getAllByRole("button")[2]!);
+      const discDialog = await screen.findByRole("dialog");
+      await user.click(
+        within(discDialog).getByRole("button", { name: "library.launch" }),
+      );
+
+      await waitFor(() =>
+        expect(runSpy).toHaveBeenCalledWith({ text: disc("3", 73).path }),
+      );
+      expect(
+        within(discDialog).queryByRole("heading", { name: "library.discs" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("returns to the game when a disc's details close", async () => {
+      const user = userEvent.setup();
+      const { props } = renderModal({ entry: FOLDER, systemId: "PSX" });
+
+      await user.click(
+        await screen.findByRole("button", { name: "library.discDefault" }),
+      );
+      const discDialog = await screen.findByRole("dialog");
+      expect(
+        within(discDialog).queryByRole("heading", { name: "library.discs" }),
+      ).not.toBeInTheDocument();
+      await user.click(
+        within(discDialog).getAllByRole("button", { name: "nav.close" })[0]!,
+      );
+
+      expect(
+        await screen.findByRole("heading", { name: "library.discs" }),
+      ).toBeInTheDocument();
+      expect(props.close).not.toHaveBeenCalled();
+    });
+
+    it("hides the section for media that is not a disc set", async () => {
+      renderModal();
+
+      await screen.findByRole("dialog", { name: "Super Game" });
+      expect(CoreAPI.mediaBrowse).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole("heading", { name: "library.discs" }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   it("should disable launch while disconnected", async () => {
     useStatusStore.getState().setConnectionState(ConnectionState.DISCONNECTED);
     renderModal();

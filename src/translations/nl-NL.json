@@ -266,6 +266,11 @@
       "gameFamily": "Serie",
       "arcadeBoard": "Arcadebord",
       "details": "Details",
+      "discs": "Discs",
+      "discNumber": "Disc {{number}}",
+      "discDefault": "Disc {{number}}, start standaard",
+      "loadingDiscs": "Discs laden...",
+      "discsError": "Kan discs niet laden",
       "technicalDetails": "Technische details",
       "path": "Pad",
       "launcher": "Launcher",
@@ -1800,6 +1805,7 @@
       "profiles": "Profielen",
       "mediaRecents": "Recent gespeeld",
       "mediaHistoryDistinct": "Afspeelgeschiedenis zonder duplicaten",
+      "mediaFolderArt": "Mapillustraties voor meerdere discs",
       "launchers": "Launcherlijst"
     },
     "inbox": {

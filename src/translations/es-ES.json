@@ -266,6 +266,11 @@
       "gameFamily": "Serie",
       "arcadeBoard": "Placa arcade",
       "details": "Detalles",
+      "discs": "Discos",
+      "discNumber": "Disco {{number}}",
+      "discDefault": "Disco {{number}}, se inicia por defecto",
+      "loadingDiscs": "Cargando discos...",
+      "discsError": "No se pudieron cargar los discos",
       "technicalDetails": "Detalles técnicos",
       "path": "Ruta",
       "launcher": "Lanzador",
@@ -1800,6 +1805,7 @@
       "profiles": "Perfiles",
       "mediaRecents": "Jugado recientemente",
       "mediaHistoryDistinct": "Historial de reproducción sin duplicados",
+      "mediaFolderArt": "Ilustraciones de carpetas multidisco",
       "launchers": "Lista de lanzadores"
     },
     "inbox": {

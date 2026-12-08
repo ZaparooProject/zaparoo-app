@@ -179,6 +179,36 @@ describe("Library image disk cache", () => {
     expect(imageSpy).toHaveBeenCalledTimes(1);
   });
 
+  it("should not reuse a multi-disc folder's art after its launch disc changes", async () => {
+    const imageSpy = vi.spyOn(CoreAPI, "mediaImage").mockResolvedValue({
+      contentType: "image/webp",
+      extension: "webp",
+      data: "AAAA",
+      typeTag: "property:image-boxart",
+    });
+    const folder = (mediaId: number) => ({
+      mediaId,
+      name: "Disc Saga",
+      path: "/roms/PSX/Disc Saga",
+      type: "directory" as const,
+      systemId: "PSX",
+      multiDisc: true,
+    });
+    const options = {
+      deviceKey: "device-a",
+      maxSize: 128,
+      priority: "thumbnail" as const,
+    };
+
+    await requestLibraryImage(folder(71), "PSX", options);
+    await flushLibraryImageCacheWrites();
+    await requestLibraryImage(folder(71), "PSX", options);
+    expect(imageSpy).toHaveBeenCalledTimes(1);
+
+    await requestLibraryImage(folder(72), "PSX", options);
+    expect(imageSpy).toHaveBeenCalledTimes(2);
+  });
+
   it("should evict least-recently-used entries to satisfy both limits", () => {
     const evictions = selectLibraryImageCacheEvictions(
       [

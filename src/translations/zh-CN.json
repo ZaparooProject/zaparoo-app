@@ -266,6 +266,11 @@
       "gameFamily": "系列",
       "arcadeBoard": "街机基板",
       "details": "详细信息",
+      "discs": "光盘",
+      "discNumber": "光盘 {{number}}",
+      "discDefault": "光盘 {{number}}，默认启动",
+      "loadingDiscs": "正在加载光盘...",
+      "discsError": "无法加载光盘",
       "technicalDetails": "技术详细信息",
       "path": "路径",
       "launcher": "启动器",
@@ -1800,6 +1805,7 @@
       "profiles": "个人资料",
       "mediaRecents": "最近玩过",
       "mediaHistoryDistinct": "去重的播放历史",
+      "mediaFolderArt": "多光盘文件夹封面",
       "launchers": "启动器列表"
     },
     "inbox": {

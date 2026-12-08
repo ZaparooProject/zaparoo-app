@@ -423,6 +423,11 @@ export interface MediaBrowseEntry {
   disambiguatingTags?: TagInfo[];
   hasCover?: boolean;
   /**
+   * A directory standing for several discs of one game. Its launch fields
+   * point at one disc; browse its `path` to list the others.
+   */
+  multiDisc?: boolean;
+  /**
    * Set by the app on entries for files on this device rather than on Core
    * (src/lib/localPlayback/library.ts). Core never sends it.
    */
@@ -525,6 +530,8 @@ export interface SearchResultGame {
   zapScript?: string;
   tags: TagInfo[];
   disambiguatingTags?: TagInfo[];
+  /** Stands for a multi-disc folder; `path` is the disc it launches. */
+  multiDisc?: boolean;
   /** A file on this device; set by the app, never by Core. */
   local?: true;
 }

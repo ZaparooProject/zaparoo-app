@@ -266,6 +266,11 @@
       "gameFamily": "Série",
       "arcadeBoard": "Carte d’arcade",
       "details": "Détails",
+      "discs": "Disques",
+      "discNumber": "Disque {{number}}",
+      "discDefault": "Disque {{number}}, lancé par défaut",
+      "loadingDiscs": "Chargement des disques...",
+      "discsError": "Impossible de charger les disques",
       "technicalDetails": "Détails techniques",
       "path": "Chemin",
       "launcher": "Lanceur",
@@ -1800,6 +1805,7 @@
       "profiles": "Profils",
       "mediaRecents": "Joués récemment",
       "mediaHistoryDistinct": "Historique de lecture dédupliqué",
+      "mediaFolderArt": "Illustrations des dossiers multidisques",
       "launchers": "Liste des lanceurs"
     },
     "inbox": {

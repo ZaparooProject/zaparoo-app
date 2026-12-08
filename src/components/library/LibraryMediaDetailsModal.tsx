@@ -11,6 +11,7 @@ import {
 import {
   useLibraryFactValueLabel,
   useLibraryMediaMeta,
+  useLibraryMultiDiscSet,
 } from "@/components/library/useLibraryMediaFacts";
 import { CoreAPI, logRunFailure } from "@/lib/coreApi";
 import { logger } from "@/lib/logger";
@@ -88,6 +89,7 @@ export function LibraryMediaDetailsModal(props: {
   const [resolvedWritePath, setResolvedWritePath] = useState<string | null>(
     null,
   );
+  const [activeDisc, setActiveDisc] = useState<MediaBrowseEntry | null>(null);
   const launchControllerRef = useRef<AbortController | null>(null);
   const writeControllerRef = useRef<AbortController | null>(null);
   const [retainedSelection, setRetainedSelection] = useState<{
@@ -126,6 +128,13 @@ export function LibraryMediaDetailsModal(props: {
     props.deviceKey,
     props.isOpen && !isLocal,
   );
+  const discSetQuery = useLibraryMultiDiscSet(
+    entry,
+    systemId,
+    props.deviceKey,
+    props.isOpen && !isLocal,
+  );
+  const discs = discSetQuery.data ?? [];
   const writeAvailable = useNfcWriteAvailable(props.deviceKey, props.isOpen);
   const metadata = metadataQuery.data?.media;
   const metadataWritePath =
@@ -170,6 +179,7 @@ export function LibraryMediaDetailsModal(props: {
     setPreparingWrite(false);
     setWriteOptionsOpen(false);
     setResolvedWritePath(null);
+    setActiveDisc(null);
     launchControllerRef.current?.abort();
     launchControllerRef.current = null;
     writeControllerRef.current?.abort();
@@ -184,6 +194,7 @@ export function LibraryMediaDetailsModal(props: {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- External parent closure resets transient write state.
     setPreparingWrite(false);
     setWriteOptionsOpen(false);
+    setActiveDisc(null);
   }, [props.isOpen]);
 
   useEffect(
@@ -403,7 +414,8 @@ export function LibraryMediaDetailsModal(props: {
       <SlideModal
         isOpen={
           props.isOpen &&
-          (props.docked || (!writeOptionsOpen && !deckFlow.pickerOpen))
+          (props.docked ||
+            (!writeOptionsOpen && !deckFlow.pickerOpen && !activeDisc))
         }
         presentation={props.docked ? "pane" : "modal"}
         suspendWhenCovered
@@ -460,6 +472,55 @@ export function LibraryMediaDetailsModal(props: {
               </p>
             )}
 
+            {discSetQuery.isLoading && (
+              <DelayedLoading>
+                <InlineLoading
+                  label={t("library.loadingDiscs")}
+                  className="py-0"
+                />
+              </DelayedLoading>
+            )}
+            {discSetQuery.isError && (
+              <EmptyState
+                size="compact"
+                title={t("library.discsError")}
+                action={
+                  <Button
+                    label={t("library.tryAgain")}
+                    variant="outline"
+                    onClick={() => void discSetQuery.refetch()}
+                  />
+                }
+              />
+            )}
+            {discs.length > 1 && (
+              <section className="flex flex-col gap-3">
+                <h2 className="text-lg font-semibold">{t("library.discs")}</h2>
+                <div className="flex flex-wrap gap-2">
+                  {discs.map((disc) => {
+                    const launchesByDefault =
+                      entry.mediaId !== undefined &&
+                      disc.entry.mediaId === entry.mediaId;
+                    return (
+                      <Button
+                        key={disc.entry.path}
+                        label={t("library.discNumber", {
+                          number: disc.number,
+                        })}
+                        aria-label={
+                          launchesByDefault
+                            ? t("library.discDefault", { number: disc.number })
+                            : undefined
+                        }
+                        variant={launchesByDefault ? "secondary" : "outline"}
+                        onClick={() => setActiveDisc(disc.entry)}
+                      />
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
             <LibraryMediaFacts
               target={linkTarget}
               systemName={resolvedSystemName}
@@ -492,6 +553,17 @@ export function LibraryMediaDetailsModal(props: {
         )}
       </SlideModal>
       <LibraryAddToDeckModals flow={deckFlow} />
+      {discs.length > 1 && (
+        <LibraryMediaDetailsModal
+          isOpen={props.isOpen && activeDisc !== null}
+          close={() => setActiveDisc(null)}
+          entry={activeDisc}
+          systemId={systemId}
+          deviceKey={props.deviceKey}
+          context={props.context}
+          returnOwner={props.returnOwner}
+        />
+      )}
       {writeOptionsModalOpen && (
         <MediaWriteTargetModal
           isOpen={writeOptionsModalOpen}

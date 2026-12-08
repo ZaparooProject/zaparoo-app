@@ -1,4 +1,6 @@
 import { CoreAPI, isRequestCancelledError } from "@/lib/coreApi";
+import { isCoreFeatureAvailable } from "@/lib/featureGates";
+import { useStatusStore } from "@/lib/store";
 import { filenameFromPath } from "@/lib/path";
 import { getDefaultMediaWriteValue } from "@/lib/mediaWriteTarget";
 import type {
@@ -131,13 +133,111 @@ export function mediaRefForEntry(
   return { system, path };
 }
 
+/**
+ * The folder a multi-disc entry stands for. Browse entries carry it as their
+ * path; search results carry the launch disc, whose parent is the folder.
+ */
+export function multiDiscFolderPath(entry: MediaBrowseEntry): string | null {
+  if (!entry.multiDisc || entry.local) return null;
+  const path = nonEmpty(entry.path);
+  if (!path || path.includes("://")) return null;
+  if (entry.type === "directory") return path;
+  if (entry.type !== "media") return null;
+  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  return cut > 0 ? path.slice(0, cut) : null;
+}
+
+export interface LibraryDisc {
+  entry: MediaBrowseEntry;
+  number: string;
+}
+
+function discTagValue(entry: MediaBrowseEntry): string | null {
+  const tag = [...(entry.tags ?? []), ...(entry.disambiguatingTags ?? [])].find(
+    (candidate) => candidate.type.trim().toLowerCase() === "disc",
+  );
+  return nonEmpty(tag?.tag);
+}
+
+/**
+ * The discs listed by browsing a multi-disc folder, in disc order. Files
+ * without a disc number, such as an .m3u playlist, are left out.
+ */
+export function multiDiscSetEntries(
+  response: MediaBrowseResponse,
+): LibraryDisc[] {
+  return response.entries
+    .flatMap((entry) => {
+      if (entry.type !== "media") return [];
+      const number = discTagValue(entry);
+      return number ? [{ entry, number }] : [];
+    })
+    .sort(
+      (a, b) =>
+        a.number.localeCompare(b.number, undefined, { numeric: true }) ||
+        a.entry.path.localeCompare(b.entry.path, undefined, { numeric: true }),
+    );
+}
+
+function folderArtSupported(): boolean {
+  return isCoreFeatureAvailable(
+    "mediaFolderArt",
+    useStatusStore.getState().coreVersion,
+  );
+}
+
+/**
+ * Names a multi-disc folder together with the disc it launches, so Core
+ * serves the folder's own art and metadata ahead of the disc's.
+ */
+function multiDiscMediaRef(
+  entry: MediaBrowseEntry,
+  fallbackSystemId: string,
+): MediaMetaParams | null {
+  const folder = multiDiscFolderPath(entry);
+  const system = entrySystemId(entry, fallbackSystemId);
+  if (!folder || !system || entry.mediaId === undefined) return null;
+  if (!folderArtSupported()) return null;
+  return { mediaId: entry.mediaId, system, path: folder };
+}
+
+/**
+ * Image request target. Older Cores reject a mediaId mixed with a path, and
+ * given the folder path alone serve its art, then the first disc's.
+ */
+export function mediaImageRefForEntry(
+  entry: MediaBrowseEntry,
+  fallbackSystemId: string,
+): MediaMetaParams | null {
+  const combined = multiDiscMediaRef(entry, fallbackSystemId);
+  if (combined) return combined;
+  const folder = multiDiscFolderPath(entry);
+  const system = entrySystemId(entry, fallbackSystemId);
+  if (folder && system) return { system, path: folder };
+  return mediaRefForEntry(entry, fallbackSystemId);
+}
+
+/**
+ * Metadata request target. Below the folder-art gate a folder path alone
+ * would describe the first disc rather than the one the entry launches.
+ */
+export function mediaMetaRefForEntry(
+  entry: MediaBrowseEntry,
+  fallbackSystemId: string,
+): MediaMetaParams | null {
+  return (
+    multiDiscMediaRef(entry, fallbackSystemId) ??
+    mediaRefForEntry(entry, fallbackSystemId)
+  );
+}
+
 export async function fetchLibraryMediaMeta(
   entry: MediaBrowseEntry,
   fallbackSystemId: string,
   signal?: AbortSignal,
   api: Pick<LibraryMediaApi, "mediaMeta"> = CoreAPI,
 ): Promise<MediaMetaResponse> {
-  const primary = mediaRefForEntry(entry, fallbackSystemId);
+  const primary = mediaMetaRefForEntry(entry, fallbackSystemId);
   if (!primary) throw new Error("Media reference is unavailable");
   try {
     return await api.mediaMeta(primary, signal);
@@ -227,6 +327,7 @@ export function searchResultToBrowseEntry(
     relativePath: result.relativePath,
     tags: result.tags,
     disambiguatingTags: result.disambiguatingTags,
+    ...(result.multiDisc ? { multiDisc: true } : {}),
     ...(result.local ? { local: true as const, hasCover: false } : {}),
   };
 }
@@ -762,7 +863,7 @@ export async function resolveLibraryLaunchText(
   }
   if (!isMediaCapableEntry(entry)) return null;
 
-  const ref = mediaRefForEntry(entry, fallbackSystemId);
+  const ref = mediaMetaRefForEntry(entry, fallbackSystemId);
   if (ref) {
     try {
       const result: MediaMetaResponse = await api.mediaMeta(ref, signal);
