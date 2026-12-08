@@ -24,6 +24,8 @@ import { logger } from "@/lib/logger";
 import { useStatusStore } from "@/lib/store";
 import {
   ClientCapability,
+  type BackupAttempt,
+  type BackupProtection,
   type BackupStatusEntry,
   type ClientsCurrentResponse,
   type RemoteControlState,
@@ -34,6 +36,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useCoreSettingsQueryKey } from "@/hooks/useCoreSettingsUpdate";
 import { formatAppDate } from "@/lib/formatDate";
+import { StatRow } from "@/components/StatRow";
 
 interface OnlineDeviceSetupProps {
   connected: boolean;
@@ -286,6 +289,13 @@ export function OnlineDeviceSetup({
       </span>
     </div>
   );
+  const backupStatusDetails =
+    remoteStatus?.protection || remoteStatus?.lastAttempt ? (
+      <BackupProtectionDetails
+        protection={remoteStatus.protection}
+        lastAttempt={remoteStatus.lastAttempt}
+      />
+    ) : null;
 
   const remoteStatusRow = remoteControlFeature.available ? (
     <div className="-mt-1 flex flex-col gap-1 pb-2">
@@ -590,6 +600,7 @@ export function OnlineDeviceSetup({
                         </div>
                       )}
                       {backupStatusRow}
+                      {backupStatusDetails}
                     </div>
                   </>
                 )}
@@ -632,6 +643,7 @@ export function OnlineDeviceSetup({
                     {t("online.features.automaticBackupSummary")}
                   </p>
                   {backupStatusRow}
+                  {backupStatusDetails}
                 </div>
                 <p className="text-muted-foreground text-sm">
                   {t("online.features.adminRequired")}
@@ -700,4 +712,77 @@ function getBackupStatusLabel(
     return t("online.features.lastBackup", { date: lastSuccess });
   }
   return t("online.features.neverBackedUp");
+}
+
+const PROTECTION_STATES = new Set([
+  "never",
+  "removed",
+  "failed",
+  "stale",
+  "protected",
+]);
+const ATTEMPT_STATUSES = new Set(["failed", "skipped"]);
+
+/** The Online service's view of this device's cloud backups. */
+function BackupProtectionDetails({
+  protection,
+  lastAttempt,
+}: {
+  protection?: BackupProtection;
+  lastAttempt?: BackupAttempt;
+}) {
+  const { t } = useTranslation();
+  const lastVerified = formatAppDate(protection?.lastVerifiedAt);
+
+  return (
+    <div className="flex flex-col gap-1">
+      {protection && (
+        <>
+          <StatRow label={t("online.features.protection")}>
+            {t(
+              `online.features.protectionStates.${
+                PROTECTION_STATES.has(protection.state)
+                  ? protection.state
+                  : "unknown"
+              }`,
+            )}
+          </StatRow>
+          <StatRow label={t("online.features.recoveryPoints")}>
+            {protection.recoveryPoints}
+          </StatRow>
+          {lastVerified && (
+            <StatRow label={t("online.features.lastVerified")}>
+              {lastVerified}
+            </StatRow>
+          )}
+        </>
+      )}
+      {lastAttempt && (
+        <StatRow label={t("online.features.lastAttempt")}>
+          {getBackupAttemptLabel(lastAttempt, t)}
+        </StatRow>
+      )}
+    </div>
+  );
+}
+
+function getBackupAttemptLabel(
+  attempt: BackupAttempt,
+  t: ReturnType<typeof useTranslation>["t"],
+): string {
+  const status = t(
+    `online.features.attemptStatuses.${
+      ATTEMPT_STATUSES.has(attempt.status) ? attempt.status : "unknown"
+    }`,
+  );
+  const label = attempt.reason
+    ? t("online.features.attemptWithReason", {
+        status,
+        reason: attempt.reason.replace(/_/g, " "),
+      })
+    : status;
+  const date = formatAppDate(attempt.at);
+  return date
+    ? t("online.features.attemptWithDate", { attempt: label, date })
+    : label;
 }

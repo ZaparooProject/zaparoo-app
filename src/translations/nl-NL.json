@@ -1158,6 +1158,25 @@
         "lastBackup": "Laatste back-up {{date}}",
         "neverBackedUp": "Nog geen back-up gemaakt",
         "notConfigured": "Niet geconfigureerd",
+        "protection": "Bescherming",
+        "protectionStates": {
+          "never": "Nooit geback-upt",
+          "removed": "Back-ups verwijderd",
+          "failed": "Laatste back-up mislukt",
+          "stale": "Verouderd",
+          "protected": "Beschermd",
+          "unknown": "Onbekend"
+        },
+        "recoveryPoints": "Herstelpunten",
+        "lastVerified": "Laatst gecontroleerd",
+        "lastAttempt": "Laatste poging",
+        "attemptStatuses": {
+          "failed": "Mislukt",
+          "skipped": "Overgeslagen",
+          "unknown": "Onbekend"
+        },
+        "attemptWithReason": "{{status}} ({{reason}})",
+        "attemptWithDate": "{{attempt}}, {{date}}",
         "remoteStates": {
           "unknown": "Onbekend",
           "disabled": "Uit",

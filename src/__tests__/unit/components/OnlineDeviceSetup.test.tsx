@@ -635,6 +635,90 @@ describe("OnlineDeviceSetup", () => {
     ).toBeInTheDocument();
   });
 
+  it("should show the service's backup protection and last attempt", async () => {
+    mockUseDeviceLinking.mockReturnValue({
+      state: "linked",
+      linkDevice: vi.fn(),
+    });
+    mockBackupStatus.mockResolvedValue(
+      backupStatus({
+        lastStatus: "success",
+        lastSuccessAt: "2030-01-01T00:00:00Z",
+        protection: {
+          state: "protected",
+          recoveryPoints: 12,
+          lastVerifiedAt: "2030-01-02T00:00:00Z",
+        },
+        lastAttempt: {
+          at: "2030-01-03T00:00:00Z",
+          status: "skipped",
+          reason: "quota_exceeded",
+        },
+      }),
+    );
+
+    render(<OnlineDeviceSetup connected warpActive />);
+
+    expect(
+      await screen.findByText("online.features.protectionStates.protected"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("12")).toBeInTheDocument();
+    expect(
+      screen.getByText("online.features.lastVerified"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("online.features.lastAttempt")).toBeInTheDocument();
+  });
+
+  it("should show an unknown protection state and attempt status as unknown", async () => {
+    mockUseDeviceLinking.mockReturnValue({
+      state: "linked",
+      linkDevice: vi.fn(),
+    });
+    mockBackupStatus.mockResolvedValue(
+      backupStatus({
+        protection: { state: "quarantined", recoveryPoints: 0 },
+        lastAttempt: { at: "not a date", status: "deferred", reason: "" },
+      }),
+    );
+
+    render(<OnlineDeviceSetup connected warpActive />);
+
+    expect(
+      await screen.findByText("online.features.protectionStates.unknown"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("online.features.attemptStatuses.unknown"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("online.features.lastVerified"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("should not show protection details when Core does not send them", async () => {
+    mockUseDeviceLinking.mockReturnValue({
+      state: "linked",
+      linkDevice: vi.fn(),
+    });
+    mockBackupStatus.mockResolvedValue(
+      backupStatus({
+        lastStatus: "success",
+        lastSuccessAt: "2030-01-01T00:00:00Z",
+      }),
+    );
+
+    render(<OnlineDeviceSetup connected warpActive />);
+
+    expect(
+      await screen.findByText("online.features.lastBackup"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("online.features.protection"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("online.features.lastAttempt"),
+    ).not.toBeInTheDocument();
+  });
+
   describe("on Core 2.18", () => {
     beforeEach(() => {
       useStatusStore.setState({ connected: true, coreVersion: "2.18.0" });

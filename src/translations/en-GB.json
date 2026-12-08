@@ -1159,6 +1159,25 @@
         "lastBackup": "Last backup {{date}}",
         "neverBackedUp": "Not backed up yet",
         "notConfigured": "Not configured",
+        "protection": "Protection",
+        "protectionStates": {
+          "never": "Never backed up",
+          "removed": "Backups removed",
+          "failed": "Last backup failed",
+          "stale": "Out of date",
+          "protected": "Protected",
+          "unknown": "Unknown"
+        },
+        "recoveryPoints": "Recovery points",
+        "lastVerified": "Last verified",
+        "lastAttempt": "Last attempt",
+        "attemptStatuses": {
+          "failed": "Failed",
+          "skipped": "Skipped",
+          "unknown": "Unknown"
+        },
+        "attemptWithReason": "{{status}} ({{reason}})",
+        "attemptWithDate": "{{attempt}}, {{date}}",
         "remoteStates": {
           "unknown": "Unknown",
           "disabled": "Off",
