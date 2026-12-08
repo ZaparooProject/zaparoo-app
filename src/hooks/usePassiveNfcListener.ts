@@ -3,6 +3,7 @@ import { Capacitor, PluginListenerHandle } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { Nfc, NfcTagScannedEvent } from "@capawesome-team/capacitor-nfc";
 import { useStatusStore } from "@/lib/store";
+import { connectionManager } from "@/lib/transport";
 import { usePreferencesStore } from "@/lib/preferencesStore";
 import { sessionManager, readNfcEvent } from "@/lib/nfc";
 import { runToken } from "@/lib/tokenOperations";
@@ -136,7 +137,9 @@ export function usePassiveNfcListener() {
         (open) => setProPurchaseModalOpen(open, "nfc"),
         false, // unsafe
         false, // override
-        true, // canQueueCommands - allow queuing if reconnecting
+        // Queue for Core only after this session connected to it (a short
+        // drop); with no Core yet the app can play a local match instead.
+        connectionManager.getActiveConnection()?.hasData ?? false,
         false, // requiresLaunch - respect launchOnScan setting
         { source: "passive" },
       ).catch((error) => {
