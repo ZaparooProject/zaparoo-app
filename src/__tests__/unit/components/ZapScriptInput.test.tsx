@@ -183,7 +183,7 @@ describe("ZapScriptInput", () => {
       ).toBeEnabled();
     });
 
-    it("should stay disabled offline for a script meant for the device", () => {
+    it("should run offline in the app when no device can take the script", () => {
       act(() => {
         useStatusStore.getState().setConnected(false);
         useLocalPlaybackStore.setState({
@@ -205,6 +205,18 @@ describe("ZapScriptInput", () => {
       render(
         <ZapScriptInput value="@Audio/The Long Road" setValue={vi.fn()} />,
       );
+
+      expect(
+        screen.getByRole("button", { name: "create.custom.runZapScript" }),
+      ).toBeEnabled();
+    });
+
+    it("should stay disabled offline for a script the app can't play", () => {
+      act(() => {
+        useStatusStore.getState().setConnected(false);
+      });
+
+      render(<ZapScriptInput value="@SNES/Super Metroid" setValue={vi.fn()} />);
 
       expect(
         screen.getByRole("button", { name: "create.custom.runZapScript" }),

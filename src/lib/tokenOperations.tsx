@@ -109,7 +109,13 @@ export const runToken = async (
       }
     }
 
-    void runLocally(text, { source, onError }).then(
+    // With nowhere to send it (not connected and not queueing), a token the
+    // app can play plays here instead of only being stored.
+    void runLocally(text, {
+      source,
+      onError,
+      coreReachable: connected || canQueueCommands,
+    }).then(
       ({ result, error }) => {
         if (result === "device") {
           sendToDevice();

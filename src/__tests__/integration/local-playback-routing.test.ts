@@ -6,9 +6,10 @@ import { CoreAPI } from "@/lib/coreApi";
 import { launchFeedback, type LaunchFeedbackEvent } from "@/lib/launchFeedback";
 import { LocalMedia } from "@/lib/localMedia";
 import { __setLocalMediaIndex } from "@/lib/__mocks__/localMedia";
-import { runLocally } from "@/lib/localPlayback/route";
+import { runLocally, runScript } from "@/lib/localPlayback/route";
 import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
 import { usePreferencesStore } from "@/lib/preferencesStore";
+import { useStatusStore } from "@/lib/store";
 import { runToken } from "@/lib/tokenOperations";
 
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
@@ -16,7 +17,7 @@ vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
 const SONG_URI = "content://media/Music/Artist/Some Song.mp3";
 const PHOTO_URI = "content://media/Pictures/Beach Day.jpg";
 
-function scan(text: string, connected = true) {
+function scan(text: string, connected = true, canQueueCommands = true) {
   return runToken(
     "",
     text,
@@ -26,7 +27,7 @@ function scan(text: string, connected = true) {
     vi.fn(),
     false,
     false,
-    true,
+    canQueueCommands,
     false,
     { source: "nfc" },
   );
@@ -135,9 +136,41 @@ describe("local playback routing", () => {
     expect(CoreAPI.run).not.toHaveBeenCalled();
   });
 
-  it("keeps a token for the device while it is disconnected", async () => {
+  it("keeps a token for the device during a short drop", async () => {
     await scan("@Audio/Some Song", false);
     expect(LocalMedia.play).not.toHaveBeenCalled();
+  });
+
+  it("plays in the app when there is no device to send it to", async () => {
+    await expect(scan("@Audio/Some Song", false, false)).resolves.toBe(true);
+    expect(LocalMedia.play).toHaveBeenCalledOnce();
+    expect(CoreAPI.run).not.toHaveBeenCalled();
+  });
+
+  it("only stores a token the app can't play when there is no device", async () => {
+    await expect(scan("@SNES/Super Metroid", false, false)).resolves.toBe(true);
+    expect(LocalMedia.play).not.toHaveBeenCalled();
+    expect(CoreAPI.run).not.toHaveBeenCalled();
+  });
+
+  it("still sends a #device token to the device with no device connected", async () => {
+    await scan("@Audio/Some Song||#device", false, false);
+    expect(LocalMedia.play).not.toHaveBeenCalled();
+  });
+
+  it("plays a script from an on-screen control in the app with no device", async () => {
+    useStatusStore.setState({ connected: false });
+    await runScript("@Audio/Some Song");
+    expect(LocalMedia.play).toHaveBeenCalledOnce();
+    expect(CoreAPI.run).not.toHaveBeenCalled();
+  });
+
+  it("sends a script from an on-screen control to the connected device", async () => {
+    useStatusStore.setState({ connected: true });
+    await runScript("@Audio/Some Song");
+    expect(CoreAPI.run).toHaveBeenCalledOnce();
+    expect(LocalMedia.play).not.toHaveBeenCalled();
+    useStatusStore.setState({ connected: false });
   });
 
   it("plays locally with no device connected when Play on is this app", async () => {
