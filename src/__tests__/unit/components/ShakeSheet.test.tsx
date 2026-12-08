@@ -4,7 +4,14 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, render, screen } from "@/test-utils";
+import {
+  act,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@/test-utils";
 import userEvent from "@testing-library/user-event";
 import { ShakeSheet, SHAKE_SHEET_DISMISS_MS } from "@/components/ShakeSheet";
 import { useShakeSheetStore } from "@/lib/shakeSheetStore";
@@ -211,5 +218,83 @@ describe("ShakeSheet", () => {
     expect(
       screen.getByRole("heading", { name: "Super Mario World" }),
     ).toBeInTheDocument();
+  });
+
+  describe("closing", () => {
+    const fail = (message: string) =>
+      act(() => {
+        useShakeSheetStore.getState().fail(message);
+      });
+    const dismiss = () =>
+      act(() => {
+        useShakeSheetStore.getState().dismiss();
+      });
+    const slideEnds = (sheet: HTMLElement) => {
+      // jsdom's TransitionEvent ignores propertyName in its init.
+      const event = createEvent.transitionEnd(sheet);
+      Object.defineProperty(event, "propertyName", { value: "transform" });
+      fireEvent(sheet, event);
+    };
+
+    it("keeps its content until the slide out ends", () => {
+      render(<ShakeSheet />);
+      const sheet = screen.getByTestId("shake-sheet");
+
+      shake(1, false);
+      confirm();
+      fail("No media found");
+      dismiss();
+
+      // Hidden from assistive tech at once, but still sized for the slide.
+      expect(sheet).toHaveAttribute("aria-hidden", "true");
+      expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+      expect(within(sheet).getByText("No media found")).toBeInTheDocument();
+      expect(announced()).not.toContain("shakeSheet.failed: No media found");
+
+      slideEnds(sheet);
+
+      expect(
+        within(sheet).queryByText("No media found"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("drops its content at once with reduced motion", () => {
+      mockReducedMotion(true);
+      render(<ShakeSheet />);
+      const sheet = screen.getByTestId("shake-sheet");
+
+      shake(1, false);
+      confirm();
+      fail("No media found");
+      dismiss();
+
+      expect(
+        within(sheet).queryByText("No media found"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("shows the new charge when shaken again while sliding out", () => {
+      render(<ShakeSheet />);
+      const sheet = screen.getByTestId("shake-sheet");
+
+      shake(1, false);
+      confirm();
+      fail("No media found");
+      dismiss();
+      shake(0.25, false);
+
+      expect(
+        screen.getByRole("heading", { name: "shakeSheet.charging" }),
+      ).toBeInTheDocument();
+      expect(
+        within(sheet).queryByText("No media found"),
+      ).not.toBeInTheDocument();
+
+      // The earlier slide out ending must not clear the open sheet.
+      slideEnds(sheet);
+      expect(
+        screen.getByRole("heading", { name: "shakeSheet.charging" }),
+      ).toBeInTheDocument();
+    });
   });
 });

@@ -1,4 +1,6 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import type { TFunction } from "i18next";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/wui/Button";
 import { ProgressBar } from "@/components/ProgressBar";
@@ -10,8 +12,11 @@ import { useActiveDeviceKey } from "@/hooks/useActiveDeviceKey";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useFavourites, useRecentlyPlayed } from "@/hooks/useHomeCoverRows";
 import { useSystemName } from "@/hooks/useSystemName";
-import { launchFeedback } from "@/lib/launchFeedback";
-import { useShakeSheetStore } from "@/lib/shakeSheetStore";
+import { type LaunchMedia, launchFeedback } from "@/lib/launchFeedback";
+import {
+  type ShakeSheetPhase,
+  useShakeSheetStore,
+} from "@/lib/shakeSheetStore";
 import { useStatusStore } from "@/lib/store";
 import type { MediaBrowseEntry } from "@/lib/models";
 
@@ -124,6 +129,43 @@ function LandedCover({
   );
 }
 
+/** What the sheet shows, kept while it slides out after the store resets. */
+interface SheetView {
+  phase: ShakeSheetPhase;
+  progress: number;
+  random: boolean;
+  media: LaunchMedia | null;
+  error: string | null;
+}
+
+function describe(view: SheetView, t: TFunction) {
+  const mediaName = view.media?.name ?? "";
+  switch (view.phase) {
+    case "charging":
+      return { title: t("shakeSheet.charging"), status: "" };
+    case "launching": {
+      const title = t("shakeSheet.launching");
+      return { title, status: title };
+    }
+    case "launched":
+      return {
+        title: mediaName || t("shakeSheet.launched"),
+        status: mediaName
+          ? t("shakeSheet.launchedMedia", { media: mediaName })
+          : t("shakeSheet.launched"),
+      };
+    case "failed": {
+      const title = t("shakeSheet.failed");
+      return {
+        title,
+        status: view.error ? `${title}: ${view.error}` : title,
+      };
+    }
+    default:
+      return { title: "", status: "" };
+  }
+}
+
 /**
  * Non-modal bottom sheet for shake to launch. It shows the charge while the
  * user shakes, then follows the launch until Core reports the result. Random
@@ -132,14 +174,31 @@ function LandedCover({
 export function ShakeSheet() {
   const { t } = useTranslation();
   const titleId = useId();
-  const phase = useShakeSheetStore((state) => state.phase);
-  const progress = useShakeSheetStore((state) => state.progress);
-  const random = useShakeSheetStore((state) => state.random);
-  const media = useShakeSheetStore((state) => state.media);
-  const error = useShakeSheetStore((state) => state.error);
+  const live = useShakeSheetStore(
+    useShallow(
+      (state): SheetView => ({
+        phase: state.phase,
+        progress: state.progress,
+        random: state.random,
+        media: state.media,
+        error: state.error,
+      }),
+    ),
+  );
   const dismiss = useShakeSheetStore((state) => state.dismiss);
   const safeBottom = useStatusStore((state) => state.safeInsets.bottom);
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
+  const open = live.phase !== "idle";
+
+  // Closing resets the store at once. Keep showing the last content until the
+  // slide out ends, so the sheet keeps its height and travels the full way.
+  const [shown, setShown] = useState(live);
+  if (open ? shown !== live : reducedMotion && shown.phase !== "idle") {
+    setShown(live);
+  }
+  const view = open ? live : shown;
+  const { phase, progress, random, media, error } = view;
+
   const systemName = useSystemName(
     media?.systemId ?? "",
     media?.systemName ?? "",
@@ -166,35 +225,15 @@ export function ShakeSheet() {
   );
 
   useEffect(() => {
-    if (phase !== "launched") return;
+    if (live.phase !== "launched") return;
     const timer = setTimeout(dismiss, SHAKE_SHEET_DISMISS_MS);
     return () => clearTimeout(timer);
-  }, [phase, dismiss]);
+  }, [live.phase, dismiss]);
 
-  const open = phase !== "idle";
   const mediaName = media?.name ?? "";
-
-  let title = "";
-  let status = "";
-  switch (phase) {
-    case "charging":
-      title = t("shakeSheet.charging");
-      break;
-    case "launching":
-      title = t("shakeSheet.launching");
-      status = title;
-      break;
-    case "launched":
-      title = mediaName || t("shakeSheet.launched");
-      status = mediaName
-        ? t("shakeSheet.launchedMedia", { media: mediaName })
-        : t("shakeSheet.launched");
-      break;
-    case "failed":
-      title = t("shakeSheet.failed");
-      status = error ? `${title}: ${error}` : title;
-      break;
-  }
+  const { title } = describe(view, t);
+  // Announce only the live state, so closing adds nothing.
+  const { status } = describe(live, t);
 
   const showReel = random && (phase === "charging" || phase === "launching");
   const showLandedCover = random && phase === "launched" && media !== null;
@@ -210,6 +249,15 @@ export function ShakeSheet() {
         aria-hidden={!open}
         inert={!open}
         data-testid="shake-sheet"
+        onTransitionEnd={(event) => {
+          if (
+            !open &&
+            event.target === event.currentTarget &&
+            event.propertyName === "transform"
+          ) {
+            setShown(live);
+          }
+        }}
         className="border-border bg-surface-raised fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full max-w-2xl flex-col rounded-t-lg border border-b-0 border-solid px-4 pt-3 shadow-[0_-8px_32px_var(--material-shadow),inset_0_1px_0_var(--material-highlight)]"
         style={{
           paddingBottom: `calc(${safeBottom} + 1rem)`,
@@ -219,7 +267,7 @@ export function ShakeSheet() {
           boxShadow: open ? undefined : "none",
         }}
       >
-        {open && (
+        {phase !== "idle" && (
           <div className="flex flex-col items-center gap-3">
             {showReel && <CoverReel spinning={!reducedMotion} />}
             {showLandedCover && (
