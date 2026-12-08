@@ -65,9 +65,17 @@ function dirOf(path: string): string {
   return slash === -1 ? "" : path.slice(0, slash);
 }
 
+/**
+ * ZapScript `^` escapes for a title: `^` itself, `|` (`||` separates
+ * commands) and `?` (starts launch arguments). Parsers read `^x` as `x`.
+ */
+function escapeTitle(title: string): string {
+  return title.replace(/[\^|?]/g, "^$&");
+}
+
 /** The token Core would write for this file; the app plays it locally. */
 export function localZapScript(entry: CatalogEntry): string {
-  return `@${entry.system}/${entry.title || entry.name}`;
+  return `@${entry.system}/${escapeTitle(entry.title || entry.name)}`;
 }
 
 function mediaEntry(entry: CatalogEntry): MediaBrowseEntry {

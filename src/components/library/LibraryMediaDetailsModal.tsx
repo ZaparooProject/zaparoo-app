@@ -244,11 +244,17 @@ export function LibraryMediaDetailsModal(props: {
       useLocalPlaybackStore.getState().catalog,
       target.path,
     );
+    // Owned like a Core launch, so a play still finishing after the selection
+    // changed can't clear the busy state of a newer launch.
+    const controller = new AbortController();
+    launchControllerRef.current?.abort();
+    launchControllerRef.current = controller;
     setLaunching(true);
     try {
       if (!catalogEntry) throw new Error("Local file is no longer indexed");
       await playLocal(localMatchForEntry(catalogEntry));
     } catch (error) {
+      if (controller.signal.aborted) return;
       logger.error("Failed to play local media from Library", error, {
         category: "general",
         action: "playLocalLibraryMedia",
@@ -256,7 +262,10 @@ export function LibraryMediaDetailsModal(props: {
       });
       showRateLimitedErrorToast(t("localMedia.playFailed"));
     } finally {
-      setLaunching(false);
+      if (launchControllerRef.current === controller) {
+        launchControllerRef.current = null;
+        setLaunching(false);
+      }
     }
   };
 

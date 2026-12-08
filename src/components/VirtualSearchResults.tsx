@@ -387,6 +387,21 @@ export function VirtualSearchResults({
         {t("create.search.resultsFound", { count: totalCount })}
       </div>
 
+      {/* Core failed but this device matched: keep its rows, offer a retry. */}
+      {isError && (
+        <EmptyState
+          size="compact"
+          title={t("create.search.searchError")}
+          action={
+            <Button
+              label={t("create.search.tryAgain")}
+              onClick={() => refetch()}
+              variant="outline"
+            />
+          }
+        />
+      )}
+
       {accessibleLists ? (
         <div ref={setAccessibleListRef} data-testid="search-results">
           <div role="list" aria-label={t("create.search.resultsLabel")}>

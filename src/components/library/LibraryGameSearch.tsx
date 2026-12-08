@@ -104,7 +104,10 @@ export function LibrarySearchBody({
         selectionPresentation={selection.docked ? "pane" : "modal"}
         rowVariant="library"
       />
-      <MediaSearchSelectors form={form} />
+      <MediaSearchSelectors
+        form={form}
+        includeLocalMedia={fixedTags.length === 0}
+      />
     </>
   );
 }

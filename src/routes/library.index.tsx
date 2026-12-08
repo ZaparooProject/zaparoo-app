@@ -283,7 +283,7 @@ export function Library() {
         }
       />,
     );
-  } else if (coreLibraryReady && systemsQuery.isLoading) {
+  } else if (coreLibraryReady && systemsQuery.isLoading && !hasLocalMedia) {
     content = withLibrarySections(
       <div role="status" aria-label={t("library.loadingSystems")}>
         <span className="sr-only">{t("library.loadingSystems")}</span>

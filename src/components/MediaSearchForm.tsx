@@ -187,9 +187,12 @@ export function MediaSearchSelectors({
   form,
   systemPicker = "dialog",
   active = true,
+  includeLocalMedia = false,
 }: {
   form: MediaSearchFormState;
   systemPicker?: SystemPicker;
+  /** Lists this device's media systems too (Library search). */
+  includeLocalMedia?: boolean;
   /** False while the owning surface is closed. */
   active?: boolean;
 }) {
@@ -207,6 +210,7 @@ export function MediaSearchSelectors({
           title={t("create.search.selectSystem")}
           includeAllOption
           defaultSelection="all"
+          includeLocalMedia={includeLocalMedia}
         />
       )}
       {form.mediaTagsAvailable && (

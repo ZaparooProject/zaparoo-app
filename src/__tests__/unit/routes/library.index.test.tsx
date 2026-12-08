@@ -885,6 +885,35 @@ describe("Library index route", () => {
     expect(systemsSpy).not.toHaveBeenCalled();
   });
 
+  it("should list this device's systems while Core's load", async () => {
+    vi.spyOn(CoreAPI, "systems").mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    useLocalPlaybackStore.setState({
+      catalog: buildCatalog(
+        [
+          {
+            folderId: "music",
+            path: "Song.mp3",
+            uri: "file:///music/Song.mp3",
+            size: 1,
+            modified: 1,
+          },
+        ],
+        "android",
+      ),
+    });
+
+    render(<Library />);
+
+    expect(
+      await screen.findByRole("link", { name: "Audio" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("status", { name: "library.loadingSystems" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("should add this device's media to Core's systems", async () => {
     vi.spyOn(CoreAPI, "systems").mockResolvedValue({
       systems: [{ id: "NES", name: "Nintendo Entertainment System" }],

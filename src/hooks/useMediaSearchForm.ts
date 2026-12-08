@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CoreAPI } from "@/lib/coreApi";
 import { useStatusStore } from "@/lib/store";
+import { mergeLocalSystems } from "@/lib/localPlayback/library";
 import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
 import { systemHasIndexedMedia } from "@/lib/systemFilters";
 import type { SessionSearchParams } from "@/lib/tabSessionStore";
@@ -75,9 +76,8 @@ export function useMediaSearchForm(options: MediaSearchFormOptions = {}) {
   // Core keeps exists true once committed systems are searchable during an
   // index; older versions report false until indexing finishes.
   const coreSearchReady = connected && gamesIndex.exists && available;
-  const hasLocalMedia = useLocalPlaybackStore(
-    (state) => localMedia && state.catalog.length > 0,
-  );
+  const localCatalog = useLocalPlaybackStore((state) => state.catalog);
+  const hasLocalMedia = localMedia && localCatalog.length > 0;
   const canUseSearch = coreSearchReady || hasLocalMedia;
   const systemsQuery = useQuery({
     queryKey: ["systems", deviceKey, { all: false }],
@@ -85,6 +85,20 @@ export function useMediaSearchForm(options: MediaSearchFormOptions = {}) {
     enabled: connected && gamesIndex.exists && active,
     staleTime: 60 * 1000,
   });
+
+  // The trigger names the same systems the picker lists.
+  const systemsData = useMemo(
+    () =>
+      localMedia
+        ? {
+            systems: mergeLocalSystems(
+              coreSearchReady ? (systemsQuery.data?.systems ?? []) : [],
+              localCatalog,
+            ),
+          }
+        : systemsQuery.data,
+    [localMedia, coreSearchReady, systemsQuery.data, localCatalog],
+  );
 
   const [query, setQuery] = useState(initialDraft?.query ?? "");
   const [chosenSystem, setChosenSystem] = useState(
@@ -181,7 +195,7 @@ export function useMediaSearchForm(options: MediaSearchFormOptions = {}) {
     canUseSearch,
     canSubmit,
     mediaTagsAvailable,
-    systemsData: systemsQuery.data,
+    systemsData,
     resultsLoading,
     systemSelectorOpen,
     setSystemSelectorOpen,

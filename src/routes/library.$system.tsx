@@ -238,6 +238,12 @@ export function LibrarySystem() {
     [],
   );
 
+  // The sole-root shortcut only stands while Core's root is the only one; once
+  // this device has a folder here too, the system's root is a real level again.
+  useEffect(() => {
+    if (hasLocalMedia && autoEnteredRoot) setAutoEnteredRoot(systemId, false);
+  }, [autoEnteredRoot, hasLocalMedia, setAutoEnteredRoot, systemId]);
+
   useEffect(() => {
     if (!initialRootPath || !initialRoot) return;
 

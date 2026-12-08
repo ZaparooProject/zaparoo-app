@@ -927,6 +927,28 @@ describe("VirtualSearchResults", () => {
       useLocalPlaybackStore.getState().reset();
     });
 
+    it("keeps this device's matches and offers a retry when Core fails", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      mockPreferencesState.accessibleLists = true;
+      useLocalPlaybackStore.setState({ catalog });
+      vi.spyOn(CoreAPI, "mediaSearch").mockRejectedValue(new Error("down"));
+
+      renderComponent({ query: "song", rowVariant: "library" });
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(
+        await screen.findByText("create.search.searchError"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "create.search.tryAgain" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /Some Song/ }),
+      ).toBeInTheDocument();
+      vi.useRealTimers();
+      useLocalPlaybackStore.getState().reset();
+    });
+
     it("leaves other searches to Core", async () => {
       mockStoreState.connected = false;
       useLocalPlaybackStore.setState({ catalog });

@@ -11,6 +11,7 @@ import {
   mergeLocalSystems,
   searchLocal,
 } from "@/lib/localPlayback/library";
+import { decideRoute } from "@/lib/localPlayback/route";
 
 function file(folderId: string, path: string): LocalMediaFile {
   return {
@@ -178,5 +179,29 @@ describe("searchLocal", () => {
       expect.objectContaining({ name: "Holiday" }),
     ]);
     expect(searchLocal(catalog, "   ", [])).toEqual([]);
+  });
+});
+
+describe("localZapScript", () => {
+  it("escapes ZapScript's own characters so the title still resolves", () => {
+    const odd = buildCatalog(
+      [file("music", "Rock||Roll? ^Live^.mp3")],
+      "android",
+    );
+    const [root] = localRoots(odd, folders, "Audio");
+    const [song] = browseLocal(odd, "Audio", root!.path, "name-asc");
+
+    expect(song!.zapScript).toBe("@Audio/Rock^|^|Roll^? ^^Live^^");
+    expect(
+      decideRoute(song!.zapScript!, {
+        playOn: "app",
+        catalog: odd,
+        platform: "android",
+        coreReachable: false,
+      }),
+    ).toMatchObject({
+      kind: "local",
+      match: { uri: "file:///music/Rock||Roll? ^Live^.mp3" },
+    });
   });
 });
