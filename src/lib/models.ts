@@ -367,6 +367,12 @@ export interface Deck {
   description: string;
   owned: boolean;
   locked: boolean;
+  /** A copy of a deck the linked account saved from another account. */
+  saved?: boolean;
+  /** The saved deck owner's name, when the account gave one. */
+  ownedBy?: string;
+  /** The link an unowned deck was fetched from. */
+  sourceUrl?: string;
   itemCount: number;
   items?: DeckItem[];
   metadata?: Record<string, unknown>;
