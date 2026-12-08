@@ -140,6 +140,9 @@ vi.mock("../../../lib/coreApi", async (importOriginal) => ({
   isMalformedCoreResponseError: (
     await importOriginal<typeof import("../../../lib/coreApi")>()
   ).isMalformedCoreResponseError,
+  parsePlaylistsChanged: (
+    await importOriginal<typeof import("../../../lib/coreApi")>()
+  ).parsePlaylistsChanged,
   CoreAPI: {
     setWsInstance: vi.fn(),
     flushQueue: vi.fn(),
@@ -1724,7 +1727,7 @@ describe("notification processing", () => {
           method: Notification.MediaStarted,
           params: next,
         });
-      vi.mocked(CoreAPI.media).mockResolvedValueOnce({
+      vi.mocked(CoreAPI.media).mockResolvedValue({
         database: { exists: true, indexing: false },
         active: [next],
         playlists: [playlist],
@@ -1752,6 +1755,172 @@ describe("notification processing", () => {
         expect(useStatusStore.getState().playlists.background).toEqual(
           playlist,
         );
+        // The read after media.started and the later playlist check; the
+        // media.stopped read was cancelled by the next track starting.
+        expect(CoreAPI.media).toHaveBeenCalledTimes(2);
+      } finally {
+        view.unmount();
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe("playlists.changed", () => {
+    const deckPlaylist = {
+      id: "deck-1",
+      name: "Deck",
+      slot: "primary" as const,
+      repeat: "none" as const,
+      items: [
+        { name: "Super Mario World", zapScript: "@SNES/Super Mario World" },
+        { name: "F-Zero", zapScript: "@SNES/F-Zero" },
+      ],
+      index: 0,
+      total: 2,
+      playing: true,
+    };
+    const outsideLaunch = {
+      systemId: "SNES",
+      systemName: "Super Nintendo",
+      mediaPath: "/games/zelda.sfc",
+      mediaName: "Zelda",
+    };
+
+    function renderProvider() {
+      return render(
+        <ConnectionProvider>
+          <div>Test</div>
+        </ConnectionProvider>,
+      );
+    }
+
+    it("should clear a playlist Core reports has ended", async () => {
+      useStatusStore.setState({
+        playlists: { primary: deckPlaylist, background: null },
+      });
+      vi.mocked(CoreAPI.processReceived).mockResolvedValueOnce({
+        method: Notification.PlaylistsChanged,
+        params: { playlists: [] },
+      });
+
+      renderProvider();
+      await capturedEventHandlers.onMessage!("test-device", {});
+
+      await waitFor(() => {
+        expect(useStatusStore.getState().playlists.primary).toBeNull();
+      });
+      expect(CoreAPI.media).not.toHaveBeenCalled();
+    });
+
+    it("should show an opened playlist, treating a missing slot as primary", async () => {
+      vi.mocked(CoreAPI.processReceived).mockResolvedValueOnce({
+        method: Notification.PlaylistsChanged,
+        params: { playlists: [{ ...deckPlaylist, slot: "" }] },
+      });
+
+      renderProvider();
+      await capturedEventHandlers.onMessage!("test-device", {});
+
+      await waitFor(() => {
+        expect(useStatusStore.getState().playlists.primary).toEqual(
+          deckPlaylist,
+        );
+      });
+      expect(useStatusStore.getState().playlists.background).toBeNull();
+    });
+
+    it("should re-read media when the payload is malformed", async () => {
+      useStatusStore.setState({
+        playlists: { primary: deckPlaylist, background: null },
+      });
+      vi.mocked(CoreAPI.processReceived).mockResolvedValueOnce({
+        method: Notification.PlaylistsChanged,
+        params: { playlists: [{ id: 1 }] },
+      });
+      vi.mocked(CoreAPI.media).mockResolvedValueOnce({
+        database: { exists: true, indexing: false },
+        active: [],
+        playlists: [],
+      });
+
+      renderProvider();
+      await capturedEventHandlers.onMessage!("test-device", {});
+
+      await waitFor(() => {
+        expect(useStatusStore.getState().playlists.primary).toBeNull();
+      });
+      expect(CoreAPI.media).toHaveBeenCalledTimes(1);
+    });
+
+    it("should check the playlist again after a launch on Core that does not report playlist changes", async () => {
+      vi.useFakeTimers();
+      useStatusStore.setState({
+        playlists: { primary: deckPlaylist, background: null },
+      });
+      vi.mocked(CoreAPI.processReceived).mockResolvedValueOnce({
+        method: Notification.MediaStarted,
+        params: outsideLaunch,
+      });
+      // Core reads the launch before it ends the playlist.
+      vi.mocked(CoreAPI.media)
+        .mockResolvedValueOnce({
+          database: { exists: true, indexing: false },
+          active: [outsideLaunch],
+          playlists: [deckPlaylist],
+        })
+        .mockResolvedValueOnce({
+          database: { exists: true, indexing: false },
+          active: [outsideLaunch],
+          playlists: [],
+        });
+
+      const view = renderProvider();
+      try {
+        await capturedEventHandlers.onMessage!("test-device", {});
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(0);
+        });
+        expect(useStatusStore.getState().playlists.primary).toEqual(
+          deckPlaylist,
+        );
+
+        await act(async () => {
+          await vi.runAllTimersAsync();
+        });
+
+        expect(useStatusStore.getState().playlists.primary).toBeNull();
+        expect(CoreAPI.media).toHaveBeenCalledTimes(2);
+      } finally {
+        view.unmount();
+        vi.useRealTimers();
+      }
+    });
+
+    it("should rely on playlists.changed once Core sends it", async () => {
+      vi.useFakeTimers();
+      vi.mocked(CoreAPI.processReceived)
+        .mockResolvedValueOnce({
+          method: Notification.PlaylistsChanged,
+          params: { playlists: [deckPlaylist] },
+        })
+        .mockResolvedValueOnce({
+          method: Notification.MediaStarted,
+          params: outsideLaunch,
+        });
+      vi.mocked(CoreAPI.media).mockResolvedValue({
+        database: { exists: true, indexing: false },
+        active: [outsideLaunch],
+        playlists: [deckPlaylist],
+      });
+
+      const view = renderProvider();
+      try {
+        await capturedEventHandlers.onMessage!("test-device", {});
+        await capturedEventHandlers.onMessage!("test-device", {});
+        await act(async () => {
+          await vi.runAllTimersAsync();
+        });
+
         expect(CoreAPI.media).toHaveBeenCalledTimes(1);
       } finally {
         view.unmount();

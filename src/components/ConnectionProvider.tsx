@@ -49,6 +49,11 @@ import {
   TokenResponse,
 } from "@/lib/models";
 import { isCoreFeatureAvailable } from "@/lib/featureGates";
+import {
+  findPlaylistForSlot,
+  getMediaSlot,
+  getPlayingForSlot,
+} from "@/lib/mediaSlots";
 import { invalidateLibraryImageCache } from "@/lib/libraryImageCache";
 import { clearQueuedLibraryImages } from "@/lib/libraryImages";
 import { LIBRARY_QUERY_KEYS } from "@/lib/libraryMedia";
@@ -61,6 +66,7 @@ import {
   isIndexResponse,
   isMalformedCoreResponseError,
   isUnsupportedCoreApiError,
+  parsePlaylistsChanged,
   type NotificationRequest,
 } from "@/lib/coreApi";
 import {
@@ -183,6 +189,10 @@ const ignoreReportedRegistryFailure = () => {};
 const CLIENT_CAPABILITIES_SINCE = "2.16.0";
 const MEDIA_TRANSITION_GRACE_MS = 250;
 const MEDIA_INDEX_RECONCILE_MS = 2000;
+// Core ends a playlist when something outside it launches, but only once the
+// launch lands, which on MiSTer is about 2s after media.started. Core before
+// 2.22 sends no notification for that, so the playlist is read again later.
+const PLAYLIST_SETTLE_MS = 4000;
 const LEGACY_CLIENT_ACCESS = {
   paired: false,
   role: null,
@@ -192,41 +202,10 @@ const LEGACY_CLIENT_ACCESS = {
   ],
 };
 
-function getMediaSlot(slot: unknown): MediaSlot | null {
-  if (
-    slot === undefined ||
-    slot === null ||
-    slot === "" ||
-    slot === "primary"
-  ) {
-    return "primary";
-  }
-  if (slot === "background") {
-    return "background";
-  }
-  return null;
-}
-
 function isNotificationParams(
   value: unknown,
 ): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function getPlaylistForSlot(response: MediaResponse, slot: MediaSlot) {
-  return (
-    response.playlists?.find(
-      (playlist) => getMediaSlot(playlist.slot) === slot,
-    ) ?? null
-  );
-}
-
-function getPlayingForSlot(response: MediaResponse, slot: MediaSlot) {
-  return (
-    response.active?.find(
-      (activeMedia) => getMediaSlot(activeMedia.slot) === slot,
-    ) ?? null
-  );
 }
 
 function indexResponsesEqual(
@@ -268,6 +247,12 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
   const mediaStopTimers = useRef<
     Record<MediaSlot, ReturnType<typeof setTimeout> | null>
   >({ primary: null, background: null });
+  const playlistSettleTimers = useRef<
+    Record<MediaSlot, ReturnType<typeof setTimeout> | null>
+  >({ primary: null, background: null });
+  // Set once the connected Core sends playlists.changed (2.22+), which makes
+  // the delayed playlist read unnecessary.
+  const playlistsChangedSeen = useRef(false);
   const mediaIndexReconcileTimer = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -525,8 +510,14 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
       setBackgroundPlaying(
         getPlayingForSlot(response, "background") ?? emptyPlaying(),
       );
-      setPlaylist("primary", getPlaylistForSlot(response, "primary"));
-      setPlaylist("background", getPlaylistForSlot(response, "background"));
+      setPlaylist(
+        "primary",
+        findPlaylistForSlot(response.playlists, "primary"),
+      );
+      setPlaylist(
+        "background",
+        findPlaylistForSlot(response.playlists, "background"),
+      );
     },
     [setBackgroundPlaying, setPlaying, setPlaylist],
   );
@@ -565,22 +556,50 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     [applyMediaState, setBackgroundPlaying, setPlaying, setPlaylist],
   );
 
-  const cancelMediaStopReconciliation = useCallback((slot: MediaSlot) => {
-    const timer = mediaStopTimers.current[slot];
+  const cancelPlaylistSettle = useCallback((slot: MediaSlot) => {
+    const timer = playlistSettleTimers.current[slot];
     if (!timer) return;
     clearTimeout(timer);
-    mediaStopTimers.current[slot] = null;
+    playlistSettleTimers.current[slot] = null;
   }, []);
+
+  const cancelSlotReconciliation = useCallback(
+    (slot: MediaSlot) => {
+      cancelPlaylistSettle(slot);
+      const timer = mediaStopTimers.current[slot];
+      if (!timer) return;
+      clearTimeout(timer);
+      mediaStopTimers.current[slot] = null;
+    },
+    [cancelPlaylistSettle],
+  );
+
+  const schedulePlaylistSettle = useCallback(
+    (slot: MediaSlot) => {
+      if (
+        playlistsChangedSeen.current ||
+        !useStatusStore.getState().playlists[slot]
+      ) {
+        return;
+      }
+      cancelPlaylistSettle(slot);
+      playlistSettleTimers.current[slot] = setTimeout(() => {
+        playlistSettleTimers.current[slot] = null;
+        refreshMediaState();
+      }, PLAYLIST_SETTLE_MS);
+    },
+    [cancelPlaylistSettle, refreshMediaState],
+  );
 
   const scheduleMediaStopReconciliation = useCallback(
     (slot: MediaSlot) => {
-      cancelMediaStopReconciliation(slot);
+      cancelSlotReconciliation(slot);
       mediaStopTimers.current[slot] = setTimeout(() => {
         mediaStopTimers.current[slot] = null;
         refreshMediaState(slot);
       }, MEDIA_TRANSITION_GRACE_MS);
     },
-    [cancelMediaStopReconciliation, refreshMediaState],
+    [cancelSlotReconciliation, refreshMediaState],
   );
 
   const cancelMediaIndexReconciliation = useCallback(() => {
@@ -710,14 +729,14 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
 
   useEffect(
     () => () => {
-      cancelMediaStopReconciliation("primary");
-      cancelMediaStopReconciliation("background");
+      cancelSlotReconciliation("primary");
+      cancelSlotReconciliation("background");
       cancelMediaIndexReconciliation();
       invalidateMediaStateRequest();
     },
     [
       cancelMediaIndexReconciliation,
-      cancelMediaStopReconciliation,
+      cancelSlotReconciliation,
       invalidateMediaStateRequest,
     ],
   );
@@ -738,7 +757,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
             const slot = getMediaSlot(params.slot);
             logger.log("media.started", params);
             if (slot) {
-              cancelMediaStopReconciliation(slot);
+              cancelSlotReconciliation(slot);
               if (slot === "primary") {
                 clearStagedToken();
                 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -750,6 +769,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
                 });
               }
               refreshMediaState();
+              schedulePlaylistSettle(slot);
             }
             break;
           }
@@ -769,7 +789,26 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
                 clearStagedToken();
               }
               scheduleMediaStopReconciliation(slot);
+              schedulePlaylistSettle(slot);
             }
+            break;
+          }
+
+          case Notification.PlaylistsChanged: {
+            const playlists = parsePlaylistsChanged(notification.params);
+            if (!playlists) {
+              logger.warn("playlists.changed notification is malformed");
+              refreshMediaState();
+              break;
+            }
+            playlistsChangedSeen.current = true;
+            cancelPlaylistSettle("primary");
+            cancelPlaylistSettle("background");
+            setPlaylist("primary", findPlaylistForSlot(playlists, "primary"));
+            setPlaylist(
+              "background",
+              findPlaylistForSlot(playlists, "background"),
+            );
             break;
           }
 
@@ -1068,9 +1107,12 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
       refreshMediaState,
       applyGamesIndexState,
       cancelMediaIndexReconciliation,
-      cancelMediaStopReconciliation,
+      cancelPlaylistSettle,
+      cancelSlotReconciliation,
       scheduleMediaIndexReconciliation,
       scheduleMediaStopReconciliation,
+      schedulePlaylistSettle,
+      setPlaylist,
       setScrapingStatus,
       setLastToken,
       setActiveTokens,
@@ -1456,6 +1498,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
         ? crypto.randomUUID()
         : `${Date.now()}-${connectionRevision}-${Math.random().toString(36).slice(2)}`;
     currentConnectionId.current = connectionId;
+    playlistsChangedSeen.current = false;
     const isCurrentConnection = () =>
       currentConnectionId.current === connectionId &&
       !forgettingRecordIdsRef.current.has(recordId);
@@ -1830,8 +1873,8 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
         clearTimeout(mediaRetryTimer.current);
         mediaRetryTimer.current = null;
       }
-      cancelMediaStopReconciliation("primary");
-      cancelMediaStopReconciliation("background");
+      cancelSlotReconciliation("primary");
+      cancelSlotReconciliation("background");
       cancelMediaIndexReconciliation();
       invalidateMediaStateRequest();
       // Reset CoreAPI to clear any pending requests for this connection
@@ -1852,7 +1895,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     invalidateCurrentClientRequest,
     invalidateMediaStateRequest,
     cancelMediaIndexReconciliation,
-    cancelMediaStopReconciliation,
+    cancelSlotReconciliation,
     setConnectionState,
     setConnectionError,
     setCorePlatform,

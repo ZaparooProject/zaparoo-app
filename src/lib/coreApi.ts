@@ -349,6 +349,34 @@ function isPlaylistState(value: unknown): boolean {
   );
 }
 
+type LegacyPlaylistState = Omit<PlaylistState, "slot"> & {
+  slot?: PlaylistState["slot"] | null | "";
+};
+
+// Core before background playback sends no slot; its one playlist is primary.
+function normalizePlaylistSlot(playlist: LegacyPlaylistState): PlaylistState {
+  return playlist.slot === undefined ||
+    playlist.slot === null ||
+    playlist.slot === ""
+    ? { ...playlist, slot: "primary" }
+    : (playlist as PlaylistState);
+}
+
+/**
+ * Reads the open playlists from a `playlists.changed` notification (Core
+ * 2.22+). Returns null when the payload is not a valid playlist list.
+ */
+export function parsePlaylistsChanged(params: unknown): PlaylistState[] | null {
+  if (
+    !isRecord(params) ||
+    !Array.isArray(params.playlists) ||
+    !params.playlists.every(isPlaylistState)
+  ) {
+    return null;
+  }
+  return (params.playlists as LegacyPlaylistState[]).map(normalizePlaylistSlot);
+}
+
 /**
  * Drops playback fields Core sent in a shape this build does not understand,
  * so an unfamiliar value degrades the progress display instead of the card.
@@ -502,19 +530,9 @@ function requireMediaResponse(result: unknown): MediaResponse {
           : (entry as PlayingResponse),
       ),
   );
-  type LegacyPlaylistState = Omit<PlaylistState, "slot"> & {
-    slot?: PlaylistState["slot"] | null | "";
-  };
   const playlists = (
     validatedResult.playlists as LegacyPlaylistState[] | undefined
-  )?.map(
-    (playlist): PlaylistState =>
-      playlist.slot === undefined ||
-      playlist.slot === null ||
-      playlist.slot === ""
-        ? { ...playlist, slot: "primary" }
-        : (playlist as PlaylistState),
-  );
+  )?.map(normalizePlaylistSlot);
   return {
     ...(validatedResult as unknown as MediaResponse),
     active,
