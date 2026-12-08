@@ -56,6 +56,8 @@ const fake = vi.hoisted(() => {
     cores: new Map<string, string>(),
     readiness: "ready" as string,
     scanFinds: [] as string[],
+    /** Advertised name per scanned peripheral; empty when not set. */
+    scanNames: new Map<string, string>(),
     /** The link identifyBluetoothDevice left open, if any. */
     identified: null as FakeLink | null,
   };
@@ -63,13 +65,30 @@ const fake = vi.hoisted(() => {
 
 vi.mock("@/lib/transport/ble/link", () => {
   class BleLinkDroppedError extends Error {}
+  class BleLinkOtherCoreError extends Error {
+    constructor(readonly deviceId: string) {
+      super("other core");
+    }
+  }
   return {
     BleLinkDroppedError,
+    BleLinkOtherCoreError,
     BleLink: {
       open: vi.fn(
-        async (peripheralId: string, handlers: FakeLink["handlers"]) => {
+        async (
+          peripheralId: string,
+          handlers: FakeLink["handlers"],
+          options?: { expectedDeviceId?: string },
+        ) => {
           const deviceId = fake.cores.get(peripheralId);
           if (!deviceId) throw new Error("connect failed");
+          // The real link reads Info before pairing and stops here.
+          if (
+            options?.expectedDeviceId &&
+            options.expectedDeviceId !== deviceId
+          ) {
+            throw new BleLinkOtherCoreError(deviceId);
+          }
           const link = fake.makeLink(peripheralId, deviceId, handlers);
           fake.links.push(link);
           return link;
@@ -99,9 +118,19 @@ vi.mock("@/lib/transport/ble/scanner", () => ({
         peripheralId: string;
         name: string;
       }) => Promise<boolean>,
+      _timeoutMs: number,
+      _signal?: AbortSignal,
+      accept: (device: {
+        peripheralId: string;
+        name: string;
+      }) => boolean = () => true,
     ) => {
       for (const peripheralId of fake.scanFinds) {
-        const device = { peripheralId, name: "" };
+        const device = {
+          peripheralId,
+          name: fake.scanNames.get(peripheralId) ?? "",
+        };
+        if (!accept(device)) continue;
         if (await match(device)) return device;
       }
       return null;
@@ -200,7 +229,11 @@ function handlerSpies() {
 
 function create(
   options: {
-    identity?: { coreDeviceId?: string; peripheralId?: string };
+    identity?: {
+      coreDeviceId?: string;
+      peripheralId?: string;
+      names?: string[];
+    };
     creds?: typeof credentials | null;
   } = {},
 ) {
@@ -235,6 +268,7 @@ describe("BluetoothTransport", () => {
     fake.cores = new Map([["AA", "core-1"]]);
     fake.readiness = "ready";
     fake.scanFinds = [];
+    fake.scanNames = new Map();
     fake.identified = null;
   });
 
@@ -586,10 +620,85 @@ describe("BluetoothTransport", () => {
       coreDeviceId: "core-1",
       peripheralId: "BB",
     });
+    // The other Cores were turned away from Info, before any pairing.
     const byPeripheral = new Map(fake.links.map((l) => [l.peripheralId, l]));
-    expect(byPeripheral.get("AA")!.closed).toBe(true);
-    expect(byPeripheral.get("CC")!.closed).toBe(true);
+    expect(byPeripheral.has("AA")).toBe(false);
+    expect(byPeripheral.has("CC")).toBe(false);
     expect(byPeripheral.get("BB")!.closed).toBe(false);
+    transport.destroy();
+  });
+
+  it("opens only peripherals advertising one of the Core's names", async () => {
+    const { BleLink } = await import("@/lib/transport/ble/link");
+    vi.mocked(BleLink.open).mockClear();
+    fake.cores = new Map([
+      ["MM", "core-mister"],
+      ["BB", "core-1"],
+    ]);
+    fake.scanFinds = ["MM", "BB"];
+    fake.scanNames = new Map([
+      ["MM", "MiSTuh"],
+      ["BB", "batocera"],
+    ]);
+
+    const { handlers, transport } = await connected({
+      identity: {
+        coreDeviceId: "core-1",
+        peripheralId: "AA",
+        names: ["BATOCERA"],
+      },
+    });
+
+    expect(handlers.onOpen).toHaveBeenCalledWith("bluetooth:BB");
+    const opened = vi.mocked(BleLink.open).mock.calls.map((call) => call[0]);
+    expect(opened).not.toContain("MM");
+    expect(opened).toContain("BB");
+    expect(transport.bluetoothIdentity).toEqual({
+      coreDeviceId: "core-1",
+      peripheralId: "BB",
+      names: ["BATOCERA"],
+    });
+    transport.destroy();
+  });
+
+  it("tries the other peripherals when none with the Core's names is it", async () => {
+    const { BleLink } = await import("@/lib/transport/ble/link");
+    vi.mocked(BleLink.open).mockClear();
+    // Core advertises under a Bluetooth name the app never learned.
+    fake.cores = new Map([
+      ["MM", "core-mister"],
+      ["BB", "core-1"],
+    ]);
+    fake.scanFinds = ["MM", "BB"];
+    fake.scanNames = new Map([
+      ["MM", "Living Room"],
+      ["BB", "Arcade"],
+    ]);
+
+    const { handlers, transport } = await connected({
+      identity: {
+        coreDeviceId: "core-1",
+        peripheralId: "AA",
+        names: ["Living Room"],
+      },
+    });
+
+    expect(handlers.onOpen).toHaveBeenCalledWith("bluetooth:BB");
+    const opened = vi.mocked(BleLink.open).mock.calls.map((call) => call[0]);
+    // MM was tried once, under its name, and not opened again.
+    expect(opened.filter((id) => id === "MM")).toHaveLength(1);
+    transport.destroy();
+  });
+
+  it("asks for the expected Core when opening a peripheral", async () => {
+    const { BleLink } = await import("@/lib/transport/ble/link");
+    vi.mocked(BleLink.open).mockClear();
+
+    const { transport } = await connected();
+
+    expect(vi.mocked(BleLink.open).mock.calls[0]![2]).toMatchObject({
+      expectedDeviceId: "core-1",
+    });
     transport.destroy();
   });
 
@@ -628,6 +737,7 @@ describe("BluetoothTransport", () => {
     expect(BleLink.open).toHaveBeenCalledTimes(1);
     expect(vi.mocked(BleLink.open).mock.calls[0]![2]).toEqual({
       connectTimeoutMs: KNOWN_PERIPHERAL_CONNECT_TIMEOUT_MS,
+      expectedDeviceId: "core-1",
     });
 
     failDirect(new Error("Operation timed out"));

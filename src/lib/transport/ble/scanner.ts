@@ -94,11 +94,16 @@ export async function startBluetoothScan(
  * Scans until a peripheral passes `match`, the timeout passes or `signal`
  * aborts. Used to find a known Core again when its peripheral handle has
  * changed or a connect to it hangs.
+ *
+ * `accept` is asked again on every update of a peripheral, so one whose
+ * name arrives in a later scan response can still be accepted; `match` runs
+ * once per peripheral, after `accept` passes it.
  */
 export async function findBluetoothDevice(
   match: (device: NearbyBluetoothDevice) => Promise<boolean>,
   timeoutMs: number,
   signal?: AbortSignal,
+  accept: (device: NearbyBluetoothDevice) => boolean = () => true,
 ): Promise<NearbyBluetoothDevice | null> {
   return new Promise((resolve) => {
     let settled = false;
@@ -119,6 +124,7 @@ export async function findBluetoothDevice(
     signal?.addEventListener("abort", () => finish(null), { once: true });
     startBluetoothScan((device) => {
       if (settled || checking.has(device.peripheralId)) return;
+      if (!accept(device)) return;
       checking.add(device.peripheralId);
       void match(device)
         .then((ok) => {

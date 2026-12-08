@@ -76,6 +76,17 @@ export class BleLinkAbortedError extends Error {
 }
 
 /**
+ * The peripheral is a different Core from the one asked for. Info needs no
+ * pairing, so this is known before the phone pairs with it.
+ */
+export class BleLinkOtherCoreError extends Error {
+  constructor(readonly deviceId: string) {
+    super("Bluetooth peripheral is a different Core");
+    this.name = "BleLinkOtherCoreError";
+  }
+}
+
+/**
  * Where opening a link has got to: reaching the peripheral, the stretch in
  * which the phone pairs if it has to, then reading Core's Info.
  */
@@ -83,6 +94,12 @@ export type BleLinkStep = "connecting" | "pairing" | "reading";
 
 export interface BleLinkOptions {
   connectTimeoutMs?: number;
+  /**
+   * The Core this link is for. Its Info is read before pairing, and any
+   * other Core is closed with BleLinkOtherCoreError so the phone never asks
+   * its user to pair with it.
+   */
+  expectedDeviceId?: string;
   /** Told each step as opening reaches it. */
   onStep?: (step: BleLinkStep) => void;
   /** Aborting ends the opening with BleLinkAbortedError. */
@@ -165,6 +182,7 @@ export class BleLink {
     const setup = link.setup(
       options.connectTimeoutMs ?? BLE_CONNECT_TIMEOUT_MS,
       options.onStep,
+      options.expectedDeviceId,
     );
     // Left behind by a drop, setup still ends once its pending step does.
     setup.catch(() => undefined);
@@ -248,6 +266,7 @@ export class BleLink {
   private async setup(
     connectTimeoutMs: number,
     onStep?: (step: BleLinkStep) => void,
+    expectedDeviceId?: string,
   ): Promise<void> {
     const deviceId = this.peripheralId;
     onStep?.("connecting");
@@ -313,6 +332,19 @@ export class BleLink {
     onStep?.("pairing");
     await this.discover();
     this.throwIfClosed();
+    if (expectedDeviceId) {
+      const { value } = await BluetoothLowEnergy.readCharacteristic({
+        deviceId,
+        serviceId: BLE_SERVICE_UUID,
+        characteristicId: BLE_INFO_CHAR_UUID,
+        timeout: BLE_OPERATION_TIMEOUT_MS,
+      });
+      const { deviceId: coreDeviceId } = parseBleInfo(value);
+      if (coreDeviceId !== expectedDeviceId) {
+        throw new BleLinkOtherCoreError(coreDeviceId);
+      }
+      this.throwIfClosed();
+    }
     await this.awaitBond();
     this.throwIfClosed();
     onStep?.("reading");

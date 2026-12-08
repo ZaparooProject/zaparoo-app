@@ -622,6 +622,72 @@ describe("ConnectionProvider", () => {
       );
     });
 
+    it("should give Bluetooth the advertised and network names but not a name the user typed", async () => {
+      vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+      const ble = {
+        deviceId: "core-1",
+        peripheralId: "AA:BB",
+        name: "BATOCERA",
+      };
+      await seedDeviceRegistry(
+        [
+          mockDeviceRecord({
+            recordId: RECORD_ID,
+            address: DEVICE_ADDRESS,
+            name: "Living Room",
+            nameIsCustom: true,
+            ble,
+          }),
+        ],
+        RECORD_ID,
+      );
+
+      const { unmount } = render(
+        <ConnectionProvider>
+          <div>Test</div>
+        </ConnectionProvider>,
+      );
+
+      await waitFor(() =>
+        expect(connectionManager.addDevice).toHaveBeenCalledWith(
+          expect.objectContaining({
+            bluetooth: {
+              coreDeviceId: "core-1",
+              peripheralId: "AA:BB",
+              names: ["BATOCERA"],
+            },
+          }),
+        ),
+      );
+      unmount();
+      vi.mocked(connectionManager.addDevice).mockClear();
+
+      await seedDeviceRegistry(
+        [
+          mockDeviceRecord({
+            recordId: RECORD_ID,
+            address: DEVICE_ADDRESS,
+            name: "MiSTer",
+            ble: { deviceId: "core-1" },
+          }),
+        ],
+        RECORD_ID,
+      );
+      render(
+        <ConnectionProvider>
+          <div>Test</div>
+        </ConnectionProvider>,
+      );
+
+      await waitFor(() =>
+        expect(connectionManager.addDevice).toHaveBeenCalledWith(
+          expect.objectContaining({
+            bluetooth: { coreDeviceId: "core-1", names: ["MiSTer"] },
+          }),
+        ),
+      );
+    });
+
     it("should stay on the network transport on a native build without the Bluetooth plugin", async () => {
       // A live update can run on an app binary that predates the plugin.
       const bridge = await import("@/lib/capacitorBridge");

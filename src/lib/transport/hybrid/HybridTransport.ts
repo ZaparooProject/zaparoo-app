@@ -145,6 +145,8 @@ export class HybridTransport implements Transport {
   private readonly configuredUrls: string[];
   private reportedUrls: string[] = [];
   private identity: BluetoothIdentity | null;
+  /** Names the app knew this Core by before Core reported its own. */
+  private readonly knownNames: readonly string[];
 
   private handlers: TransportEventHandlers = {};
   private _state: TransportState = "disconnected";
@@ -198,6 +200,7 @@ export class HybridTransport implements Transport {
       config.createBluetooth ?? defaultBluetooth(config.deviceId);
     this.configuredUrls = [...new Set(config.wsUrls.filter(Boolean))];
     const identity = config.bluetooth;
+    this.knownNames = identity?.names ?? [];
     this.identity =
       identity && (identity.coreDeviceId || identity.peripheralId)
         ? { ...identity }
@@ -477,7 +480,7 @@ export class HybridTransport implements Transport {
         this.handlers.onEncryptedHandshakeRejected?.();
       },
       onBluetoothIdentity: (identity) => {
-        this.identity = { ...identity };
+        this.identity = { ...this.identity, ...identity };
         this.handlers.onBluetoothIdentity?.(identity);
       },
     };
@@ -671,10 +674,23 @@ export class HybridTransport implements Transport {
     if (!endpoints) return;
     this.reportedUrls = webSocketUrlsFromEndpoints(endpoints);
     if (endpoints.ble && this.bluetoothEnabled) {
+      // Core advertises over Bluetooth under the name it reports here unless
+      // its Bluetooth name was set apart, so a scan for it can skip others.
+      const names = [
+        ...new Set([
+          ...this.knownNames,
+          ...(this.identity?.names ?? []),
+          ...(endpoints.name ? [endpoints.name] : []),
+        ]),
+      ];
       if (!this.identity) {
-        this.identity = { coreDeviceId: endpoints.deviceId };
-      } else if (!this.identity.coreDeviceId) {
-        this.identity = { ...this.identity, coreDeviceId: endpoints.deviceId };
+        this.identity = { coreDeviceId: endpoints.deviceId, names };
+      } else {
+        this.identity = {
+          ...this.identity,
+          coreDeviceId: this.identity.coreDeviceId ?? endpoints.deviceId,
+          names,
+        };
       }
     }
     this.handlers.onEndpoints?.(endpoints);
