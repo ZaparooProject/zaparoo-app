@@ -422,6 +422,11 @@ export interface MediaBrowseEntry {
   tags?: TagInfo[];
   disambiguatingTags?: TagInfo[];
   hasCover?: boolean;
+  /**
+   * Set by the app on entries for files on this device rather than on Core
+   * (src/lib/localPlayback/library.ts). Core never sends it.
+   */
+  local?: true;
 }
 
 export interface MediaBrowseResponse {
@@ -520,6 +525,8 @@ export interface SearchResultGame {
   zapScript?: string;
   tags: TagInfo[];
   disambiguatingTags?: TagInfo[];
+  /** A file on this device; set by the app, never by Core. */
+  local?: true;
 }
 
 export interface MediaLookupParams {
@@ -552,6 +559,8 @@ export interface System {
   manufacturer?: string;
   zapScript?: string;
   mediaCount?: number;
+  /** Has files on this device in it; set by the app, never by Core. */
+  hasLocalMedia?: true;
 }
 
 /** A launcher Core can start media with; `id` is what `?launcher=` takes. */

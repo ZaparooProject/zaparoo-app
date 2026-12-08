@@ -2,6 +2,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -33,6 +34,14 @@ import type {
 } from "@/lib/models";
 import { showRateLimitedErrorToast } from "@/lib/toastUtils";
 import { useStatusStore } from "@/lib/store";
+import {
+  browseLocal,
+  isLocalPath,
+  LOCAL_SYSTEMS,
+  localRoots,
+} from "@/lib/localPlayback/library";
+import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
+import type { LocalSystemId } from "@/lib/localPlayback/systems";
 import {
   forgetLibraryBrowse,
   libraryBrowseScrollKey,
@@ -136,6 +145,25 @@ export function LibrarySystem() {
   const gamesIndex = useStatusStore((state) => state.gamesIndex);
   const libraryFeature = useCoreFeature("mediaLibrary");
   const currentPath = levels.at(-1)?.path ?? "";
+  const coreLibraryReady =
+    connected && gamesIndex.exists && libraryFeature.available;
+  // Files on this device sit in this system as folders of their own, next to
+  // Core's; inside one, the page lists the device's files instead of Core's.
+  const localCatalog = useLocalPlaybackStore((state) => state.catalog);
+  const localFolders = useLocalPlaybackStore((state) => state.folders);
+  const inLocalFolder = isLocalPath(currentPath);
+  const localRootEntries = useMemo(
+    () => localRoots(localCatalog, localFolders, systemId),
+    [localCatalog, localFolders, systemId],
+  );
+  const hasLocalMedia = localRootEntries.length > 0;
+  const localEntries = useMemo(
+    () =>
+      inLocalFolder
+        ? browseLocal(localCatalog, systemId, currentPath, mediaSort)
+        : [],
+    [inLocalFolder, localCatalog, systemId, currentPath, mediaSort],
+  );
   const browseScrollKey = libraryBrowseScrollKey(
     systemId,
     mediaSort,
@@ -170,6 +198,7 @@ export function LibrarySystem() {
   });
   const coreSystemName =
     systemsQuery.data?.systems.find((system) => system.id === systemId)?.name ??
+    LOCAL_SYSTEMS[systemId as LocalSystemId]?.name ??
     systemId;
   const systemName = useSystemName(systemId, coreSystemName);
   const heading = levels.at(-1)?.name ?? systemName;
@@ -180,12 +209,14 @@ export function LibrarySystem() {
     systemId,
     path: currentPath,
     sort: mediaSort,
-    enabled: connected && gamesIndex.exists && libraryFeature.available,
+    enabled: coreLibraryReady && !inLocalFolder,
     browseWindow,
     updateBrowseWindow,
   });
   const initialRootPath =
-    levels.length === 0 && browse.data?.pages[0]
+    levels.length === 0 &&
+    localRootEntries.length === 0 &&
+    browse.data?.pages[0]
       ? soleInitialRootPath(browse.data.pages[0])
       : null;
   const initialRoot = initialRootPath
@@ -355,10 +386,18 @@ export function LibrarySystem() {
     }
   };
 
+  const listEntries = inLocalFolder
+    ? localEntries
+    : currentPath === ""
+      ? [...browse.entries, ...localRootEntries]
+      : browse.entries;
+  // A list made only of this device's files shows whatever state Core is in.
+  const coreStatesShow = !inLocalFolder && !hasLocalMedia;
+
   let content: ReactNode;
-  if (!connected) {
+  if (!connected && coreStatesShow) {
     content = <EmptyState title={t("library.disconnected")} />;
-  } else if (!libraryFeature.available) {
+  } else if (connected && coreStatesShow && !libraryFeature.available) {
     content = (
       <EmptyState
         title={t("library.updateCore")}
@@ -367,15 +406,24 @@ export function LibrarySystem() {
         })}
       />
     );
-  } else if (!gamesIndex.exists) {
+  } else if (connected && coreStatesShow && !gamesIndex.exists) {
     content = <EmptyState title={t("library.databaseRequired")} />;
-  } else if (browse.isLoading || autoEnteringInitialRoot) {
+  } else if (
+    !inLocalFolder &&
+    coreLibraryReady &&
+    (browse.isLoading || autoEnteringInitialRoot) &&
+    (currentPath !== "" || !hasLocalMedia)
+  ) {
     content = (
       <DelayedLoading>
         <InlineLoading label={t("library.loadingFolder")} />
       </DelayedLoading>
     );
-  } else if (browse.isError) {
+  } else if (
+    !inLocalFolder &&
+    browse.isError &&
+    (currentPath !== "" || !hasLocalMedia)
+  ) {
     content = (
       <EmptyState
         title={t("library.browseError")}
@@ -388,18 +436,18 @@ export function LibrarySystem() {
         }
       />
     );
-  } else if (browse.entries.length === 0) {
+  } else if (listEntries.length === 0) {
     content = <EmptyState title={t("library.emptyFolder")} />;
   } else {
     content = (
       <LibraryBrowseList
         key={browseScrollKey}
         ref={listRef}
-        entries={browse.entries}
+        entries={listEntries}
         systemId={systemId}
         deviceKey={deviceKey}
         scrollRef={scrollRef}
-        hasNextPage={Boolean(browse.hasNextPage)}
+        hasNextPage={!inLocalFolder && Boolean(browse.hasNextPage)}
         isFetchingNextPage={browse.isFetchingNextPage}
         imagesPaused={jumpingLabel !== null}
         interactionDisabled={jumpingLabel !== null}
@@ -487,16 +535,10 @@ export function LibrarySystem() {
               }}
               onOpenOptions={() => setOptionsOpen(true)}
               searchDisabled={
-                !connected ||
-                !gamesIndex.exists ||
-                !libraryFeature.available ||
-                jumpingLabel !== null
+                (!coreLibraryReady && !hasLocalMedia) || jumpingLabel !== null
               }
               optionsDisabled={
-                !connected ||
-                !gamesIndex.exists ||
-                !libraryFeature.available ||
-                jumpingLabel !== null
+                (!coreLibraryReady && !hasLocalMedia) || jumpingLabel !== null
               }
               optionsActive={optionsOpen || mediaSort !== "name-asc"}
             />
@@ -534,7 +576,7 @@ export function LibrarySystem() {
         close={() => setOptionsOpen(false)}
         value={mediaSort}
         onChange={changeMediaSort}
-        canGoToLetter={currentPath !== ""}
+        canGoToLetter={currentPath !== "" && !inLocalFolder}
         onGoToLetter={() => {
           setOptionsOpen(false);
           setLetterModalOpen(true);

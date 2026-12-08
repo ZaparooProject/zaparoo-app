@@ -1,8 +1,16 @@
-import { render, screen, waitFor, fireEvent } from "../../../test-utils";
+import {
+  render,
+  screen,
+  waitFor,
+  fireEvent,
+  within,
+} from "../../../test-utils";
 import userEvent from "@testing-library/user-event";
 import { vi, beforeEach, describe, it, expect } from "vitest";
 import { VirtualSearchResults } from "@/components/VirtualSearchResults";
 import { CoreAPI } from "@/lib/coreApi";
+import { buildCatalog } from "@/lib/localPlayback/catalog";
+import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
 
 // Mock dependencies
 vi.mock("react-i18next", () => ({
@@ -888,6 +896,49 @@ describe("VirtualSearchResults", () => {
   // Note: "duplicate names handling" and "showFilenames preference" tests
   // require the full hook data flow which is complex to mock with the virtualizer.
   // These behaviors are tested in integration tests instead.
+
+  describe("files on this device", () => {
+    const catalog = buildCatalog(
+      [
+        {
+          folderId: "music",
+          path: "Some Song.mp3",
+          uri: "file:///music/Some Song.mp3",
+          size: 1,
+          modified: 1,
+        },
+      ],
+      "android",
+    );
+
+    it("lists Library matches from this device with no Core", async () => {
+      mockStoreState.connected = false;
+      mockPreferencesState.accessibleLists = true;
+      useLocalPlaybackStore.setState({ catalog });
+      const search = vi.spyOn(CoreAPI, "mediaSearch");
+
+      renderComponent({ query: "song", rowVariant: "library" });
+
+      const row = await screen.findByRole("button", { name: /Some Song/ });
+      expect(
+        within(row).getByRole("img", { name: "library.onThisDevice" }),
+      ).toBeInTheDocument();
+      expect(search).not.toHaveBeenCalled();
+      useLocalPlaybackStore.getState().reset();
+    });
+
+    it("leaves other searches to Core", async () => {
+      mockStoreState.connected = false;
+      useLocalPlaybackStore.setState({ catalog });
+
+      renderComponent({ query: "song" });
+
+      expect(
+        await screen.findByText("create.search.noResultsFound: song"),
+      ).toBeInTheDocument();
+      useLocalPlaybackStore.getState().reset();
+    });
+  });
 
   describe("empty state without query", () => {
     it("should show simple no results message when query is empty", async () => {

@@ -79,6 +79,7 @@ export function LibrarySearchBody({
     initialSearch: seededSearch ?? null,
     fixedTags,
     available: libraryFeature.available,
+    localMedia: fixedTags.length === 0,
     onSearch: (search) => {
       setSelectedResult(null);
       setSessionSearch(searchScope, search);

@@ -10,6 +10,8 @@ interface UseVirtualInfiniteSearchOptions {
   tags?: string[];
   maxResults?: number;
   enabled?: boolean;
+  /** Results from files on this device, listed before Core's. */
+  localResults?: SearchResultGame[];
 }
 
 export function useVirtualInfiniteSearch({
@@ -18,6 +20,7 @@ export function useVirtualInfiniteSearch({
   tags = [],
   maxResults = 100,
   enabled = true,
+  localResults,
 }: UseVirtualInfiniteSearchOptions) {
   // Results belong to one device; another Core must never be served them.
   const deviceKey = useActiveDeviceKey();
@@ -61,21 +64,17 @@ export function useVirtualInfiniteSearch({
   // Flatten all pages into a single array for virtual scrolling
   // eslint-disable-next-line react-hooks/preserve-manual-memoization -- Intentional: optional chain for safety, actual dep is pages array
   const allItems = useMemo(() => {
-    if (!searchQuery.data?.pages) return [];
+    const items: SearchResultGame[] = [...(localResults ?? [])];
+    if (!searchQuery.data?.pages) return items;
 
-    const items: SearchResultGame[] = [];
     searchQuery.data.pages.forEach((page) => {
       items.push(...(page.results ?? []));
     });
 
     return items;
-  }, [searchQuery.data?.pages]);
+  }, [localResults, searchQuery.data?.pages]);
 
-  // Calculate total count from all pages
-  const totalCount = useMemo(() => {
-    if (!searchQuery.data?.pages) return 0;
-    return allItems.length;
-  }, [allItems.length, searchQuery.data?.pages]);
+  const totalCount = allItems.length;
 
   // Get loading states
   const isLoading = searchQuery.isLoading;
