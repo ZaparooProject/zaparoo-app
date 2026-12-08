@@ -287,6 +287,25 @@ export interface BackupStatusEntry {
   linked?: boolean;
   enabled: boolean;
   lastRunNoChanges?: boolean;
+  /** Remote entry only; omitted by older Cores or when the service has none. */
+  protection?: BackupProtection;
+  /** Remote entry only; the last scheduled backup that failed or was skipped. */
+  lastAttempt?: BackupAttempt;
+}
+
+/** State is never, removed, failed, stale or protected; others are unknown. */
+export interface BackupProtection {
+  state: string;
+  lastSuccessAt?: string;
+  recoveryPoints: number;
+  lastVerifiedAt?: string;
+}
+
+/** Status is failed or skipped; reason is a lowercase code like quota_exceeded. */
+export interface BackupAttempt {
+  at: string;
+  status: string;
+  reason: string;
 }
 
 export interface BackupStatusResponse {

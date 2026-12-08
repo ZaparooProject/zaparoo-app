@@ -1158,6 +1158,25 @@
         "lastBackup": "마지막 백업 {{date}}",
         "neverBackedUp": "아직 백업되지 않음",
         "notConfigured": "구성되지 않음",
+        "protection": "보호",
+        "protectionStates": {
+          "never": "백업한 적 없음",
+          "removed": "백업이 제거됨",
+          "failed": "마지막 백업 실패",
+          "stale": "오래됨",
+          "protected": "보호됨",
+          "unknown": "알 수 없음"
+        },
+        "recoveryPoints": "복원 지점",
+        "lastVerified": "마지막 확인",
+        "lastProblem": "마지막 문제",
+        "attemptStatuses": {
+          "failed": "실패",
+          "skipped": "건너뜀",
+          "unknown": "알 수 없음"
+        },
+        "attemptWithReason": "{{status}} ({{reason}})",
+        "attemptWithDate": "{{attempt}}, {{date}}",
         "remoteStates": {
           "unknown": "알 수 없음",
           "disabled": "꺼짐",

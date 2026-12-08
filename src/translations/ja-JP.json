@@ -1158,6 +1158,25 @@
         "lastBackup": "前回のバックアップ: {{date}}",
         "neverBackedUp": "まだバックアップされていません",
         "notConfigured": "未設定",
+        "protection": "保護",
+        "protectionStates": {
+          "never": "バックアップなし",
+          "removed": "バックアップは削除済み",
+          "failed": "前回のバックアップに失敗",
+          "stale": "古い",
+          "protected": "保護済み",
+          "unknown": "不明"
+        },
+        "recoveryPoints": "復元ポイント",
+        "lastVerified": "前回の検証",
+        "lastProblem": "前回の問題",
+        "attemptStatuses": {
+          "failed": "失敗",
+          "skipped": "スキップ",
+          "unknown": "不明"
+        },
+        "attemptWithReason": "{{status}} ({{reason}})",
+        "attemptWithDate": "{{attempt}}、{{date}}",
         "remoteStates": {
           "unknown": "不明",
           "disabled": "オフ",

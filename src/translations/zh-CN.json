@@ -1158,6 +1158,25 @@
         "lastBackup": "上次备份：{{date}}",
         "neverBackedUp": "尚未备份",
         "notConfigured": "未配置",
+        "protection": "保护",
+        "protectionStates": {
+          "never": "从未备份",
+          "removed": "备份已被移除",
+          "failed": "上次备份失败",
+          "stale": "已过期",
+          "protected": "已保护",
+          "unknown": "未知"
+        },
+        "recoveryPoints": "恢复点",
+        "lastVerified": "上次验证",
+        "lastProblem": "上次问题",
+        "attemptStatuses": {
+          "failed": "失败",
+          "skipped": "已跳过",
+          "unknown": "未知"
+        },
+        "attemptWithReason": "{{status}} ({{reason}})",
+        "attemptWithDate": "{{attempt}}，{{date}}",
         "remoteStates": {
           "unknown": "未知",
           "disabled": "关闭",
