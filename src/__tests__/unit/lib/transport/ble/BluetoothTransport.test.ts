@@ -661,6 +661,35 @@ describe("BluetoothTransport", () => {
     transport.destroy();
   });
 
+  it("tries the other peripherals when none with the Core's names is it", async () => {
+    const { BleLink } = await import("@/lib/transport/ble/link");
+    vi.mocked(BleLink.open).mockClear();
+    // Core advertises under a Bluetooth name the app never learned.
+    fake.cores = new Map([
+      ["MM", "core-mister"],
+      ["BB", "core-1"],
+    ]);
+    fake.scanFinds = ["MM", "BB"];
+    fake.scanNames = new Map([
+      ["MM", "Living Room"],
+      ["BB", "Arcade"],
+    ]);
+
+    const { handlers, transport } = await connected({
+      identity: {
+        coreDeviceId: "core-1",
+        peripheralId: "AA",
+        names: ["Living Room"],
+      },
+    });
+
+    expect(handlers.onOpen).toHaveBeenCalledWith("bluetooth:BB");
+    const opened = vi.mocked(BleLink.open).mock.calls.map((call) => call[0]);
+    // MM was tried once, under its name, and not opened again.
+    expect(opened.filter((id) => id === "MM")).toHaveLength(1);
+    transport.destroy();
+  });
+
   it("asks for the expected Core when opening a peripheral", async () => {
     const { BleLink } = await import("@/lib/transport/ble/link");
     vi.mocked(BleLink.open).mockClear();

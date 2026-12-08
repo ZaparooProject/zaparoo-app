@@ -1751,11 +1751,14 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     // the web build has only WebSockets.
     const recordAtConnect = deviceRegistry.getSnapshot().records[recordId];
     const ble = recordAtConnect?.ble;
+    // Names Core may advertise under. A name the user typed is not one of
+    // them, so it is left out.
     const bluetoothNames = [
       ...new Set(
-        [ble?.name, recordAtConnect?.name].filter((name): name is string =>
-          Boolean(name?.trim()),
-        ),
+        [
+          ble?.name,
+          recordAtConnect?.nameIsCustom ? undefined : recordAtConnect?.name,
+        ].filter((name): name is string => Boolean(name?.trim())),
       ),
     ];
     const transport = connectionManager.addDevice({

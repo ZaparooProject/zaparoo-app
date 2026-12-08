@@ -25,7 +25,7 @@ import {
   type BleLinkHandlers,
   type BleLinkOptions,
 } from "./link";
-import { findBluetoothDevice } from "./scanner";
+import { findBluetoothDevice, type NearbyBluetoothDevice } from "./scanner";
 
 /** Advertised names compare without case or surrounding space. */
 function normalizeName(name: string | undefined): string {
@@ -407,29 +407,45 @@ export class BluetoothTransport implements Transport {
         : Promise.resolve();
 
       if (coreDeviceId) {
-        const scanning = new AbortController();
-        void chain.then(() => {
-          if (found) scanning.abort();
-        });
+        const tried = new Set<string>();
+        const scan = async (
+          accept: (device: NearbyBluetoothDevice) => boolean,
+        ): Promise<void> => {
+          const scanning = new AbortController();
+          void chain.then(() => {
+            if (found) scanning.abort();
+          });
+          await findBluetoothDevice(
+            (device) => {
+              tried.add(device.peripheralId);
+              const attempt = chain.then(() => tryOpen(device.peripheralId));
+              chain = attempt;
+              return attempt.then(() => found !== null);
+            },
+            this.config.scanTimeout,
+            scanning.signal,
+            accept,
+          );
+          await chain;
+        };
+
         // Core's Bluetooth stack can ask a phone to pair as soon as it
         // connects, before Info shows which Core it is. So when this Core's
-        // names are known, only peripherals advertising one of them (or its
-        // known handle) are opened, and other Cores nearby never put a
-        // pairing prompt in front of the user.
+        // names are known, peripherals advertising one of them (or its known
+        // handle) are opened first, and other Cores nearby put no pairing
+        // prompt in front of the user. Core may advertise under a name the
+        // app never saw (its Bluetooth name set apart from its network
+        // name), so if none of those is it, the rest are tried after all.
         const wanted = new Set(names.map(normalizeName).filter(Boolean));
-        await findBluetoothDevice(
-          (device) => {
-            const attempt = chain.then(() => tryOpen(device.peripheralId));
-            chain = attempt;
-            return attempt.then(() => found !== null);
-          },
-          this.config.scanTimeout,
-          scanning.signal,
+        await scan(
           (device) =>
             wanted.size === 0 ||
             device.peripheralId === peripheralId ||
             wanted.has(normalizeName(device.name)),
         );
+        if (!found && wanted.size > 0 && generation === this.generation) {
+          await scan((device) => !tried.has(device.peripheralId));
+        }
       }
       await chain;
 
