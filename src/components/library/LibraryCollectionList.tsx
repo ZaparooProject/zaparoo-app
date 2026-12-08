@@ -164,7 +164,15 @@ export function LibraryCollectionList({
                   <span className="flex min-w-0 flex-col">
                     <span className="font-medium">{deck.name}</span>
                     <span className="text-muted-foreground text-sm">
-                      {t("library.itemCount", { count: deck.itemCount })}
+                      {[
+                        deck.saved &&
+                          (deck.ownedBy
+                            ? t("decks.savedFrom", { name: deck.ownedBy })
+                            : t("decks.saved")),
+                        t("library.itemCount", { count: deck.itemCount }),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                   </span>
                   <span

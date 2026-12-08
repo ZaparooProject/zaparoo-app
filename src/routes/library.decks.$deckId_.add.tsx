@@ -4,7 +4,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import { CoreAPI, isTransientApiConnectionError } from "@/lib/coreApi";
-import { canEditDeck, MAX_DECK_ITEMS, refreshDecks } from "@/lib/decks";
+import {
+  canEditDeck,
+  deckReadOnlyKey,
+  MAX_DECK_ITEMS,
+  refreshDecks,
+} from "@/lib/decks";
 import { LIBRARY_QUERY_KEYS } from "@/lib/libraryMedia";
 import { logger } from "@/lib/logger";
 import { useStatusStore } from "@/lib/store";
@@ -147,9 +152,7 @@ export function AddDeckItem() {
           }
         />
       ) : !canEditDeck(deck) ? (
-        <EmptyState
-          title={t(deck.locked ? "decks.locked" : "decks.readOnly")}
-        />
+        <EmptyState title={t(deckReadOnlyKey(deck))} />
       ) : deck.itemCount >= MAX_DECK_ITEMS ? (
         <EmptyState title={t("decks.full")} />
       ) : (

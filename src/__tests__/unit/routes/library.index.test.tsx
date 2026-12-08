@@ -228,6 +228,45 @@ describe("Library index route", () => {
     ).toBeInTheDocument();
   });
 
+  it("marks saved decks in the deck list", async () => {
+    useStatusStore.setState({ coreVersion: "2.22.0" });
+    vi.spyOn(CoreAPI, "systems").mockResolvedValue({ systems: [] });
+    const base = {
+      itemCount: 3,
+      description: "",
+      owned: false,
+      locked: false,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    vi.spyOn(CoreAPI, "decks").mockResolvedValue({
+      decks: [
+        {
+          ...base,
+          deckId: "0k3v9x2rq7bm",
+          name: "Sam's picks",
+          saved: true,
+          ownedBy: "sam",
+          sourceUrl: "https://zaparoo.com/d/0k3v9x2rq7bm",
+        },
+        { ...base, deckId: "1k3v9x2rq7bm", name: "Anonymous", saved: true },
+        { ...base, deckId: "2k3v9x2rq7bm", name: "Tapped", saved: false },
+      ],
+    });
+    render(<Library />);
+    await userEvent
+      .setup()
+      .click(screen.getByRole("tab", { name: "library.collections" }));
+    expect(
+      await screen.findByRole("link", { name: /Sam's picks/ }),
+    ).toHaveTextContent("decks.savedFrom · library.itemCount");
+    const anonymous = screen.getByRole("link", { name: /Anonymous/ });
+    expect(anonymous).toHaveTextContent("decks.saved · library.itemCount");
+    expect(anonymous).not.toHaveTextContent("decks.savedFrom");
+    const tapped = screen.getByRole("link", { name: /Tapped/ });
+    expect(tapped).not.toHaveTextContent("decks.saved");
+  });
+
   it("keeps Systems and Collections as peer views and remembers the last view this session", async () => {
     useStatusStore.setState({ coreVersion: "2.18.0" });
     vi.spyOn(CoreAPI, "systems").mockResolvedValue({

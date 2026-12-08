@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import toast from "react-hot-toast";
 import { Capacitor } from "@capacitor/core";
 import { Clipboard } from "@capacitor/clipboard";
+import { Browser } from "@capacitor/browser";
 import { act, render, screen, waitFor, within } from "@/test-utils";
 import { seedActiveDevice } from "@/test-utils/deviceRegistry";
 import { CoreAPI, CoreApiError } from "@/lib/coreApi";
@@ -1149,6 +1150,16 @@ describe("deck routes", () => {
     });
   });
 
+  it("labels saved decks read-only on the advanced item page", async () => {
+    vi.spyOn(CoreAPI, "deckGet").mockResolvedValue({
+      ...deck,
+      owned: false,
+      saved: true,
+    });
+    render(<AddDeckItem />);
+    expect(await screen.findByText("decks.savedReadOnly")).toBeInTheDocument();
+  });
+
   it("keeps cached decks read-only on the advanced item page", async () => {
     vi.spyOn(CoreAPI, "deckGet").mockResolvedValue({ ...deck, owned: false });
     render(<AddDeckItem />);
@@ -1294,6 +1305,52 @@ describe("deck routes", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "decks.reorderItem" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a saved deck's owner and original link, read-only and not removable", async () => {
+    vi.spyOn(CoreAPI, "deckGet").mockResolvedValue({
+      ...deck,
+      owned: false,
+      saved: true,
+      ownedBy: "sam",
+      sourceUrl: "https://zaparoo.com/d/0k3v9x2rq7bm",
+    });
+    render(<DeckDetails />);
+    const user = userEvent.setup();
+    expect(
+      await screen.findByRole("img", { name: "decks.savedReadOnly" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("decks.savedFrom")).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "decks.viewOriginal" }),
+    );
+    expect(Browser.open).toHaveBeenCalledWith({
+      url: "https://zaparoo.com/d/0k3v9x2rq7bm",
+    });
+    expect(screen.getByRole("button", { name: "decks.open" })).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "decks.edit" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "decks.delete" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "decks.addItem" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("leaves out the original link when a saved deck has no web link", async () => {
+    vi.spyOn(CoreAPI, "deckGet").mockResolvedValue({
+      ...deck,
+      owned: false,
+      saved: true,
+      sourceUrl: "javascript:alert(1)",
+    });
+    render(<DeckDetails />);
+    expect(await screen.findByText("decks.saved")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "decks.viewOriginal" }),
     ).not.toBeInTheDocument();
   });
 

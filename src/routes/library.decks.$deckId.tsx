@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
+import { Browser } from "@capacitor/browser";
 import {
   PencilIcon,
   XIcon,
@@ -32,6 +33,8 @@ import {
 import { CoreAPI, isTransientApiConnectionError } from "@/lib/coreApi";
 import {
   canEditDeck,
+  deckReadOnlyKey,
+  deckSourceUrl,
   MAX_DECK_ITEMS,
   mediaDeckItem,
   refreshDecks,
@@ -74,7 +77,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { ModalActionBar } from "@/components/wui/ModalActionBar";
 import { DelayedLoading } from "@/components/DelayedLoading";
 import { InlineLoading } from "@/components/InlineLoading";
-import { BackIcon, PlayIcon } from "@/lib/images";
+import { BackIcon, ExternalIcon, PlayIcon } from "@/lib/images";
 import { useLibraryCollectionBreadcrumbs } from "@/components/library/useLibraryBreadcrumbs";
 
 export const Route = createFileRoute("/library/decks/$deckId")({
@@ -293,6 +296,7 @@ function DeckDetailsContent({ deviceKey }: { deviceKey: string }) {
     selectedItem !== null && !editing && (docked || itemDetailsOpen);
   const activeDragItem = items.find((item) => item.id === activeDragId);
   const editable = Boolean(connected && deck && canEditDeck(deck));
+  const sourceUrl = deck ? deckSourceUrl(deck) : null;
   const deviceBusy = opening || playing;
   // A waiting contextual write owns the reader until it settles.
   const launchLocked = deviceBusy || writeActivity.active;
@@ -381,7 +385,7 @@ function DeckDetailsContent({ deviceKey }: { deviceKey: string }) {
             {deck && (!deck.owned || deck.locked) && (
               <span
                 role="img"
-                aria-label={t(deck.locked ? "decks.locked" : "decks.readOnly")}
+                aria-label={t(deckReadOnlyKey(deck))}
                 className="text-muted-foreground shrink-0"
               >
                 <LockIcon size={18} aria-hidden="true" />
@@ -456,6 +460,25 @@ function DeckDetailsContent({ deviceKey }: { deviceKey: string }) {
                   <DeckMarkdown>{deck.description}</DeckMarkdown>
                 </div>
               ) : null}
+              {!editing && deck.saved && (
+                <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-sm">
+                  <span>
+                    {deck.ownedBy
+                      ? t("decks.savedFrom", { name: deck.ownedBy })
+                      : t("decks.saved")}
+                  </span>
+                  {sourceUrl && (
+                    <button
+                      type="button"
+                      className="text-primary focus-visible:ring-ring inline-flex items-center gap-1 rounded-sm underline focus-visible:ring-2 focus-visible:outline-none"
+                      onClick={() => void Browser.open({ url: sourceUrl })}
+                    >
+                      {t("decks.viewOriginal")}
+                      <ExternalIcon size="12" />
+                    </button>
+                  )}
+                </p>
+              )}
               {!editing && (
                 <ContextualWriteRail
                   aria-label={t("decks.actions")}
@@ -643,7 +666,7 @@ function DeckDetailsContent({ deviceKey }: { deviceKey: string }) {
                   </div>
                 </div>
               )}
-              {!deck.owned && !deck.locked && (
+              {!deck.owned && !deck.locked && !deck.saved && (
                 <div className="mt-6">
                   <Button
                     label={t("decks.delete")}
