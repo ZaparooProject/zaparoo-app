@@ -30,9 +30,14 @@ vi.mock("../../../lib/coreApi", async (importOriginal) => ({
   },
 }));
 
+// The preferences store hydrates on import and calls these. Without them
+// hydration throws and retries on a timer forever, which fake-timer tests
+// then pick up as an infinite loop.
 vi.mock("../../../lib/nfc", () => ({
   sessionManager: {
     launchOnScan: true,
+    setShouldRestart: vi.fn(),
+    setLaunchOnScan: vi.fn(),
   },
 }));
 

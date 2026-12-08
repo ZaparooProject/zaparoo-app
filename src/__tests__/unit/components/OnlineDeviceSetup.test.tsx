@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { render, screen, waitFor, within } from "@/test-utils";
 import { seedActiveDevice } from "@/test-utils/deviceRegistry";
 import { CoreApiError } from "@/lib/coreApi";
+import { formatAppDate } from "@/lib/formatDate";
 import { logger } from "@/lib/logger";
 import { ClientCapability, type ClientsCurrentResponse } from "@/lib/models";
 import { useStatusStore } from "@/lib/store";
@@ -664,9 +665,37 @@ describe("OnlineDeviceSetup", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("12")).toBeInTheDocument();
     expect(
-      screen.getByText("online.features.lastVerified"),
+      screen.getByText("online.features.lastVerified").parentElement,
+    ).toHaveTextContent(formatAppDate("2030-01-02T00:00:00Z")!);
+    // The date-bearing form is chosen only when the attempt date parses.
+    expect(
+      screen.getByText("online.features.lastProblem").parentElement,
+    ).toHaveTextContent("online.features.attemptWithDate");
+  });
+
+  it("should show the service's last backup date when Core has none", async () => {
+    mockUseDeviceLinking.mockReturnValue({
+      state: "linked",
+      linkDevice: vi.fn(),
+    });
+    mockBackupStatus.mockResolvedValue(
+      backupStatus({
+        protection: {
+          state: "protected",
+          recoveryPoints: 3,
+          lastSuccessAt: "2030-01-01T00:00:00Z",
+        },
+      }),
+    );
+
+    render(<OnlineDeviceSetup connected warpActive />);
+
+    expect(
+      await screen.findByText("online.features.lastBackup"),
     ).toBeInTheDocument();
-    expect(screen.getByText("online.features.lastProblem")).toBeInTheDocument();
+    expect(
+      screen.queryByText("online.features.neverBackedUp"),
+    ).not.toBeInTheDocument();
   });
 
   it("should show an unknown protection state and attempt status as unknown", async () => {

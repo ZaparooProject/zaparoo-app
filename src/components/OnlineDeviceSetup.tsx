@@ -707,7 +707,11 @@ function getBackupStatusLabel(
   if (remote.lastStatus === "failed") {
     return t("online.features.lastBackupFailed");
   }
-  const lastSuccess = formatAppDate(remote.lastSuccessAt);
+  // Core can lose its own record (e.g. after a reinstall) while the service
+  // still holds the device's backups.
+  const lastSuccess =
+    formatAppDate(remote.lastSuccessAt) ??
+    formatAppDate(remote.protection?.lastSuccessAt);
   if (lastSuccess) {
     return t("online.features.lastBackup", { date: lastSuccess });
   }
