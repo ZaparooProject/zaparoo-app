@@ -1,15 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronLeftIcon, ChevronRightIcon, PlayIcon } from "lucide-react";
+import { ListPlusIcon } from "lucide-react";
+import type { MetadataLinkTarget } from "@/components/library/LibraryMetadataLink";
+import {
+  DetailRow,
+  LibraryFactRows,
+  LibraryMediaFacts,
+  TechnicalDetails,
+} from "@/components/library/LibraryMediaFacts";
+import {
+  useLibraryFactValueLabel,
+  useLibraryMediaMeta,
+} from "@/components/library/useLibraryMediaFacts";
 import { CoreAPI, logRunFailure } from "@/lib/coreApi";
 import { logger } from "@/lib/logger";
 import {
   collectLibraryMetadata,
-  deriveLibraryImageTypes,
-  fetchLibraryMediaMeta,
-  imageTypeFromTypeTag,
-  LIBRARY_QUERY_KEYS,
   libraryEntryDisplayName,
   mediaRefKey,
   mergeLibraryTags,
@@ -18,21 +24,32 @@ import {
   resolveLibraryLaunchText,
   resolveLibraryWriteText,
 } from "@/lib/libraryMedia";
-import type { MediaBrowseEntry, TagInfo } from "@/lib/models";
+import type { MediaBrowseEntry } from "@/lib/models";
 import { usePreferencesStore } from "@/lib/preferencesStore";
+import {
+  localEntryForPath,
+  localMatchForEntry,
+} from "@/lib/localPlayback/library";
+import { playLocal } from "@/lib/localPlayback/player";
+import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
 import { ConnectionState, useStatusStore } from "@/lib/store";
 import { useSystemNameResolver } from "@/hooks/useSystemName";
 import { useNfcWriteAvailable } from "@/hooks/useNfcWriteAvailable";
+import { useContextualNfcWrite } from "@/hooks/useContextualNfcWrite";
 import { showRateLimitedErrorToast } from "@/lib/toastUtils";
 import { SlideModal } from "@/components/SlideModal";
-import { TagBadge } from "@/components/TagBadge";
 import { Button } from "@/components/wui/Button";
-import { ModalActionRail } from "@/components/wui/ModalActionRail";
-import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { EmptyState } from "@/components/wui/EmptyState";
 import { DelayedLoading } from "@/components/DelayedLoading";
-import { CreateIcon } from "@/lib/images";
-import { LibraryArtwork } from "@/components/library/LibraryArtwork";
-import { FavoriteButton } from "@/components/library/FavoriteButton";
+import { InlineLoading } from "@/components/InlineLoading";
+import {
+  ContextualWriteRail,
+  LaunchButton,
+} from "@/components/library/ContextualWriteRail";
+import { LibraryAddToDeckModals } from "@/components/library/LibraryAddToDeck";
+import { useLibraryAddToDeck } from "@/components/library/useLibraryAddToDeck";
+import { LibraryDetailArtwork } from "@/components/library/LibraryDetailArtwork";
+import { MediaPreferenceActions } from "@/components/library/MediaPreferenceActions";
 import { MediaWriteTargetModal } from "@/components/MediaWriteTargetModal";
 import {
   getDefaultMediaWriteValue,
@@ -40,67 +57,11 @@ import {
   shouldSelectMediaWriteTarget,
 } from "@/lib/mediaWriteTarget";
 
-export function DetailRow(props: {
-  label: string;
-  value: string;
-  mono?: boolean;
-}) {
-  if (!props.value) return null;
-  return (
-    <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-3">
-      <span className="text-muted-foreground text-sm sm:min-w-[120px]">
-        {props.label}
-      </span>
-      <span
-        className={`flex-1 break-words ${props.mono ? "font-mono text-sm" : "font-medium"}`}
-      >
-        {props.value}
-      </span>
-    </div>
-  );
-}
-
-function metadataFactLabelKey(type: LibraryDetailFactType): string {
-  switch (type) {
-    case "year":
-      return "library.releaseYear";
-    case "players":
-      return "library.players";
-    case "developer":
-      return "library.developer";
-    case "publisher":
-      return "library.publisher";
-    case "genre":
-      return "library.genre";
-    case "rating":
-      return "library.rating";
-    case "gamefamily":
-      return "library.gameFamily";
-    case "arcadeboard":
-      return "library.arcadeBoard";
-  }
-}
-
-function TagRow(props: { label: string; tags: TagInfo[] }) {
-  if (props.tags.length === 0) return null;
-  return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
-      <span className="text-muted-foreground text-sm sm:min-w-[120px]">
-        {props.label}
-      </span>
-      <span className="flex flex-1 flex-wrap gap-1.5">
-        {props.tags.map((tag, index) => (
-          <TagBadge
-            key={`${tag.type}:${tag.tag}:${index}`}
-            type={tag.type}
-            tag={tag.tag}
-            displayTag={tag.label || tag.tag}
-          />
-        ))}
-      </span>
-    </div>
-  );
-}
+/** Facts repeated as a plain caption beneath the artwork. */
+const SUMMARY_FACT_TYPES: readonly LibraryDetailFactType[] = [
+  "year",
+  "players",
+];
 
 export function LibraryMediaDetailsModal(props: {
   isOpen: boolean;
@@ -108,8 +69,12 @@ export function LibraryMediaDetailsModal(props: {
   entry: MediaBrowseEntry | null;
   systemId: string;
   deviceKey: string;
+  context?: "library" | "nowPlaying";
+  returnOwner?: string;
+  docked?: boolean;
 }) {
   const { t } = useTranslation();
+  const factValueLabel = useLibraryFactValueLabel();
   const showFilenames = usePreferencesStore((state) => state.showFilenames);
   const resolveSystemName = useSystemNameResolver();
   // `connected` stays true while reconnecting so cached data remains usable.
@@ -117,12 +82,6 @@ export function LibraryMediaDetailsModal(props: {
   const liveConnected = useStatusStore(
     (state) => state.connectionState === ConnectionState.CONNECTED,
   );
-  const setWriteQueue = useStatusStore((state) => state.setWriteQueue);
-  const [imageIndex, setImageIndex] = useState(0);
-  const [resolvedDefaultType, setResolvedDefaultType] = useState<string | null>(
-    null,
-  );
-  const [imageAvailable, setImageAvailable] = useState<boolean | null>(null);
   const [launching, setLaunching] = useState(false);
   const [preparingWrite, setPreparingWrite] = useState(false);
   const [writeOptionsOpen, setWriteOptionsOpen] = useState(false);
@@ -131,8 +90,6 @@ export function LibraryMediaDetailsModal(props: {
   );
   const launchControllerRef = useRef<AbortController | null>(null);
   const writeControllerRef = useRef<AbortController | null>(null);
-  const previousImageButtonRef = useRef<HTMLButtonElement>(null);
-  const nextImageButtonRef = useRef<HTMLButtonElement>(null);
   const [retainedSelection, setRetainedSelection] = useState<{
     entry: MediaBrowseEntry;
     systemId: string;
@@ -143,6 +100,17 @@ export function LibraryMediaDetailsModal(props: {
   const systemId = props.entry
     ? props.systemId
     : (retainedSelection?.systemId ?? props.systemId);
+  const mediaKey = entry
+    ? JSON.stringify([props.deviceKey, ...mediaRefKey(entry, systemId)])
+    : null;
+  const writeActivity = useContextualNfcWrite(mediaKey, props.isOpen);
+  const deckFlow = useLibraryAddToDeck({
+    entry,
+    systemId,
+    deviceKey: props.deviceKey,
+    mediaKey,
+    detailsOpen: props.isOpen,
+  });
 
   useEffect(() => {
     if (!props.entry) return;
@@ -150,21 +118,14 @@ export function LibraryMediaDetailsModal(props: {
     setRetainedSelection({ entry: props.entry, systemId: props.systemId });
   }, [props.entry, props.systemId]);
 
-  const metadataQuery = useQuery({
-    queryKey: [
-      LIBRARY_QUERY_KEYS.meta,
-      props.deviceKey,
-      ...(entry ? mediaRefKey(entry, systemId) : [null, "", ""]),
-    ],
-    queryFn: ({ signal }) => {
-      if (!entry) throw new Error("Media selection is unavailable");
-      return fetchLibraryMediaMeta(entry, systemId, signal);
-    },
-    enabled: props.isOpen && entry !== null,
-    staleTime: 5 * 60 * 1000,
-    gcTime: 10 * 60 * 1000,
-    retry: false,
-  });
+  // A file on this device plays here and has nothing on Core to look up.
+  const isLocal = entry?.local === true;
+  const metadataQuery = useLibraryMediaMeta(
+    entry,
+    systemId,
+    props.deviceKey,
+    props.isOpen && !isLocal,
+  );
   const writeAvailable = useNfcWriteAvailable(props.deviceKey, props.isOpen);
   const metadata = metadataQuery.data?.media;
   const metadataWritePath =
@@ -175,12 +136,15 @@ export function LibraryMediaDetailsModal(props: {
     () =>
       entry
         ? {
-            path:
-              entry.type === "media"
+            path: entry.local
+              ? ""
+              : entry.type === "media"
                 ? entry.path
                 : (resolvedWritePath ?? metadataWritePath ?? ""),
             relativePath:
-              entry.type === "media" ? entry.relativePath : undefined,
+              entry.type === "media" && !entry.local
+                ? entry.relativePath
+                : undefined,
             zapScript: entry.zapScript,
             tags: mergeLibraryTags(
               entry.disambiguatingTags ?? [],
@@ -194,14 +158,6 @@ export function LibraryMediaDetailsModal(props: {
     () => (metadata ? collectLibraryMetadata(metadata) : null),
     [metadata],
   );
-  const imageTypes = useMemo(() => {
-    if (!metadata) return [];
-    return deriveLibraryImageTypes(metadata).filter(
-      (type) => type !== resolvedDefaultType,
-    );
-  }, [metadata, resolvedDefaultType]);
-  const imageOptions = [null, ...imageTypes] as Array<string | null>;
-  const currentImageType = imageOptions[imageIndex] ?? null;
   const fallbackTitle = entry
     ? libraryEntryDisplayName(entry, showFilenames)
     : "";
@@ -209,10 +165,7 @@ export function LibraryMediaDetailsModal(props: {
   const description = metadataView?.description || entry?.description || "";
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- A new external media selection starts a fresh carousel/action state.
-    setImageIndex(0);
-    setResolvedDefaultType(null);
-    setImageAvailable(entry?.hasCover === false ? false : null);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- A new external media selection starts a fresh action state.
     setLaunching(false);
     setPreparingWrite(false);
     setWriteOptionsOpen(false);
@@ -241,32 +194,25 @@ export function LibraryMediaDetailsModal(props: {
     [],
   );
 
-  useEffect(() => {
-    if (imageIndex >= imageOptions.length) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Metadata can remove a duplicate resolved cover type from carousel.
-      setImageIndex(Math.max(0, imageOptions.length - 1));
-    }
-  }, [imageIndex, imageOptions.length]);
-
-  const rememberResolvedType = useCallback((typeTag: string) => {
-    setResolvedDefaultType(imageTypeFromTypeTag(typeTag));
-  }, []);
-  const rememberImageAvailability = useCallback((available: boolean) => {
-    setImageAvailable(available);
-  }, []);
-
   const closeModal = () => {
+    deckFlow.closePicker();
     launchControllerRef.current?.abort();
     launchControllerRef.current = null;
     writeControllerRef.current?.abort();
     writeControllerRef.current = null;
     setLaunching(false);
     setPreparingWrite(false);
+    void writeActivity.cancel();
     props.close();
   };
 
   const launch = async () => {
-    if (!entry || launching || preparingWrite || !liveConnected) return;
+    if (!entry || launching || preparingWrite || writeActivity.active) return;
+    if (isLocal) {
+      void launchLocal(entry);
+      return;
+    }
+    if (!liveConnected) return;
     const controller = new AbortController();
     launchControllerRef.current?.abort();
     launchControllerRef.current = controller;
@@ -293,8 +239,46 @@ export function LibraryMediaDetailsModal(props: {
     }
   };
 
+  const launchLocal = async (target: MediaBrowseEntry) => {
+    const catalogEntry = localEntryForPath(
+      useLocalPlaybackStore.getState().catalog,
+      target.path,
+    );
+    // Owned like a Core launch, so a play still finishing after the selection
+    // changed can't clear the busy state of a newer launch.
+    const controller = new AbortController();
+    launchControllerRef.current?.abort();
+    launchControllerRef.current = controller;
+    setLaunching(true);
+    try {
+      if (!catalogEntry) throw new Error("Local file is no longer indexed");
+      await playLocal(localMatchForEntry(catalogEntry));
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      logger.error("Failed to play local media from Library", error, {
+        category: "general",
+        action: "playLocalLibraryMedia",
+        severity: "warning",
+      });
+      showRateLimitedErrorToast(t("localMedia.playFailed"));
+    } finally {
+      if (launchControllerRef.current === controller) {
+        launchControllerRef.current = null;
+        setLaunching(false);
+      }
+    }
+  };
+
   const write = async () => {
-    if (!entry || preparingWrite || launching || !writeAvailable) return;
+    if (
+      !entry ||
+      preparingWrite ||
+      launching ||
+      writeActivity.active ||
+      writeActivity.externalWriteActive ||
+      !writeAvailable
+    )
+      return;
     const selectionAvailable =
       writeSource && shouldSelectMediaWriteTarget(writeSource);
     if (selectionAvailable && getMediaWritePath(writeSource)) {
@@ -327,8 +311,7 @@ export function LibraryMediaDetailsModal(props: {
           : await resolveLibraryWriteText(entry, systemId, controller.signal);
       if (controller.signal.aborted) return;
       if (!text) throw new Error("Write target could not be resolved");
-      closeModal();
-      setWriteQueue(text);
+      void writeActivity.start(text);
     } catch (error) {
       if (controller.signal.aborted) return;
       logger.error("Failed to prepare Library media for NFC writing", error, {
@@ -352,226 +335,150 @@ export function LibraryMediaDetailsModal(props: {
       entry?.tags ?? [],
     ),
   );
-  const factValue = (type: LibraryDetailFactType) =>
-    detailTagView.facts.find((fact) => fact.type === type)?.values.join(", ") ??
-    "";
-  const year = factValue("year");
-  const players = factValue("players");
-  const detailFacts = detailTagView.facts.filter(
-    (fact) => fact.type !== "year" && fact.type !== "players",
+  const summaryFacts = detailTagView.facts.filter((fact) =>
+    SUMMARY_FACT_TYPES.includes(fact.type),
   );
   const resolvedSystemName = resolveSystemName(
     metadata?.title.system.id || systemId,
     metadata?.title.system.name || systemId,
   );
-  const numericPlayers = Number(players);
-  const playersSummary = players
-    ? Number.isInteger(numericPlayers) && numericPlayers >= 0
-      ? t("library.playerCount", { count: numericPlayers })
-      : t("library.playersValue", { value: players })
-    : "";
-  const summaryItems = [resolvedSystemName, year, playersSummary].filter(
-    Boolean,
-  );
-  const imageType = currentImageType ?? resolvedDefaultType ?? "artwork";
-  const imageAlt = t("library.imageAlt", {
-    title,
-    type: t(`library.imageTypes.${imageType}`),
-  });
-  const showPreviousImage = () => {
-    const nextIndex = Math.max(0, imageIndex - 1);
-    setImageIndex(nextIndex);
-    if (nextIndex === 0) {
-      requestAnimationFrame(() => {
-        nextImageButtonRef.current?.focus({ preventScroll: true });
-      });
-    }
-  };
-  const showNextImage = () => {
-    const nextIndex = Math.min(imageOptions.length - 1, imageIndex + 1);
-    setImageIndex(nextIndex);
-    if (nextIndex === imageOptions.length - 1) {
-      requestAnimationFrame(() => {
-        previousImageButtonRef.current?.focus({ preventScroll: true });
-      });
-    }
-  };
+  const linkTarget: MetadataLinkTarget | null = entry
+    ? {
+        entry,
+        systemId: metadata?.title.system.id || systemId,
+        deviceKey: props.deviceKey,
+        owner: props.returnOwner,
+      }
+    : null;
   const footer = entry ? (
-    <ModalActionRail
+    <ContextualWriteRail
       aria-label={t("library.mediaActions")}
-      actions={
-        <>
-          <FavoriteButton
-            entry={entry}
-            fallbackSystemId={systemId}
-            deviceKey={props.deviceKey}
-            metadataTags={metadata?.tags}
-            displayLabel={t("library.favorite")}
-            layout="responsive"
-            variant="text"
-            className="w-full whitespace-nowrap"
-          />
-          <Button
-            label={t("library.writeAction")}
-            aria-label={
-              preparingWrite ? t("library.preparingWrite") : t("library.write")
-            }
-            icon={
-              preparingWrite ? (
-                <LoadingSpinner size={20} decorative />
-              ) : (
-                <CreateIcon size="20" />
-              )
-            }
-            layout="responsive"
-            variant="text"
-            className="whitespace-nowrap"
-            disabled={!writeAvailable || preparingWrite || launching}
-            onClick={() => void write()}
-          />
-        </>
-      }
+      activity={writeActivity}
+      writeDisabled={!writeAvailable}
+      busy={launching}
+      preparing={preparingWrite}
+      preparingLabel={t("library.preparingWrite")}
+      onWrite={() => void write()}
       primaryAction={
-        <Button
-          label={launching ? t("library.launching") : t("library.launch")}
-          icon={
-            launching ? (
-              <LoadingSpinner size={20} decorative />
-            ) : (
-              <PlayIcon size={20} />
-            )
-          }
-          intent="primary"
-          disabled={!liveConnected || launching || preparingWrite}
-          onClick={() => void launch()}
-        />
+        props.context !== "nowPlaying" ? (
+          <LaunchButton
+            label={t("library.launch")}
+            launching={launching}
+            unavailable={!liveConnected && !isLocal}
+            busy={preparingWrite || writeActivity.active}
+            onLaunch={() => void launch()}
+          />
+        ) : undefined
       }
-    />
+    >
+      {!isLocal && (
+        <MediaPreferenceActions
+          key={mediaKey}
+          entry={entry}
+          fallbackSystemId={systemId}
+          deviceKey={props.deviceKey}
+          metadataTags={metadata?.tags}
+          context="modal"
+        />
+      )}
+      {deckFlow.available && !isLocal && (
+        <Button
+          label={t("decks.addAction")}
+          icon={<ListPlusIcon size={20} />}
+          variant="text"
+          layout="responsive"
+          className="whitespace-nowrap"
+          disabled={!liveConnected || deckFlow.saving || writeActivity.active}
+          disabledAppearance={deckFlow.saving ? "busy" : "unavailable"}
+          onClick={deckFlow.openPicker}
+        />
+      )}
+    </ContextualWriteRail>
   ) : undefined;
 
-  const detailsModal = (
-    <SlideModal
-      isOpen={props.isOpen && !writeOptionsOpen}
-      close={closeModal}
-      title={title}
-      footer={footer}
-      footerSkipLabel={t("accessibility.skipToActions")}
-    >
-      {entry && (
-        <div className="flex flex-col gap-4 py-2">
-          {imageAvailable !== false && (
-            <div className="flex flex-col gap-2">
-              <div className="relative h-64 w-full">
-                <LibraryArtwork
-                  entry={entry}
-                  systemId={systemId}
-                  deviceKey={props.deviceKey}
-                  maxSize={512}
-                  priority="detail"
-                  imageTypes={currentImageType ? [currentImageType] : undefined}
-                  className="h-full w-full object-contain"
-                  alt={imageAlt}
-                  onTypeTag={
-                    currentImageType ? undefined : rememberResolvedType
-                  }
-                  onAvailabilityChange={
-                    currentImageType ? undefined : rememberImageAvailability
-                  }
-                />
-              </div>
-              {imageOptions.length > 1 && (
-                <div className="flex items-center justify-center gap-3">
-                  <Button
-                    ref={previousImageButtonRef}
-                    icon={<ChevronLeftIcon size={20} />}
-                    variant="text"
-                    aria-label={t("library.previousImage")}
-                    disabled={imageIndex === 0}
-                    onClick={showPreviousImage}
-                  />
-                  <span className="text-muted-foreground text-sm">
-                    {t("library.imagePosition", {
-                      current: imageIndex + 1,
-                      total: imageOptions.length,
-                    })}
-                  </span>
-                  <Button
-                    ref={nextImageButtonRef}
-                    icon={<ChevronRightIcon size={20} />}
-                    variant="text"
-                    aria-label={t("library.nextImage")}
-                    disabled={imageIndex === imageOptions.length - 1}
-                    onClick={showNextImage}
-                  />
-                </div>
-              )}
-            </div>
-          )}
+  const writeOptionsModalOpen = props.isOpen && writeOptionsOpen;
 
-          <p className="text-muted-foreground text-center text-sm">
-            {summaryItems.join(" • ")}
-          </p>
+  return (
+    <>
+      <SlideModal
+        isOpen={
+          props.isOpen &&
+          (props.docked || (!writeOptionsOpen && !deckFlow.pickerOpen))
+        }
+        presentation={props.docked ? "pane" : "modal"}
+        suspendWhenCovered
+        close={closeModal}
+        title={title}
+        footer={footer}
+        footerSkipLabel={t("accessibility.skipToActions")}
+      >
+        {entry && linkTarget && (
+          <div className="flex flex-col gap-4 py-2">
+            <LibraryDetailArtwork
+              key={mediaKey}
+              entry={entry}
+              systemId={systemId}
+              deviceKey={props.deviceKey}
+              title={title}
+              metadata={metadata}
+            />
 
-          {metadataQuery.isLoading && (
-            <DelayedLoading>
-              <div
-                className="text-muted-foreground flex items-center justify-center gap-2"
-                role="status"
-              >
-                <LoadingSpinner size={16} className="text-primary" decorative />
-                <span>{t("library.loadingMetadata")}</span>
-              </div>
-            </DelayedLoading>
-          )}
-          {metadataQuery.isError && (
-            <div className="flex flex-col items-center gap-2">
-              <span className="text-muted-foreground text-sm" role="alert">
-                {t("library.metadataError")}
-              </span>
-              <Button
-                label={t("library.tryAgain")}
-                variant="outline"
-                size="sm"
-                onClick={() => void metadataQuery.refetch()}
-              />
-            </div>
-          )}
-
-          {description && (
-            <p className="text-foreground text-sm whitespace-pre-wrap">
-              {description}
+            <p className="text-muted-foreground text-center text-sm">
+              {[
+                resolvedSystemName,
+                ...summaryFacts.flatMap((fact) =>
+                  fact.tags.map((tag) => factValueLabel(fact.type, tag)),
+                ),
+              ].join(" • ")}
             </p>
-          )}
 
-          {(detailFacts.length > 0 || detailTagView.tags.length > 0) && (
-            <section className="flex flex-col gap-3">
-              <h2 className="text-lg font-semibold">{t("library.details")}</h2>
-              {detailFacts.map((fact) => (
-                <DetailRow
-                  key={fact.type}
-                  label={t(metadataFactLabelKey(fact.type))}
-                  value={fact.values.join(", ")}
+            {metadataQuery.isLoading && (
+              <DelayedLoading>
+                <InlineLoading
+                  label={t("library.loadingMetadata")}
+                  className="py-0"
                 />
-              ))}
-              <TagRow label={t("library.tags")} tags={detailTagView.tags} />
-            </section>
-          )}
-
-          <details className="group border-t border-white/15 pt-2">
-            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between rounded-md px-1 focus-visible:ring-2 focus-visible:ring-white/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
-              <span className="font-medium">
-                {t("library.technicalDetails")}
-              </span>
-              <ChevronRightIcon
-                size={20}
-                className="text-muted-foreground transition-transform group-open:rotate-90"
-                aria-hidden="true"
+              </DelayedLoading>
+            )}
+            {metadataQuery.isError && (
+              <EmptyState
+                size="compact"
+                title={t("library.metadataError")}
+                action={
+                  <Button
+                    label={t("library.tryAgain")}
+                    variant="outline"
+                    onClick={() => void metadataQuery.refetch()}
+                  />
+                }
               />
-            </summary>
-            <div className="flex flex-col gap-3 px-1 pt-2">
+            )}
+
+            {description && (
+              <p className="text-foreground text-sm whitespace-pre-wrap">
+                {description}
+              </p>
+            )}
+
+            <LibraryMediaFacts
+              target={linkTarget}
+              systemName={resolvedSystemName}
+              facts={detailTagView.facts}
+              tags={detailTagView.tags}
+            />
+
+            <TechnicalDetails>
+              <LibraryFactRows
+                target={linkTarget}
+                facts={detailTagView.technicalFacts}
+              />
               <DetailRow
                 label={t("library.path")}
-                value={metadata?.path || entry.path}
+                value={
+                  isLocal
+                    ? (entry.relativePath ?? entry.name)
+                    : metadata?.path || entry.path
+                }
                 mono
               />
               {metadata?.launcherOverride && (
@@ -580,18 +487,11 @@ export function LibraryMediaDetailsModal(props: {
                   value={metadata.launcherOverride}
                 />
               )}
-            </div>
-          </details>
-        </div>
-      )}
-    </SlideModal>
-  );
-
-  const writeOptionsModalOpen = props.isOpen && writeOptionsOpen;
-
-  return (
-    <>
-      {detailsModal}
+            </TechnicalDetails>
+          </div>
+        )}
+      </SlideModal>
+      <LibraryAddToDeckModals flow={deckFlow} />
       {writeOptionsModalOpen && (
         <MediaWriteTargetModal
           isOpen={writeOptionsModalOpen}
@@ -599,8 +499,7 @@ export function LibraryMediaDetailsModal(props: {
           media={writeSource}
           onWrite={(text) => {
             setWriteOptionsOpen(false);
-            closeModal();
-            setWriteQueue(text);
+            void writeActivity.start(text);
           }}
         />
       )}

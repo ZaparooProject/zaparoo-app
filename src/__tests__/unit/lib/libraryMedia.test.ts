@@ -7,6 +7,9 @@ import {
   entrySystemId,
   favoriteUpdateParams,
   hasFavoriteTag,
+  hasMediaPreference,
+  isMediaPreferenceTag,
+  preferenceUpdateParams,
   isMediaCapableEntry,
   isPlainFolderEntry,
   libraryEntryDisplayName,
@@ -385,13 +388,38 @@ describe("Library media helpers", () => {
       { type: "region", tag: "us" },
       { type: "scraper.gamelist.xml", tag: "scraped" },
       { type: "user", tag: "favorite" },
+      { type: "user", tag: "liked" },
+      { type: "user", tag: "disliked" },
+      { type: "user", tag: "playlater" },
+      { type: "user", tag: "deck:0k3v9x2rq7bm" },
+      { type: "user", tag: "hidden" },
     ]);
 
     expect(result.facts).toEqual([
-      { type: "year", values: ["1994"] },
-      { type: "developer", values: ["Studio"] },
+      { type: "year", tags: [{ type: "year", tag: "1994" }] },
+      {
+        type: "developer",
+        tags: [{ type: "developer", tag: "studio", label: "Studio" }],
+      },
+      { type: "region", tags: [{ type: "region", tag: "us" }] },
     ]);
-    expect(result.tags).toEqual([{ type: "region", tag: "us" }]);
+    expect(result.tags).toEqual([{ type: "user", tag: "hidden" }]);
+  });
+
+  it("should keep dump and hardware facts for the technical section", () => {
+    const result = organizeLibraryDetailTags([
+      { type: "genre", tag: "action" },
+      { type: "extension", tag: "sfc" },
+      { type: "dump", tag: "verified" },
+      { type: "custom", tag: "thing" },
+    ]);
+
+    expect(result.facts.map((fact) => fact.type)).toEqual(["genre"]);
+    expect(result.technicalFacts.map((fact) => fact.type)).toEqual([
+      "dump",
+      "extension",
+    ]);
+    expect(result.tags).toEqual([{ type: "custom", tag: "thing" }]);
   });
 
   it("should detect and build favorite updates without displaying user tags", () => {
@@ -401,6 +429,17 @@ describe("Library media helpers", () => {
     });
 
     expect(hasFavoriteTag(entry.tags)).toBe(true);
+    expect(hasMediaPreference(entry.tags, "liked")).toBe(false);
+    expect(isMediaPreferenceTag({ type: "user", tag: "playlater" })).toBe(true);
+    expect(isMediaPreferenceTag({ type: "user", tag: "hidden" })).toBe(false);
+    expect(preferenceUpdateParams(entry, "SNES", "disliked", true)).toEqual({
+      mediaId: 42,
+      add: ["user:disliked"],
+    });
+    expect(preferenceUpdateParams(entry, "SNES", "playlater", false)).toEqual({
+      mediaId: 42,
+      remove: ["user:playlater"],
+    });
     expect(favoriteUpdateParams(entry, "SNES", false)).toEqual({
       mediaId: 42,
       remove: ["user:favorite"],

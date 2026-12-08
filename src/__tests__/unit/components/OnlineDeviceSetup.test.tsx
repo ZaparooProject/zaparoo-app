@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import type { User } from "@capacitor-firebase/authentication";
 import toast from "react-hot-toast";
-import { render, screen, waitFor } from "@/test-utils";
+import { render, screen, waitFor, within } from "@/test-utils";
 import { seedActiveDevice } from "@/test-utils/deviceRegistry";
 import { CoreApiError } from "@/lib/coreApi";
 import { logger } from "@/lib/logger";
@@ -15,6 +15,8 @@ const {
   mockSettings,
   mockSettingsUpdate,
   mockBackupStatus,
+  mockRemoteActivity,
+  mockUnlink,
   mockNavigate,
 } = vi.hoisted(() => ({
   mockUseDeviceLinking: vi.fn(),
@@ -22,6 +24,8 @@ const {
   mockSettings: vi.fn(),
   mockSettingsUpdate: vi.fn(),
   mockBackupStatus: vi.fn(),
+  mockRemoteActivity: vi.fn(),
+  mockUnlink: vi.fn(),
   mockNavigate: vi.fn(),
 }));
 
@@ -57,6 +61,8 @@ vi.mock("@/lib/coreApi", async (importOriginal) => ({
     settings: () => mockSettings(),
     settingsUpdate: (params: unknown) => mockSettingsUpdate(params),
     settingsBackupStatus: () => mockBackupStatus(),
+    remoteActivity: () => mockRemoteActivity(),
+    settingsAuthUnlink: () => mockUnlink(),
   },
 }));
 
@@ -115,6 +121,8 @@ describe("OnlineDeviceSetup", () => {
     });
     mockSettingsUpdate.mockResolvedValue(undefined);
     mockBackupStatus.mockResolvedValue(backupStatus());
+    mockRemoteActivity.mockResolvedValue({ status: { state: "waiting" } });
+    mockUnlink.mockResolvedValue({ domains: [] });
   });
 
   it("should put device linking details in help", async () => {
@@ -124,7 +132,7 @@ describe("OnlineDeviceSetup", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await user.click(
       screen.getByRole("button", {
-        name: "Help for online.deviceLink.title",
+        name: "settingHelp.label",
       }),
     );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -180,9 +188,6 @@ describe("OnlineDeviceSetup", () => {
     render(<OnlineDeviceSetup connected warpActive={false} />);
 
     expect(
-      screen.queryByText("online.deviceLink.description"),
-    ).not.toBeInTheDocument();
-    expect(
       screen.getByRole("button", { name: "online.deviceLink.link" }),
     ).toBeInTheDocument();
     expect(mockSettings).not.toHaveBeenCalled();
@@ -204,9 +209,31 @@ describe("OnlineDeviceSetup", () => {
     expect(mockBackupStatus).not.toHaveBeenCalled();
   });
 
-  it("should move focus to features when linking completes", async () => {
+  it("should leave focus alone when the status check finds a linked device", async () => {
     mockUseDeviceLinking.mockReturnValue({
       state: "checking",
+      linkDevice: vi.fn(),
+    });
+    const { rerender } = render(
+      <OnlineDeviceSetup connected warpActive={false} />,
+    );
+
+    mockUseDeviceLinking.mockReturnValue({
+      state: "linked",
+      linkDevice: vi.fn(),
+    });
+    rerender(<OnlineDeviceSetup connected warpActive={false} />);
+
+    const heading = await screen.findByRole("heading", {
+      name: "online.features.title",
+    });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(heading).not.toHaveFocus();
+  });
+
+  it("should move focus to features when linking completes", async () => {
+    mockUseDeviceLinking.mockReturnValue({
+      state: "linking",
       linkDevice: vi.fn(),
     });
     const { rerender } = render(
@@ -238,7 +265,6 @@ describe("OnlineDeviceSetup", () => {
         name: "online.features.playHistory",
       }),
     ).toBeInTheDocument();
-    expect(screen.getByText("online.features.free")).toBeInTheDocument();
     expect(
       screen.getByText("online.features.requiresWarp"),
     ).toBeInTheDocument();
@@ -591,9 +617,6 @@ describe("OnlineDeviceSetup", () => {
   });
 
   it("should show the last successful cloud backup date", async () => {
-    const formatDate = vi
-      .spyOn(Date.prototype, "toLocaleDateString")
-      .mockReturnValue("Jan 1, 2030");
     mockUseDeviceLinking.mockReturnValue({
       state: "linked",
       linkDevice: vi.fn(),
@@ -610,7 +633,232 @@ describe("OnlineDeviceSetup", () => {
     expect(
       await screen.findByText("online.features.lastBackup"),
     ).toBeInTheDocument();
-    expect(formatDate).toHaveBeenCalledWith("en", { dateStyle: "medium" });
-    formatDate.mockRestore();
+  });
+
+  describe("on Core 2.18", () => {
+    beforeEach(() => {
+      useStatusStore.setState({ connected: true, coreVersion: "2.18.0" });
+      mockUseDeviceLinking.mockReturnValue({
+        state: "linked",
+        linkDevice: vi.fn(),
+      });
+      mockSettings.mockResolvedValue({
+        playtimeSyncEnabled: true,
+        librarySyncEnabled: false,
+        remoteControlEnabled: false,
+        backupRemoteEnabled: false,
+        backupRemoteSchedule: "daily",
+      });
+    });
+
+    it("should turn library sync and remote control on individually", async () => {
+      const user = userEvent.setup();
+      render(<OnlineDeviceSetup connected warpActive={null} />);
+
+      await user.click(
+        await screen.findByRole("checkbox", {
+          name: "online.features.librarySync",
+        }),
+      );
+      await waitFor(() =>
+        expect(mockSettingsUpdate).toHaveBeenCalledWith({
+          librarySyncEnabled: true,
+        }),
+      );
+      await user.click(
+        screen.getByRole("checkbox", { name: "online.features.remoteControl" }),
+      );
+      await waitFor(() =>
+        expect(mockSettingsUpdate).toHaveBeenCalledWith({
+          remoteControlEnabled: true,
+        }),
+      );
+    });
+
+    it("should turn every feature on, leaving cloud backup alone without Warp", async () => {
+      const user = userEvent.setup();
+      mockBackupStatus.mockResolvedValue(
+        backupStatus({ availability: "unavailable" }),
+      );
+      render(<OnlineDeviceSetup connected warpActive={null} />);
+
+      const all = await screen.findByRole("checkbox", {
+        name: "online.features.allFeatures",
+      });
+      expect(all).toBePartiallyChecked();
+      await user.click(all);
+
+      await waitFor(() =>
+        expect(mockSettingsUpdate).toHaveBeenCalledWith({
+          playtimeSyncEnabled: true,
+          remoteControlEnabled: true,
+          librarySyncEnabled: true,
+        }),
+      );
+    });
+
+    it("should remain checked without Warp and allow turning everything off", async () => {
+      const user = userEvent.setup();
+      const settings = {
+        playtimeSyncEnabled: false,
+        librarySyncEnabled: false,
+        remoteControlEnabled: false,
+        backupRemoteEnabled: false,
+        backupRemoteSchedule: "daily",
+      };
+      mockSettings.mockImplementation(async () => ({ ...settings }));
+      mockSettingsUpdate.mockImplementation(async (params) => {
+        Object.assign(settings, params);
+      });
+      mockBackupStatus.mockResolvedValue(
+        backupStatus({ availability: "unavailable" }),
+      );
+      render(<OnlineDeviceSetup connected warpActive={false} />);
+      const master = await screen.findByRole("checkbox", {
+        name: "online.features.allFeatures",
+      });
+      expect(master).not.toBeChecked();
+      await user.click(master);
+      await waitFor(() => expect(master).toBeChecked());
+      expect(settings.backupRemoteEnabled).toBe(false);
+      await user.click(master);
+      await waitFor(() => expect(master).not.toBeChecked());
+      expect(mockSettingsUpdate).toHaveBeenLastCalledWith({
+        playtimeSyncEnabled: false,
+        librarySyncEnabled: false,
+        remoteControlEnabled: false,
+        backupRemoteEnabled: false,
+      });
+    });
+
+    it("should include cloud backup when turning every feature on with Warp", async () => {
+      const user = userEvent.setup();
+      mockBackupStatus.mockResolvedValue(
+        backupStatus({ availability: "available" }),
+      );
+      render(<OnlineDeviceSetup connected warpActive={null} />);
+
+      await user.click(
+        await screen.findByRole("checkbox", {
+          name: "online.features.allFeatures",
+        }),
+      );
+
+      await waitFor(() =>
+        expect(mockSettingsUpdate).toHaveBeenCalledWith({
+          playtimeSyncEnabled: true,
+          remoteControlEnabled: true,
+          librarySyncEnabled: true,
+          backupRemoteEnabled: true,
+        }),
+      );
+    });
+
+    it("should show the linked device, Warp and remote control status", async () => {
+      mockBackupStatus.mockResolvedValue(
+        backupStatus({ deviceName: "Living room", availability: "available" }),
+      );
+      mockRemoteActivity.mockResolvedValue({
+        status: { state: "credential_rejected" },
+      });
+      render(<OnlineDeviceSetup connected warpActive={null} />);
+
+      expect(await screen.findByText("Living room")).toBeInTheDocument();
+      expect(
+        screen.getByText("online.deviceLink.warpActive"),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByText(
+          "online.features.remoteStates.credential_rejected",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "online.features.remoteStateDetails.credential_rejected",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("should unlink the device after confirmation", async () => {
+      const user = userEvent.setup();
+      render(<OnlineDeviceSetup connected warpActive={null} />);
+
+      await user.click(
+        await screen.findByRole("button", {
+          name: "online.deviceLink.unlink",
+        }),
+      );
+      expect(mockUnlink).not.toHaveBeenCalled();
+      const confirm = screen.getByRole("dialog", {
+        name: "online.deviceLink.unlinkConfirmTitle",
+      });
+      await user.click(
+        within(confirm).getByRole("button", {
+          name: "online.deviceLink.unlink",
+        }),
+      );
+
+      await waitFor(() => expect(mockUnlink).toHaveBeenCalledOnce());
+      expect(toast.success).toHaveBeenCalledWith("online.deviceLink.unlinked");
+    });
+
+    it("should not offer unlinking or remote status to clients without admin access", async () => {
+      useStatusStore.setState({
+        currentClient: {
+          paired: true,
+          role: "member",
+          access: "member",
+          capabilities: [],
+        } as unknown as ClientsCurrentResponse,
+      });
+      mockUseClientCapability.mockReturnValue(false);
+      render(<OnlineDeviceSetup connected warpActive={null} />);
+
+      expect(
+        await screen.findByText("online.features.librarySyncSummary"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "online.deviceLink.unlink" }),
+      ).not.toBeInTheDocument();
+      expect(mockRemoteActivity).not.toHaveBeenCalled();
+    });
+  });
+
+  it("should hide library sync and remote control before Core supports them", async () => {
+    useStatusStore.setState({ connected: true, coreVersion: "2.16.0" });
+    mockUseDeviceLinking.mockReturnValue({
+      state: "linked",
+      linkDevice: vi.fn(),
+    });
+    render(<OnlineDeviceSetup connected warpActive={false} />);
+
+    expect(
+      await screen.findByRole("checkbox", {
+        name: "online.features.playHistory",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", { name: "online.features.librarySync" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", { name: "online.features.remoteControl" }),
+    ).not.toBeInTheDocument();
+    expect(mockRemoteActivity).not.toHaveBeenCalled();
+  });
+
+  it("should open sign-in in place when a signed-out user wants to link", async () => {
+    const user = userEvent.setup();
+    const onSignIn = vi.fn();
+    useStatusStore.setState({ loggedInUser: null });
+    render(
+      <OnlineDeviceSetup connected warpActive={null} onSignIn={onSignIn} />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "online.deviceLink.signIn" }),
+    );
+
+    expect(onSignIn).toHaveBeenCalledOnce();
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 });

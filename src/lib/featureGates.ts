@@ -66,6 +66,12 @@ export const FEATURE_GATES: Record<string, FeatureGate> = {
     marquee: false,
     labelKey: "features.mediaFavorites",
   },
+  mediaPreferences: {
+    since: "2.18.0",
+    marquee: false,
+    labelKey: "features.mediaPreferences",
+  },
+  decks: { since: "2.18.0", marquee: false, labelKey: "features.decks" },
   activeMediaZapScript: {
     since: "2.9.0",
     marquee: false,
@@ -86,15 +92,36 @@ export const FEATURE_GATES: Record<string, FeatureGate> = {
     marquee: true,
     labelKey: "features.remoteInput",
   },
-  heldInput: {
+  launchers: {
+    since: "2.12.0",
+    marquee: false,
+    labelKey: "features.launchers",
+  },
+  mediaRecents: {
+    since: "2.12.0",
+    marquee: false,
+    labelKey: "features.mediaRecents",
+  },
+  // Core collapses repeat sessions (`distinctMedia`) itself from this version.
+  mediaHistoryDistinct: {
     since: "2.17.0",
     marquee: false,
-    labelKey: "features.heldInput",
+    labelKey: "features.mediaHistoryDistinct",
   },
   deviceLinking: {
     since: "2.16.0",
     marquee: false,
     labelKey: "features.deviceLinking",
+  },
+  onlineRemoteControl: {
+    since: "2.17.0",
+    marquee: false,
+    labelKey: "features.onlineRemoteControl",
+  },
+  onlineLibrarySync: {
+    since: "2.18.0",
+    marquee: false,
+    labelKey: "features.onlineLibrarySync",
   },
   profiles: {
     since: "2.16.0",

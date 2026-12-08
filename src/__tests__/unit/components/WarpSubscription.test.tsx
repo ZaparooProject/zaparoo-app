@@ -110,11 +110,13 @@ describe("WarpSubscription", () => {
     expect(
       screen.getByText("online.warp.autoRenewDisclosure"),
     ).toBeInTheDocument();
-    expect(screen.getByText("online.warp.benefitBackup")).toBeInTheDocument();
-    expect(screen.getByText("online.warp.benefitPro")).toBeInTheDocument();
     expect(
-      screen.getByText("online.warp.benefitDevelopment"),
-    ).toBeInTheDocument();
+      screen.getAllByRole("listitem").map((item) => item.textContent),
+    ).toEqual([
+      "online.warp.benefitDevelopment",
+      "online.warp.benefitBackup",
+      "online.warp.benefitPro",
+    ]);
   });
 
   it("should block dismissal while a purchase is pending", async () => {
@@ -237,7 +239,7 @@ describe("WarpSubscription", () => {
         subscription: {
           is_premium: true,
           sources: ["revenuecat"],
-          revenuecat: { active: true, will_renew: true },
+          revenuecat: { active: true, store: "APP_STORE", will_renew: true },
         },
         packages: null,
       }),
@@ -405,6 +407,30 @@ describe("WarpSubscription", () => {
     },
   );
 
+  it.each(["busy", "requirements"] as const)(
+    "should leave checkout when the purchase stops as %s",
+    async (result) => {
+      mockPurchase.mockResolvedValue(result);
+      const user = userEvent.setup();
+      render(<WarpSubscription appUserID="user-123" />);
+
+      await user.click(screen.getByRole("button", { name: "online.warp.get" }));
+      await user.click(
+        screen.getByRole("button", { name: "online.warp.subscribe" }),
+      );
+
+      // Subscribe must not appear to do nothing: the stale offer goes away.
+      await waitFor(() => {
+        expect(
+          screen.queryByRole("button", { name: "online.warp.subscribe" }),
+        ).not.toBeInTheDocument();
+      });
+      // Only a stale offer needs the account reloaded; completing the
+      // requirements modal reloads by itself.
+      expect(mockRetry).toHaveBeenCalledTimes(result === "busy" ? 1 : 0);
+    },
+  );
+
   it.each(["cancelled", "busy", "requirements"] as const)(
     "should not show an error for the %s purchase result",
     async (result) => {
@@ -474,7 +500,7 @@ describe("WarpSubscription", () => {
           subscription: {
             is_premium: true,
             sources: ["revenuecat"],
-            revenuecat: { active: true, will_renew: true },
+            revenuecat: { active: true, store: "APP_STORE", will_renew: true },
           },
           packages: null,
         }),
@@ -497,7 +523,7 @@ describe("WarpSubscription", () => {
         subscription: {
           is_premium: true,
           sources: ["revenuecat"],
-          revenuecat: { active: true, will_renew: true },
+          revenuecat: { active: true, store: "APP_STORE", will_renew: true },
         },
         packages: null,
       }),

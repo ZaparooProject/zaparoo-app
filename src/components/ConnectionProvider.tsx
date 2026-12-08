@@ -21,16 +21,18 @@ import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Clock,
-  AlertTriangle,
-  OctagonAlert,
-  TriangleAlert,
+  ClockIcon,
+  AlertTriangleIcon,
+  OctagonAlertIcon,
+  TriangleAlertIcon,
 } from "lucide-react";
 import { showRateLimitedErrorToast } from "@/lib/toastUtils";
+import { parseRunFailed, runFailedFeedback } from "@/lib/runFailed";
 import {
   connectionManager,
   type TransportState,
   type DeviceConnection,
+  type TransportLink,
 } from "@/lib/transport";
 import { logger } from "@/lib/logger";
 import {
@@ -76,11 +78,13 @@ import { reconcileCredentialProvenAliases } from "@/lib/devices/credentialProof"
 import {
   deviceRegistry,
   parsedEndpointForRecord,
+  reportedWebSocketUrlsForRecord,
   resolvedEndpointForRecord,
   resolvedEndpointsForRecord,
   useDeviceRegistry,
   type DeviceRegistrySnapshot,
 } from "@/lib/devices/deviceRegistry";
+import { isBluetoothTransportSupported } from "@/lib/transport/ble/bluetooth";
 import { isNativePluginAvailable } from "@/lib/capacitorBridge";
 import { parseDeviceEndpoint } from "@/lib/devices/endpoint";
 import { formatDurationDisplay, formatDurationAccessible } from "@/lib/utils";
@@ -91,6 +95,7 @@ import {
   type DeviceConnectionActionsContextValue,
 } from "@/hooks/useConnection";
 import { useNetworkScan } from "@/hooks/useNetworkScan";
+import { launchFeedback } from "@/lib/launchFeedback";
 import { useAnnouncer } from "./A11yAnnouncer";
 import { PairingModal } from "./PairingModal";
 
@@ -148,6 +153,13 @@ const selectMdnsHostname = (state: DeviceRegistrySnapshot) => {
 
 const selectMdnsPort = (state: DeviceRegistrySnapshot) =>
   parsedEndpointForRecord(activeRecordOf(state))?.port ?? 0;
+
+/**
+ * Whether the active record can be reached over Bluetooth on this build. A
+ * boolean, so learning or refreshing the identity never rebuilds the link.
+ */
+const selectActiveHasBluetooth = (state: DeviceRegistrySnapshot) =>
+  isBluetoothTransportSupported() && !!activeRecordOf(state)?.ble;
 
 const selectActiveDiscoveryId = (state: DeviceRegistrySnapshot) =>
   activeRecordOf(state)?.discoveryId ?? "";
@@ -340,6 +352,8 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     [connectionWsUrlsKey],
   );
   const connectionWsUrl = connectionWsUrls[0] ?? "";
+  const activeHasBluetooth = useDeviceRegistry(selectActiveHasBluetooth);
+  const hasConnectionTarget = connectionWsUrl !== "" || activeHasBluetooth;
   const connectionAddress = useDeviceRegistry(selectConnectionAddress);
   const mdnsHostname = useDeviceRegistry(selectMdnsHostname);
   const mdnsPort = useDeviceRegistry(selectMdnsPort);
@@ -359,7 +373,11 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     (available: boolean) => {
       setNetworkAvailable(available);
       if (!available) {
-        if (deviceRegistry.getSnapshot().activeRecordId !== null) {
+        // A Bluetooth link does not need the phone's network.
+        if (
+          deviceRegistry.getSnapshot().activeRecordId !== null &&
+          connectionManager.getActiveConnection()?.link !== "bluetooth"
+        ) {
           beginConnectionIssue();
         }
         return;
@@ -387,7 +405,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     !isConnected &&
     !hasConnectedBefore &&
     (localConnection === null
-      ? connectionWsUrl !== ""
+      ? hasConnectionTarget
       : localConnection.state === "connecting" ||
         localConnection.state === "reconnecting");
 
@@ -617,6 +635,9 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
           queryKey: [LIBRARY_QUERY_KEYS.favorites],
         });
         queryClient.invalidateQueries({
+          queryKey: [LIBRARY_QUERY_KEYS.collections],
+        });
+        queryClient.invalidateQueries({
           queryKey: [LIBRARY_QUERY_KEYS.browseIndex],
         });
         queryClient.invalidateQueries({
@@ -720,6 +741,13 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
               cancelMediaStopReconciliation(slot);
               if (slot === "primary") {
                 clearStagedToken();
+                const str = (v: unknown) => (typeof v === "string" ? v : "");
+                launchFeedback.mediaStarted({
+                  name: str(params.mediaName),
+                  systemId: str(params.systemId),
+                  systemName: str(params.systemName),
+                  path: str(params.mediaPath),
+                });
               }
               refreshMediaState();
             }
@@ -742,6 +770,38 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
               }
               scheduleMediaStopReconciliation(slot);
             }
+            break;
+          }
+
+          case Notification.DecksChanged: {
+            const params = notification.params;
+            if (
+              !isNotificationParams(params) ||
+              typeof params.deckId !== "string"
+            ) {
+              break;
+            }
+            void queryClient.invalidateQueries({
+              queryKey: [LIBRARY_QUERY_KEYS.decks, activeRecordId ?? ""],
+            });
+            void queryClient.resetQueries({
+              queryKey: [LIBRARY_QUERY_KEYS.favorites],
+            });
+            void queryClient.resetQueries({
+              queryKey: [LIBRARY_QUERY_KEYS.collections],
+            });
+            void queryClient.invalidateQueries({
+              queryKey: [LIBRARY_QUERY_KEYS.meta],
+            });
+            void queryClient.invalidateQueries({
+              queryKey: [LIBRARY_QUERY_KEYS.browseIndex],
+            });
+            void queryClient.resetQueries({
+              queryKey: [LIBRARY_QUERY_KEYS.browse],
+            });
+            void queryClient.resetQueries({
+              queryKey: ["infiniteMediaSearch"],
+            });
             break;
           }
 
@@ -785,6 +845,9 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
               });
               queryClient.invalidateQueries({
                 queryKey: [LIBRARY_QUERY_KEYS.favorites],
+              });
+              queryClient.invalidateQueries({
+                queryKey: [LIBRARY_QUERY_KEYS.collections],
               });
               queryClient.invalidateQueries({
                 queryKey: [LIBRARY_QUERY_KEYS.browseIndex],
@@ -862,7 +925,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
               (to) => (
                 <button
                   type="button"
-                  className="flex grow flex-col text-left focus-visible:ring-2 focus-visible:ring-white/50 focus-visible:outline-none"
+                  className="focus-visible:ring-ring flex grow flex-col text-left focus-visible:ring-2 focus-visible:outline-none"
                   onClick={() => toast.dismiss(to.id)}
                 >
                   <span aria-hidden="true">
@@ -876,8 +939,8 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
               {
                 ariaProps: { role: "alert", "aria-live": "assertive" },
                 icon: (
-                  <span className="pr-1 pl-1 text-amber-500" aria-hidden="true">
-                    <Clock size={20} />
+                  <span className="text-warning pr-1 pl-1" aria-hidden="true">
+                    <ClockIcon size={20} />
                   </span>
                 ),
                 duration: 5000,
@@ -897,18 +960,18 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
               const severityIconNode =
                 inboxMessage.severity === InboxSeverity.Error ? (
                   <span className="text-error pr-1 pl-1" aria-hidden="true">
-                    <OctagonAlert size={20} />
+                    <OctagonAlertIcon size={20} />
                   </span>
                 ) : (
-                  <span className="pr-1 pl-1 text-amber-400" aria-hidden="true">
-                    <TriangleAlert size={20} />
+                  <span className="text-warning pr-1 pl-1" aria-hidden="true">
+                    <TriangleAlertIcon size={20} />
                   </span>
                 );
               toast(
                 (to) => (
                   <button
                     type="button"
-                    className="flex grow flex-col text-left focus-visible:ring-2 focus-visible:ring-white/50 focus-visible:outline-none"
+                    className="focus-visible:ring-ring flex grow flex-col text-left focus-visible:ring-2 focus-visible:outline-none"
                     onClick={() => {
                       toast.dismiss(to.id);
                       setInboxModalOpen(true);
@@ -941,7 +1004,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
               (to) => (
                 <button
                   type="button"
-                  className="flex grow flex-col text-left focus-visible:ring-2 focus-visible:ring-white/50 focus-visible:outline-none"
+                  className="focus-visible:ring-ring flex grow flex-col text-left focus-visible:ring-2 focus-visible:outline-none"
                   onClick={() => toast.dismiss(to.id)}
                 >
                   {reachedMessage}
@@ -951,7 +1014,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
                 ariaProps: { role: "alert", "aria-live": "assertive" },
                 icon: (
                   <span className="text-error pr-1 pl-1" aria-hidden="true">
-                    <AlertTriangle size={20} />
+                    <AlertTriangleIcon size={20} />
                   </span>
                 ),
                 duration: 6000,
@@ -970,6 +1033,26 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
             // block so lifecycle reconnects are no longer suppressed.
             logger.log("client paired notification received");
             connectionManager.clearEncryptionBlockActive();
+            break;
+          }
+
+          case Notification.RunFailed: {
+            const failure = parseRunFailed(notification.params);
+            if (!failure) {
+              logger.warn("run.failed without a usable payload");
+              break;
+            }
+            // The script can hold a media path, so it stays out of the log.
+            logger.debug("run.failed", {
+              source: failure.source,
+              category: failure.category,
+              command: failure.command,
+              playlistIndex: failure.playlistIndex,
+            });
+            const feedback = runFailedFeedback(failure);
+            if (feedback) {
+              showRateLimitedErrorToast(t(feedback.key, feedback.options));
+            }
             break;
           }
 
@@ -1146,6 +1229,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
         setCoreVersionPending(false);
       });
 
+    queryClient.invalidateQueries({ queryKey: [LIBRARY_QUERY_KEYS.decks] });
     // Refetch device-scoped library data after every connection. This handles
     // reconnects where Core's library changed while app was disconnected.
     queryClient.invalidateQueries({ queryKey: ["media"] });
@@ -1154,6 +1238,9 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     queryClient.invalidateQueries({ queryKey: ["infiniteMediaSearch"] });
     queryClient.invalidateQueries({
       queryKey: [LIBRARY_QUERY_KEYS.favorites],
+    });
+    queryClient.invalidateQueries({
+      queryKey: [LIBRARY_QUERY_KEYS.collections],
     });
     queryClient.invalidateQueries({
       queryKey: [LIBRARY_QUERY_KEYS.browseIndex],
@@ -1314,7 +1401,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     // Reset local connection state when device changes so UI doesn't show stale data
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional: reset state for the newly selected external device.
     setLocalConnection(null);
-    if (connectionWsUrl === "") {
+    if (!hasConnectionTarget) {
       clearConnectionIssue();
     } else {
       beginConnectionIssue();
@@ -1336,7 +1423,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     setPairingOpen(false);
 
     if (
-      connectionWsUrl === "" ||
+      !hasConnectionTarget ||
       activeRecordId === null ||
       forgettingRecordIdsRef.current.has(activeRecordId)
     ) {
@@ -1356,6 +1443,11 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     let legacyKeyUsed: string | null = null;
     let credentialsUsed: StoredCredentials | null = null;
     let aliasReconciliationInFlight = false;
+    let lastLink: TransportLink | null = null;
+    // A connection that comes up reports its state before its link. Set when
+    // that state already refetched, so the link that follows does not repeat
+    // the same requests.
+    let refreshedAheadOfLink = false;
 
     // Generate unique ID for this connection session to prevent stale events
     // Use crypto.randomUUID if available, fallback for older Android WebViews
@@ -1443,6 +1535,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
             if (!isInitialized.current) {
               isInitialized.current = true;
             }
+            refreshedAheadOfLink = connection.link == null;
             handleConnectionOpenRef.current();
           }
         }
@@ -1595,6 +1688,50 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
         );
         setPairingOpen(true);
       },
+      onLinkChange: (deviceId, link) => {
+        if (!isCurrentConnection()) return;
+        // The link is not part of a connection change, so record it here for
+        // whatever shows which link is in use. The address that opened is
+        // noted on the connection just before its link is reported, with no
+        // change of its own, so it is picked up here too.
+        const opened = connectionManager.getActiveConnection()?.address;
+        setLocalConnection((current) => {
+          if (current?.deviceId !== deviceId) return current;
+          const address = opened ?? current.address;
+          return current.link !== link || current.address !== address
+            ? { ...current, link, address }
+            : current;
+        });
+        const previous = lastLink;
+        const alreadyRefreshed = refreshedAheadOfLink;
+        if (link !== null) {
+          lastLink = link;
+          refreshedAheadOfLink = false;
+        }
+        // Moving between Wi-Fi and Bluetooth is a new session on Core; refetch
+        // what it may have changed while the switch was in progress.
+        if (
+          link !== null &&
+          previous !== null &&
+          previous !== link &&
+          !alreadyRefreshed &&
+          connectionManager.getActiveConnection()?.state === "connected"
+        ) {
+          handleConnectionOpenRef.current();
+        }
+      },
+      onBluetoothIdentity: (_deviceId, identity) => {
+        if (!isCurrentConnection()) return;
+        void deviceRegistry
+          .noteBluetoothIdentity(recordId, identity)
+          .catch(ignoreReportedRegistryFailure);
+      },
+      onEndpoints: (_deviceId, endpoints) => {
+        if (!isCurrentConnection()) return;
+        void deviceRegistry
+          .applyDeviceEndpoints(recordId, endpoints)
+          .catch(ignoreReportedRegistryFailure);
+      },
       onEncryptedHandshakeRejected: () => {
         if (!isCurrentConnection()) return;
         clearConnectionIssue();
@@ -1610,12 +1747,41 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
       },
     });
 
-    // Add device and set as active
+    // Native builds reach Core over Wi-Fi or Bluetooth, whichever works;
+    // the web build has only WebSockets.
+    const recordAtConnect = deviceRegistry.getSnapshot().records[recordId];
+    const ble = recordAtConnect?.ble;
+    // Names Core may advertise under. A name the user typed is not one of
+    // them, so it is left out.
+    const bluetoothNames = [
+      ...new Set(
+        [
+          ble?.name,
+          recordAtConnect?.nameIsCustom ? undefined : recordAtConnect?.name,
+        ].filter((name): name is string => Boolean(name?.trim())),
+      ),
+    ];
     const transport = connectionManager.addDevice({
       deviceId,
-      type: "websocket",
+      type: isBluetoothTransportSupported() ? "hybrid" : "websocket",
       address: connectionWsUrl,
-      fallbackAddresses: connectionWsUrls.slice(1),
+      fallbackAddresses: [
+        ...connectionWsUrls.slice(1),
+        ...(isBluetoothTransportSupported()
+          ? reportedWebSocketUrlsForRecord(recordAtConnect)
+          : []),
+      ],
+      ...(ble
+        ? {
+            bluetooth: {
+              coreDeviceId: ble.deviceId,
+              ...(ble.peripheralId ? { peripheralId: ble.peripheralId } : {}),
+              ...(bluetoothNames.length > 0 ? { names: bluetoothNames } : {}),
+            },
+          }
+        : bluetoothNames.length > 0
+          ? { bluetooth: { names: bluetoothNames } }
+          : {}),
       encryption: {
         getCredentials: async () => {
           const record = deviceRegistry.getSnapshot().records[recordId];
@@ -1682,6 +1848,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     connectionRevision,
     connectionWsUrl,
     connectionWsUrls,
+    hasConnectionTarget,
     invalidateCurrentClientRequest,
     invalidateMediaStateRequest,
     cancelMediaIndexReconciliation,
@@ -1939,8 +2106,13 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
           isOpen={pairingOpen}
           close={() => setPairingOpen(false)}
           address={pairingAddress}
+          overBluetooth={
+            pairingOpen && connectionManager.activePairsOverBluetooth()
+          }
+          getPairingCall={() => connectionManager.getActivePairingCall()}
           recordId={activeRecordId ?? ""}
           onSuccess={() => connectionManager.restartActiveConnection()}
+          connected={isConnected}
         />
       </DeviceConnectionActionsContext.Provider>
     </ConnectionContext.Provider>

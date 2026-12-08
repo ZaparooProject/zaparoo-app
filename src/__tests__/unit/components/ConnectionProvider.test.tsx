@@ -5,7 +5,15 @@
  * connection lifecycle handling, and notification processing.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+  onTestFinished,
+} from "vitest";
 import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 import { SecureStorage } from "@aparajita/capacitor-secure-storage";
@@ -38,12 +46,14 @@ import type { TransportState } from "../../../lib/transport/types";
 import type { NotificationRequest } from "@/lib/coreApi";
 import { ClientCapability, InboxSeverity, Notification } from "@/lib/models";
 import { logger } from "@/lib/logger";
+import { resetToastRateLimiter } from "@/lib/toastUtils";
 import { invalidateLibraryImageCache } from "@/lib/libraryImageCache";
 import { reconcileCredentialProvenAliases } from "@/lib/devices/credentialProof";
 
 // Capture event handlers for notification testing
 let capturedEventHandlers: {
   onConnectionChange?: (deviceId: string, connection: unknown) => void;
+  onLinkChange?: (deviceId: string, link: "wifi" | "bluetooth" | null) => void;
   onMessage?: (deviceId: string, event: unknown) => void;
   onError?: (deviceId: string, error: Error) => void;
   onEncryptedHandshakeOk?: () => void;
@@ -563,7 +573,10 @@ describe("ConnectionProvider", () => {
       expect(connectionManager.setEventHandlers).toHaveBeenCalled();
     });
 
-    it("should add device with correct config", () => {
+    it("should add device with correct config", async () => {
+      const bridge = await import("@/lib/capacitorBridge");
+      vi.mocked(Capacitor.isNativePlatform).mockReturnValue(false);
+      vi.mocked(bridge.isNativePluginAvailable).mockReturnValue(false);
       render(
         <ConnectionProvider>
           <div>Test</div>
@@ -581,6 +594,125 @@ describe("ConnectionProvider", () => {
             getCredentials: expect.any(Function),
           }),
         }),
+      );
+    });
+
+    it("should add a hybrid transport with the Bluetooth identity on native", async () => {
+      vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+      await deviceRegistry.noteBluetoothIdentity(RECORD_ID, {
+        coreDeviceId: "core-1",
+        peripheralId: "AA:BB",
+      });
+
+      render(
+        <ConnectionProvider>
+          <div>Test</div>
+        </ConnectionProvider>,
+      );
+
+      await waitFor(() =>
+        expect(connectionManager.addDevice).toHaveBeenCalledWith(
+          expect.objectContaining({
+            deviceId: RECORD_ID,
+            type: "hybrid",
+            address: "ws://192.168.1.100:7497/api/v0.1",
+            bluetooth: { coreDeviceId: "core-1", peripheralId: "AA:BB" },
+          }),
+        ),
+      );
+    });
+
+    it("should give Bluetooth the advertised and network names but not a name the user typed", async () => {
+      vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+      const ble = {
+        deviceId: "core-1",
+        peripheralId: "AA:BB",
+        name: "BATOCERA",
+      };
+      await seedDeviceRegistry(
+        [
+          mockDeviceRecord({
+            recordId: RECORD_ID,
+            address: DEVICE_ADDRESS,
+            name: "Living Room",
+            nameIsCustom: true,
+            ble,
+          }),
+        ],
+        RECORD_ID,
+      );
+
+      const { unmount } = render(
+        <ConnectionProvider>
+          <div>Test</div>
+        </ConnectionProvider>,
+      );
+
+      await waitFor(() =>
+        expect(connectionManager.addDevice).toHaveBeenCalledWith(
+          expect.objectContaining({
+            bluetooth: {
+              coreDeviceId: "core-1",
+              peripheralId: "AA:BB",
+              names: ["BATOCERA"],
+            },
+          }),
+        ),
+      );
+      unmount();
+      vi.mocked(connectionManager.addDevice).mockClear();
+
+      await seedDeviceRegistry(
+        [
+          mockDeviceRecord({
+            recordId: RECORD_ID,
+            address: DEVICE_ADDRESS,
+            name: "MiSTer",
+            ble: { deviceId: "core-1" },
+          }),
+        ],
+        RECORD_ID,
+      );
+      render(
+        <ConnectionProvider>
+          <div>Test</div>
+        </ConnectionProvider>,
+      );
+
+      await waitFor(() =>
+        expect(connectionManager.addDevice).toHaveBeenCalledWith(
+          expect.objectContaining({
+            bluetooth: { coreDeviceId: "core-1", names: ["MiSTer"] },
+          }),
+        ),
+      );
+    });
+
+    it("should stay on the network transport on a native build without the Bluetooth plugin", async () => {
+      // A live update can run on an app binary that predates the plugin.
+      const bridge = await import("@/lib/capacitorBridge");
+      vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+      vi.mocked(bridge.isNativePluginAvailable).mockImplementation(
+        (pluginName: string) => pluginName !== "BluetoothLowEnergy",
+      );
+      await deviceRegistry.noteBluetoothIdentity(RECORD_ID, {
+        coreDeviceId: "core-1",
+        peripheralId: "AA:BB",
+      });
+
+      render(
+        <ConnectionProvider>
+          <div>Test</div>
+        </ConnectionProvider>,
+      );
+
+      await waitFor(() =>
+        expect(connectionManager.addDevice).toHaveBeenCalledWith(
+          expect.objectContaining({ deviceId: RECORD_ID, type: "websocket" }),
+        ),
+      );
+      expect(connectionManager.addDevice).not.toHaveBeenCalledWith(
+        expect.objectContaining({ type: "hybrid" }),
       );
     });
 
@@ -1124,6 +1256,82 @@ describe("notification processing", () => {
       expect(mockToastError).not.toHaveBeenCalled();
     },
   );
+
+  describe("run.failed", () => {
+    const receive = async (params: unknown) => {
+      resetToastRateLimiter();
+      vi.mocked(CoreAPI.processReceived).mockResolvedValueOnce({
+        method: Notification.RunFailed,
+        params,
+      } as NotificationRequest);
+      render(
+        <ConnectionProvider>
+          <div>Test</div>
+        </ConnectionProvider>,
+      );
+      await capturedEventHandlers.onMessage!("test-device", {});
+    };
+
+    it("should tell the user when a playlist item fails to launch", async () => {
+      await receive({
+        source: "Playlist",
+        script: "@Arcade/Metal Slug X (year:1999)",
+        command: "launch.title",
+        category: "media_not_found",
+        message: "media not found",
+        playlistId: "deck://lhm6n9t8",
+        playlistIndex: 0,
+      });
+
+      await waitFor(() => {
+        expect(mockToastError).toHaveBeenCalledWith(
+          "scan.playlistItemNotFound",
+        );
+      });
+      expect(mockToastError).toHaveBeenCalledTimes(1);
+    });
+
+    // The failed `run` call rejects with the same error, and the screen that
+    // made the call reports that.
+    it("should not report a failed run call a second time", async () => {
+      const debugSpy = vi.spyOn(logger, "debug").mockImplementation(() => {});
+      const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});
+
+      await receive({
+        source: "API",
+        category: "media_not_found",
+        message: "media not found",
+      });
+
+      await waitFor(() => {
+        expect(debugSpy).toHaveBeenCalledWith(
+          "run.failed",
+          expect.objectContaining({ source: "API" }),
+        );
+      });
+      expect(mockToastError).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalledWith(
+        "Unknown notification method:",
+        Notification.RunFailed,
+      );
+      debugSpy.mockRestore();
+      warnSpy.mockRestore();
+    });
+
+    it("should ignore a payload it cannot read", async () => {
+      const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});
+
+      await receive(undefined);
+
+      await waitFor(() => {
+        expect(warnSpy).toHaveBeenCalledWith(
+          "run.failed without a usable payload",
+        );
+      });
+      expect(mockToastError).not.toHaveBeenCalled();
+      warnSpy.mockRestore();
+    });
+  });
 
   describe("media.started", () => {
     it("should update playing state and clear staged token when media starts", async () => {
@@ -2025,6 +2233,9 @@ describe("notification processing", () => {
         queryKey: ["mediaBrowseIndex"],
       });
       expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ["mediaPreferenceCollections"],
+      });
+      expect(invalidateSpy).toHaveBeenCalledWith({
         queryKey: ["mediaMeta"],
       });
       expect(removeSpy).toHaveBeenCalledWith({ queryKey: ["mediaImage"] });
@@ -2457,6 +2668,35 @@ describe("notification processing", () => {
         loggerSpy.mockRestore();
         vi.useRealTimers();
       }
+    });
+  });
+
+  describe("decks.changed", () => {
+    it("refreshes device deck data and discards preference collection cursors", async () => {
+      const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
+      const reset = vi.spyOn(QueryClient.prototype, "resetQueries");
+      vi.mocked(CoreAPI.processReceived).mockResolvedValueOnce({
+        method: Notification.DecksChanged,
+        params: { deckId: "0k3v9x2rq7bm", action: "updated" },
+      });
+      render(
+        <ConnectionProvider>
+          <div>Test</div>
+        </ConnectionProvider>,
+      );
+      invalidate.mockClear();
+      reset.mockClear();
+      await capturedEventHandlers.onMessage!("test-device", {});
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: ["decks", RECORD_ID],
+      });
+      expect(reset).toHaveBeenCalledWith({ queryKey: ["mediaFavorites"] });
+      expect(reset).toHaveBeenCalledWith({
+        queryKey: ["mediaPreferenceCollections"],
+      });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ["mediaMeta"] });
+      invalidate.mockRestore();
+      reset.mockRestore();
     });
   });
 
@@ -2938,6 +3178,147 @@ describe("connection event handling", () => {
         "Theme",
       );
     });
+  });
+
+  it("should record a link change without opening the connection again", async () => {
+    function LinkConsumer() {
+      const { activeConnection } = useConnection();
+      return <span data-testid="link">{String(activeConnection?.link)}</span>;
+    }
+    render(
+      <ConnectionProvider>
+        <LinkConsumer />
+      </ConnectionProvider>,
+    );
+    act(() => {
+      capturedEventHandlers.onConnectionChange!(RECORD_ID, {
+        deviceId: RECORD_ID,
+        state: "connected",
+        link: null,
+        hasData: false,
+        hasConnectedBefore: false,
+      });
+    });
+    await waitFor(() => {
+      expect(CoreAPI.version).toHaveBeenCalledTimes(1);
+    });
+
+    act(() => {
+      capturedEventHandlers.onLinkChange!(RECORD_ID, "bluetooth");
+    });
+
+    expect(screen.getByTestId("link")).toHaveTextContent("bluetooth");
+
+    act(() => {
+      capturedEventHandlers.onLinkChange!(RECORD_ID, null);
+    });
+
+    expect(screen.getByTestId("link")).toHaveTextContent("null");
+    expect(CoreAPI.version).toHaveBeenCalledTimes(1);
+    expect(CoreAPI.flushQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it("should pick up the address that opened when the link is reported", async () => {
+    function AddressConsumer() {
+      const { activeConnection } = useConnection();
+      return <span data-testid="address">{activeConnection?.address}</span>;
+    }
+    render(
+      <ConnectionProvider>
+        <AddressConsumer />
+      </ConnectionProvider>,
+    );
+    const connection = {
+      deviceId: RECORD_ID,
+      address: "",
+      type: "hybrid" as const,
+      state: "connected" as const,
+      link: null,
+      hasData: false,
+      lastDataTimestamp: null,
+      hasConnectedBefore: false,
+    };
+    act(() => {
+      capturedEventHandlers.onConnectionChange!(RECORD_ID, connection);
+    });
+    await waitFor(() => {
+      expect(CoreAPI.version).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByTestId("address")).toHaveTextContent("");
+
+    vi.mocked(connectionManager.getActiveConnection).mockReturnValue({
+      ...connection,
+      link: "wifi",
+      address: "ws://192.168.1.9:7497/api/v0.1",
+    });
+    try {
+      act(() => {
+        capturedEventHandlers.onLinkChange!(RECORD_ID, "wifi");
+      });
+
+      expect(screen.getByTestId("address")).toHaveTextContent(
+        "ws://192.168.1.9:7497/api/v0.1",
+      );
+      expect(CoreAPI.version).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.mocked(connectionManager.getActiveConnection).mockReturnValue(null);
+    }
+  });
+
+  it("should refetch once when another link takes over a dropped connection", async () => {
+    render(
+      <ConnectionProvider>
+        <ConnectionConsumer />
+      </ConnectionProvider>,
+    );
+    const connectionAt = (state: "connected" | "reconnecting") => ({
+      deviceId: RECORD_ID,
+      state,
+      link: null,
+      hasData: false,
+      hasConnectedBefore: true,
+    });
+    vi.mocked(connectionManager.getActiveConnection).mockReturnValue(
+      connectionAt("connected") as never,
+    );
+    onTestFinished(() => {
+      vi.mocked(connectionManager.getActiveConnection).mockReturnValue(null);
+    });
+
+    act(() => {
+      capturedEventHandlers.onConnectionChange!(
+        RECORD_ID,
+        connectionAt("connected"),
+      );
+      capturedEventHandlers.onLinkChange!(RECORD_ID, "wifi");
+    });
+    await waitFor(() => {
+      expect(CoreAPI.version).toHaveBeenCalledTimes(1);
+    });
+
+    // Wi-Fi drops and Bluetooth takes over: the state comes back first, then
+    // the link it came back on.
+    act(() => {
+      capturedEventHandlers.onLinkChange!(RECORD_ID, null);
+      capturedEventHandlers.onConnectionChange!(
+        RECORD_ID,
+        connectionAt("reconnecting"),
+      );
+      capturedEventHandlers.onConnectionChange!(
+        RECORD_ID,
+        connectionAt("connected"),
+      );
+      capturedEventHandlers.onLinkChange!(RECORD_ID, "bluetooth");
+    });
+
+    expect(CoreAPI.version).toHaveBeenCalledTimes(2);
+
+    // A switch that never drops the connection has only the link to go on.
+    act(() => {
+      capturedEventHandlers.onLinkChange!(RECORD_ID, "wifi");
+    });
+
+    expect(CoreAPI.version).toHaveBeenCalledTimes(3);
   });
 
   it("should preserve legacy capabilities for older Core versions", async () => {

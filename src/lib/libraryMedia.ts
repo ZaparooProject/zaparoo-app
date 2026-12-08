@@ -17,11 +17,20 @@ export const LIBRARY_QUERY_KEYS = {
   browse: "mediaBrowse",
   browseIndex: "mediaBrowseIndex",
   favorites: "mediaFavorites",
+  collections: "mediaPreferenceCollections",
+  decks: "decks",
   meta: "mediaMeta",
   image: "mediaImage",
 } as const;
 
-export const FAVORITE_TAG_FILTER = "user:favorite";
+export const MEDIA_PREFERENCES = {
+  favorite: "user:favorite",
+  liked: "user:liked",
+  disliked: "user:disliked",
+  playlater: "user:playlater",
+} as const;
+export type MediaPreference = keyof typeof MEDIA_PREFERENCES;
+export const FAVORITE_TAG_FILTER = MEDIA_PREFERENCES.favorite;
 export const MAX_SINGLETON_FOLDER_RESOLUTIONS_PER_PAGE = 4;
 
 const SUPPORTED_IMAGE_TYPES = [
@@ -58,19 +67,12 @@ const COMPACT_EDITION_LABELS: Record<string, string> = {
   remastered: "REMAS",
 };
 
-export type LibraryDetailFactType =
-  | "year"
-  | "players"
-  | "developer"
-  | "publisher"
-  | "genre"
-  | "rating"
-  | "gamefamily"
-  | "arcadeboard";
+/** A canonical Core tag type shown as its own labelled detail row. */
+export type LibraryDetailFactType = string;
 
 export interface LibraryDetailFact {
   type: LibraryDetailFactType;
-  values: string[];
+  tags: TagInfo[];
 }
 
 export interface LibraryMetadataView {
@@ -148,6 +150,33 @@ export async function fetchLibraryMediaMeta(
   }
 }
 
+export function isMediaPreferenceTag(tag: TagInfo): boolean {
+  return (
+    tag.type.toLowerCase() === "user" &&
+    Object.hasOwn(MEDIA_PREFERENCES, tag.tag.toLowerCase())
+  );
+}
+
+export function isDeckTag(tag: TagInfo): boolean {
+  return (
+    tag.type.toLowerCase() === "user" &&
+    tag.tag.toLowerCase().startsWith("deck:")
+  );
+}
+
+export function hasMediaPreference(
+  tags: readonly TagInfo[] | undefined,
+  preference: MediaPreference,
+): boolean {
+  return (
+    tags?.some(
+      (tag) =>
+        tag.type.toLowerCase() === "user" &&
+        tag.tag.toLowerCase() === preference,
+    ) ?? false
+  );
+}
+
 export function isFavoriteTag(tag: TagInfo): boolean {
   return (
     tag.type.toLowerCase() === "user" && tag.tag.toLowerCase() === "favorite"
@@ -162,21 +191,25 @@ export function hasFavoriteTag(tags: readonly TagInfo[] | undefined): boolean {
   return tags?.some(isFavoriteTag) ?? false;
 }
 
+export function preferenceUpdateParams(
+  entry: MediaBrowseEntry,
+  fallbackSystemId: string,
+  preference: MediaPreference,
+  enabled: boolean,
+): MediaTagsUpdateParams | null {
+  const ref = mediaRefForEntry(entry, fallbackSystemId);
+  if (!ref) return null;
+  return enabled
+    ? { ...ref, add: [MEDIA_PREFERENCES[preference]] }
+    : { ...ref, remove: [MEDIA_PREFERENCES[preference]] };
+}
+
 export function favoriteUpdateParams(
   entry: MediaBrowseEntry,
   fallbackSystemId: string,
   favorite: boolean,
 ): MediaTagsUpdateParams | null {
-  const update = favorite
-    ? { add: [FAVORITE_TAG_FILTER] }
-    : { remove: [FAVORITE_TAG_FILTER] };
-  if (entry.mediaId !== undefined) {
-    return { mediaId: entry.mediaId, ...update };
-  }
-  const system = entrySystemId(entry, fallbackSystemId);
-  const path = nonEmpty(entry.path);
-  if (!system || !path) return null;
-  return { system, path, ...update };
+  return preferenceUpdateParams(entry, fallbackSystemId, "favorite", favorite);
 }
 
 export function searchResultToBrowseEntry(
@@ -194,6 +227,7 @@ export function searchResultToBrowseEntry(
     relativePath: result.relativePath,
     tags: result.tags,
     disambiguatingTags: result.disambiguatingTags,
+    ...(result.local ? { local: true as const, hasCover: false } : {}),
   };
 }
 
@@ -427,35 +461,112 @@ export function mergeLibraryTags(
   );
 }
 
+// Every canonical tag type with a display name becomes a labelled row, the
+// most-read facts first. Internal types (user, property, search, unknown) and
+// types Core adds later stay in the plain tag list.
 const LIBRARY_DETAIL_FACT_TYPES: readonly LibraryDetailFactType[] = [
   "year",
   "players",
   "developer",
   "publisher",
   "genre",
+  "gamegenre",
   "rating",
   "gamefamily",
+  "series",
   "arcadeboard",
+  "region",
+  "lang",
+  "edition",
+  "rev",
+  "disc",
+  "disctotal",
+  "release",
+  "rerelease",
+  "builddate",
+  "input",
+  "perspective",
+  "art",
+  "category",
+  "based",
+  "platform",
+  "port",
+  "media",
+  "video",
+  "save",
+  "addon",
+  "embedded",
+  "cabinet",
+  "protection",
+  "mameparent",
+  "compatibility",
+  "accessibility",
+  "distribution",
+  "copyright",
+  "credit",
+  "dump",
+  "alt",
+  "patch",
+  "unfinished",
+  "unlicensed",
+  "reboxed",
+  "multigame",
+  "set",
+  "supplement",
+  "season",
+  "episode",
+  "volume",
+  "issue",
+  "track",
+  "extension",
 ];
+
+// Reference facts about the dump or hardware; shown under Technical details.
+const LIBRARY_TECHNICAL_FACT_TYPES: ReadonlySet<LibraryDetailFactType> =
+  new Set([
+    "builddate",
+    "media",
+    "video",
+    "embedded",
+    "cabinet",
+    "protection",
+    "mameparent",
+    "compatibility",
+    "distribution",
+    "copyright",
+    "dump",
+    "alt",
+    "reboxed",
+    "set",
+    "extension",
+  ]);
 
 export function organizeLibraryDetailTags(tags: readonly TagInfo[]): {
   facts: LibraryDetailFact[];
+  technicalFacts: LibraryDetailFact[];
   tags: TagInfo[];
 } {
   const visibleTags = mergeLibraryTags(tags).filter(
-    (tag) => !isFavoriteTag(tag) && !isScraperTag(tag),
+    (tag) =>
+      !isMediaPreferenceTag(tag) && !isDeckTag(tag) && !isScraperTag(tag),
   );
   const factTypeSet = new Set<string>(LIBRARY_DETAIL_FACT_TYPES);
-  const facts = LIBRARY_DETAIL_FACT_TYPES.flatMap((type) => {
-    const values = visibleTags
-      .filter((tag) => tag.type.trim().toLowerCase() === type)
-      .map((tag) => (tag.label || tag.tag).trim())
-      .filter(Boolean);
-    return values.length > 0 ? [{ type, values }] : [];
+  const allFacts = LIBRARY_DETAIL_FACT_TYPES.flatMap((type) => {
+    const factTags = visibleTags.filter(
+      (tag) =>
+        tag.type.trim().toLowerCase() === type &&
+        (tag.label || tag.tag).trim() !== "",
+    );
+    return factTags.length > 0 ? [{ type, tags: factTags }] : [];
   });
 
   return {
-    facts,
+    facts: allFacts.filter(
+      (fact) => !LIBRARY_TECHNICAL_FACT_TYPES.has(fact.type),
+    ),
+    technicalFacts: allFacts.filter((fact) =>
+      LIBRARY_TECHNICAL_FACT_TYPES.has(fact.type),
+    ),
     tags: visibleTags.filter(
       (tag) => !factTypeSet.has(tag.type.trim().toLowerCase()),
     ),

@@ -16,6 +16,29 @@ if (Capacitor.isNativePlatform()) {
 const platform = Capacitor.getPlatform(); // 'ios' | 'android' | 'web'
 ```
 
+### App preview (development only)
+
+`useAppUi()` gates UI that only exists in the native apps, so those screens can
+be reviewed in a desktop browser. Settings → Advanced → App preview turns it on
+in dev builds (and web builds started with `VITE_APP_PREVIEW=true`); the toggle
+does not exist in a normal production build.
+
+```typescript
+const appUi = useAppUi(); // { enabled, preview, nfc, camera, accelerometer }
+
+{appUi.nfc && <ReaderActivityControl ... />}
+```
+
+Preview reports every capability as present and simulates NFC operations
+(`src/lib/nfcPreview.ts`, outcome chosen next to the toggle), which is enough to
+walk through contextual reader controls' waiting, re-tap,
+verification-failure and error states. Local read sessions are simulated inside `readTag`/`readRaw`, so the
+home scan button holds, cancels through `cancelSession()` and times out like a
+reader-mode session. Nothing behind the UI works: plugin calls still need
+`Capacitor.isNativePlatform()`, and preview must never gate one.
+
+The preview state persists through Capacitor Preferences, so it survives the reloads that dev work causes; turn it off from the same toggle.
+
 ---
 
 ## Capacitor Plugins
@@ -70,6 +93,37 @@ Shake-to-launch uses the app-local `ShakeDetector` plugin instead of a third-par
 - iOS bridge: `ios/App/App/ShakeDetectorPlugin.swift` (CoreMotion accelerometer at about 15 Hz with a port of Seismic's detection window, so continuous shaking behaves the same as Android; while detection is on it also consumes the system shake gesture so iOS does not show its shake-to-undo alert)
 
 `useShakeDetection` calls `start()` after subscribing and `stop()` on cleanup, so detection only runs while shake-to-launch is enabled and a Core is connected. Both platforms also stop sampling when the app leaves the foreground and restart it on return if JS still wants it. `isAvailable()` checks for an accelerometer without starting it. Changes to this bridge require native Android and iOS builds.
+
+### Local media bridge
+
+The app-local `LocalMedia` plugin plays media files from folders the user picks, instead of sending them to a Core. The contract is `src/lib/localMedia.ts`.
+
+Android (`android/app/src/main/java/dev/wizzo/tapto/`):
+
+- `LocalMediaPlugin.java`: folders, scanning and the playback bridge.
+- `LocalMediaPlaybackService.java`: a media3 `MediaSessionService` that owns the one ExoPlayer and `MediaSession`. It is declared with `foregroundServiceType="mediaPlayback"` and is not exported.
+- `LocalMediaPlayerActivity.java`: full-screen video with a media3 `PlayerView`.
+- `LocalMediaImageActivity.java`: full-screen images with pinch, pan and double-tap zoom.
+
+Folders use the Storage Access Framework. Android has no built-in folder, so every folder is `"linked"`. `addFolder()` opens `ACTION_OPEN_DOCUMENT_TREE`, takes a persisted read permission on the tree URI and stores `{ id, name, uri }` in the `LocalMedia` SharedPreferences. `removeFolder()` releases the permission and drops that folder's files from the index. A folder is `available` while the permission is still held and its root document can be queried. The app needs no storage permissions and does not use MediaStore.
+
+`scan()` walks each available tree with `DocumentsContract` child-document queries on a single background thread, skips names that start with `.`, and keeps files whose lowercase extension is in the list. Paths are display names joined with `/` from the tree root, and `uri` is the document's `content://` URI. The result is written to `local-media-index.json` in the app files directory, which `getIndex()` reads. `showImage()` opens the image activity, which decodes the file off the main thread with `ImageDecoder` on API 28+, which handles HEIC and animated images and applies EXIF rotation itself, or `BitmapFactory` below that. AVIF needs Android 12 (API 31) or later. Decoding is sized to about twice the screen. http(s) images are downloaded first, up to 50 MB. A tap toggles the close button and system bars, except with TalkBack on.
+
+The plugin and the video activity each drive the player through their own `MediaController`, so commands from the notification, lock screen or headset buttons reach JS as `playbackState` events. Events fire on every status change and once a second while playing. Audio keeps playing in the background with the media notification. Media3 moves the service in and out of the foreground. Media-session notifications do not need `POST_NOTIFICATIONS`, which the manifest still removes. Video opens the player activity over the app; leaving the app pauses it, and back or close stops it. `stop()` clears the player and unbinds, which lets the service drop the notification and stop. Controllers from other packages cannot load URIs into the session. `media3-exoplayer-hls` lets http(s) `.m3u8` streams play. If audio outlives the activity, the plugin reconnects on load.
+
+iOS (`ios/App/App/LocalMediaPlugin.swift`, registered in `AppViewController.swift`):
+
+The built-in folder is the app's Documents directory (id `"app"`, kind `"app"`, named "Zaparoo"). It is excluded from iCloud backup and cannot be removed. `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace` in `Info.plist` let users add files through the Files app (On My iPhone → Zaparoo) or Finder. Linked folders come from `UIDocumentPickerViewController(forOpeningContentTypes: [.folder])` and are stored as bookmarks with a UUID id in `Application Support/LocalMedia/folders.json`. Stale bookmarks are refreshed when they resolve, and a folder is `available` while its bookmark resolves and the folder is reachable. Cancelling the picker resolves `{}`. Picking the app folder returns it instead of linking it again.
+
+`scan()` walks the app folder and each linked folder on a serial background queue, opening the folder's security scope and wrapping the walk in a metadata-only `NSFileCoordinator` read. It skips hidden names and symlinks. `uri` is the file URL. iCloud Drive files that are not downloaded are indexed under their real name and URL. Newer iOS lists them by name, and size falls back to `totalFileSizeKey`. Older iOS lists them as hidden `.Name.ext.icloud` stubs, so the walk reads the stub's property list for the name and size and uses the real URL's resource values when they resolve. The index is written atomically to `Application Support/LocalMedia/index.json`, which is excluded from backup together with `folders.json`. The scan reads file modification dates, so `PrivacyInfo.xcprivacy` declares `NSPrivacyAccessedAPICategoryFileTimestamp` (`C617.1`, `3B52.1`).
+
+`play()` and `showImage()` first bring a file local on a background queue with the linked folder's security scope open. If the item is ubiquitous and not current, the plugin calls `startDownloadingUbiquitousItem(at:)`, and a coordinated `NSFileCoordinator` read then waits until the file is on disk. This also covers other file providers. If the wait passes 60 seconds, the coordinator is cancelled, the scope is closed and the call rejects ("Could not open the file" for `play()`, "Could not open the image" for `showImage()`). A `play()` that finishes downloading after a newer `play()` or `stop()` resolves without doing anything, and so does a `showImage()` that finishes after a newer `showImage()`. Playback and images do not supersede each other.
+
+`showImage({ uri, title })` presents a full-screen `QLPreviewController` with the title, pinch zoom, Done and share. It resolves once the viewer is presented and rejects if the file cannot be downloaded or previewed. `uri` can also be an http(s) URL. The plugin downloads it with an ephemeral `URLSession` (60-second resource timeout, 50 MB cap) into `Caches/LocalMediaImages`, naming the file with an image extension from the URL path or the response MIME type so QuickLook can preview it. The copy is deleted when the viewer is dismissed or the image is replaced, and the folder is cleared when the plugin loads. Showing another image while one is open replaces it in the same viewer. The linked folder's security scope stays open until the viewer is dismissed. The viewer does not touch playback, so audio keeps playing.
+
+Playback uses one `AVPlayer` in the plugin with the `.playback` audio session, and `UIBackgroundModes` `audio` keeps it running in the background. For a linked-folder file, the folder's security scope stays open until the item is replaced or stopped. The plugin sets `MPNowPlayingInfoCenter` info (title, subtitle as artist, duration, elapsed time, rate) and handles the `MPRemoteCommandCenter` play, pause, toggle, stop and seek commands, which reach JS as `playbackState` events. Events fire on every status change and about once a second while playing. Video presents a full-screen `AVPlayerViewController` on the same player, with Picture in Picture off. Closing it stops playback, and iOS pauses video when the app leaves the foreground. Interrupted playback resumes when the system allows it. http(s) URLs, including HLS, play directly.
+
+Changes to this bridge require native builds and cannot ship as a live update.
 
 ### Online authentication MFA bridge
 
@@ -300,7 +354,7 @@ const safeInsets = useStatusStore((state) => state.safeInsets);
 
 Safe area insets are populated on app initialization: from `capacitor-plugin-safe-area` on iOS, from CSS `env(safe-area-inset-*)` on web, and from `var(--safe-area-inset-*, env(safe-area-inset-*, 0px))` on Android. Capacitor's `SystemBars` plugin keeps these values accurate when the keyboard opens or the device rotates. The `capacitor-plugin-safe-area` raw window insets ignore the keyboard, which left a gap above it. Android WebView before 140 reports wrong `env()` values, so `SystemBars` injects the `--safe-area-inset-*` variables on Android 15 and newer. When a variable is unset, the `env()` value applies.
 
-System bar icons stay light on the dark app background. Both `StatusBar` and Capacitor's core `SystemBars` plugin are set to `DARK` in `capacitor.config.ts` and again in `App.tsx`. `SystemBars` re-applies its own style on every Android configuration change (rotation, fold, theme), so setting only `StatusBar` is not enough. On Android the theme in `styles.xml` disables the system bar contrast scrim and sets a `#111928` window background, so the bottom nav background shows behind the navigation buttons.
+System bar icons follow the resolved app appearance. `App.tsx` reads `resolvedTheme` from the theme provider and sets both `StatusBar` and Capacitor's core `SystemBars` plugin to `Dark` (light icons) for the dark theme and `Light` (dark icons) for the light theme, again whenever the appearance changes. `capacitor.config.ts` still starts `SystemBars` as `DARK` until the app has resolved its theme. `SystemBars` re-applies its own style on every Android configuration change (rotation, fold, theme), so setting only `StatusBar` is not enough. On Android the theme in `styles.xml` disables the system bar contrast scrim and sets the window background that shows behind the navigation buttons; that native value is not theme-aware and does not change with the app appearance.
 
 ---
 

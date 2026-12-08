@@ -22,7 +22,9 @@ vi.mock("@capacitor-firebase/authentication");
 vi.mock("@capacitor-community/keep-awake");
 vi.mock("@capacitor-mlkit/barcode-scanning");
 vi.mock("@capawesome-team/capacitor-nfc");
+vi.mock("@capawesome-team/capacitor-bluetooth-low-energy");
 vi.mock("@/lib/shakeDetector");
+vi.mock("@/lib/localMedia");
 vi.mock("@revenuecat/purchases-capacitor");
 vi.mock("capacitor-plugin-safe-area");
 vi.mock("capacitor-zeroconf");
@@ -38,15 +40,18 @@ vi.mock("@aparajita/capacitor-secure-storage");
 // Tests that need specific logger behavior can mock it locally.
 
 import { CoreAPI } from "@/lib/coreApi";
+import { launchFeedback } from "@/lib/launchFeedback";
 import { __resetPreferencesStorage } from "../__mocks__/@capacitor/preferences";
 import { __resetZeroConfMock } from "../__mocks__/capacitor-zeroconf";
 import { __resetNfcMock } from "../__mocks__/@capawesome-team/capacitor-nfc";
+import { __resetBluetoothMock } from "../__mocks__/@capawesome-team/capacitor-bluetooth-low-energy";
 import { __resetLiveUpdateMock } from "../__mocks__/@capawesome/capacitor-live-update";
 import { __resetSecureStorageMock } from "../__mocks__/@aparajita/capacitor-secure-storage";
+import { __resetLocalMediaMock } from "@/lib/__mocks__/localMedia";
 import { __resetDeviceCache } from "@/hooks/useNetworkScan";
-import { __resetMediaWriteModeForTests } from "@/hooks/useMediaWriteTarget";
 import { __resetDeviceRegistryForTests } from "@/lib/devices/deviceRegistry";
 import { resetPurchasePreviewState } from "@/lib/purchasePreviewStore";
+import { resetAppPreviewState } from "@/lib/appPreviewStore";
 
 // Define global constants that Vite normally injects
 (globalThis as any).__APP_BASE_PATH__ = "/";
@@ -91,13 +96,32 @@ afterEach(async () => {
   vi.useRealTimers();
   // Reset CoreAPI state to prevent accumulation across tests
   CoreAPI.reset();
-  __resetMediaWriteModeForTests();
+  // Drop pending launch feedback windows and listeners
+  launchFeedback.reset();
   // Reset Preferences storage between tests
   __resetPreferencesStorage();
   // Reset ZeroConf mock state between tests
   __resetZeroConfMock();
   // Reset NFC mock state between tests
   __resetNfcMock();
+  // Forget the local media index, player and native mock state
+  try {
+    const player = await import("@/lib/localPlayback/player");
+    await player.resetLocalMediaForTests();
+  } catch {
+    // localPlayback/player is mocked without the reset export in this file
+  }
+  __resetLocalMediaMock();
+  // Reset Bluetooth LE mock state between tests
+  __resetBluetoothMock();
+  // Forget the cached Bluetooth initialization. Files that mock the module
+  // without the reset export throw on access, so ignore those.
+  try {
+    const bluetoothModule = await import("@/lib/transport/ble/bluetooth");
+    bluetoothModule.__resetBluetoothReadinessForTests();
+  } catch {
+    // ble/bluetooth is mocked without the test-reset export in this file
+  }
   // Reset NFC session lock so unfinished sessions can't block the next test.
   // Dynamic import so lib/nfc is not evaluated before per-file plugin mocks
   // apply. Files that replace lib/nfc with a partial mock throw on access to
@@ -124,8 +148,9 @@ afterEach(async () => {
   __resetDeviceCache();
   // Drop hydrated device records so the next test starts with no devices
   __resetDeviceRegistryForTests();
-  // Reset development-only purchase previews between tests
+  // Reset development-only previews between tests
   resetPurchasePreviewState();
+  resetAppPreviewState();
 });
 
 // Close server after all tests

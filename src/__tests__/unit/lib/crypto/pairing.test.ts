@@ -6,8 +6,12 @@ import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { server } from "@/test-setup";
 import {
+  createRpcPairingCarrier,
   PAIRING_CLIENT_NAME_MAX_BYTES,
-  performPairing,
+  PAIRING_REQUEST_INTERVAL_MS,
+  PairingError,
+  performPairing as performPairingRequest,
+  performPairingWithCarrier,
   truncateClientName,
 } from "@/lib/crypto/pairing";
 import { base64Encode } from "@/lib/crypto/base64";
@@ -60,6 +64,17 @@ function computeServerConfirm(
   );
   const transcript = buildHmacTranscript("server", clientName, msgA, msgB);
   return hmac(sha256, confirmKeyB, transcript);
+}
+
+function performPairing(
+  host: string,
+  port: number,
+  pin: string,
+  clientName: string,
+) {
+  return performPairingRequest(host, port, pin, clientName, {
+    requestIntervalMs: 0,
+  });
 }
 
 function successHandlers() {
@@ -320,34 +335,84 @@ describe("performPairing", () => {
   });
 
   describe("rate limiting", () => {
-    it("should retry up to 3 times on 429 then throw PairingError('rate_limited')", async () => {
+    it("should pace start and finish requests before sending them", async () => {
       vi.useFakeTimers();
       try {
-        let callCount = 0;
+        const requestTimes: number[] = [];
         server.use(
           http.post(START_URL, () => {
-            callCount++;
-            return new HttpResponse(null, { status: 429 });
+            requestTimes.push(Date.now());
+            return HttpResponse.json({
+              session: SESSION_ID,
+              pake: base64Encode(MOCK_MSG_B),
+            });
+          }),
+          http.post(FINISH_URL, () => {
+            requestTimes.push(Date.now());
+            return HttpResponse.json({
+              authToken: AUTH_TOKEN,
+              clientId: CLIENT_ID,
+              confirm: base64Encode(
+                computeServerConfirm(
+                  MOCK_MSG_A,
+                  MOCK_MSG_B,
+                  MOCK_SESSION_KEY,
+                  CLIENT_NAME,
+                ),
+              ),
+            });
           }),
         );
 
-        const promise = performPairing(HOST, PORT, PIN, CLIENT_NAME);
-        // Attach a no-op catch immediately so the rejection isn't observed as
-        // unhandled while we drive the fake-timer backoff loop below.
-        const settled = promise.catch((e) => e);
-        // Drain all backoff timers + interleaved microtasks instantly.
+        const promise = performPairingRequest(HOST, PORT, PIN, CLIENT_NAME);
         await vi.runAllTimersAsync();
-        const error = await settled;
-        expect(error).toMatchObject({
-          kind: "rate_limited",
-          httpStatus: 429,
-        });
-        // fetchWithRetry: 4 total attempts (initial + 3 retries on 429).
-        expect(callCount).toBe(4);
+        await promise;
+
+        expect(requestTimes).toHaveLength(2);
+        expect(requestTimes[1]! - requestTimes[0]!).toBeGreaterThanOrEqual(
+          PAIRING_REQUEST_INTERVAL_MS,
+        );
       } finally {
         vi.useRealTimers();
       }
     });
+
+    it.each([
+      [
+        "Core response without a header",
+        undefined,
+        PAIRING_REQUEST_INTERVAL_MS,
+      ],
+      ["Retry-After header", "3", 3000],
+    ])(
+      "should stop after one 429 and expose retry timing from %s",
+      async (_scenario, retryAfter, expectedDelay) => {
+        let callCount = 0;
+        server.use(
+          http.post(START_URL, () => {
+            callCount++;
+            return new HttpResponse(null, {
+              status: 429,
+              headers:
+                retryAfter === undefined
+                  ? undefined
+                  : { "Retry-After": retryAfter },
+            });
+          }),
+        );
+
+        const error = await performPairing(HOST, PORT, PIN, CLIENT_NAME).catch(
+          (caught: unknown) => caught,
+        );
+
+        expect(error).toMatchObject({
+          kind: "rate_limited",
+          httpStatus: 429,
+          retryAfterMs: expectedDelay,
+        });
+        expect(callCount).toBe(1);
+      },
+    );
   });
 });
 
@@ -371,5 +436,113 @@ describe("truncateClientName", () => {
     const prefix = "a".repeat(PAIRING_CLIENT_NAME_MAX_BYTES - 2);
 
     expect(truncateClientName(`${prefix}😀b`)).toBe(prefix);
+  });
+});
+
+describe("performPairingWithCarrier over JSON-RPC", () => {
+  function serverConfirm() {
+    return base64Encode(
+      computeServerConfirm(
+        MOCK_MSG_A,
+        MOCK_MSG_B,
+        MOCK_SESSION_KEY,
+        CLIENT_NAME,
+      ),
+    );
+  }
+
+  it("runs pair.start and pair.finish and derives the same key as HTTP", async () => {
+    const calls: { method: string; params: unknown }[] = [];
+    const call = vi.fn(async (method: string, params: unknown) => {
+      calls.push({ method, params });
+      if (method === "pair.start") {
+        return { session: SESSION_ID, pake: base64Encode(MOCK_MSG_B) };
+      }
+      return {
+        authToken: AUTH_TOKEN,
+        clientId: CLIENT_ID,
+        confirm: serverConfirm(),
+      };
+    });
+
+    const result = await performPairingWithCarrier(
+      createRpcPairingCarrier(call, { requestIntervalMs: 0 }),
+      PIN,
+      CLIENT_NAME,
+    );
+
+    expect(calls.map((c) => c.method)).toEqual(["pair.start", "pair.finish"]);
+    expect(calls[0]!.params).toEqual({
+      pake: base64Encode(MOCK_MSG_A),
+      name: CLIENT_NAME,
+    });
+    expect((calls[1]!.params as { session: string }).session).toBe(SESSION_ID);
+    expect(result.authToken).toBe(AUTH_TOKEN);
+
+    server.use(...successHandlers());
+    const viaHttp = await performPairing(HOST, PORT, PIN, CLIENT_NAME);
+    expect(result.pairingKey).toEqual(viaHttp.pairingKey);
+  });
+
+  it.each([
+    [401, "wrong PIN", "wrong_pin"],
+    [410, "pairing expired", "pin_expired"],
+    [403, "too many failed attempts", "limit_reached"],
+    [403, "maximum paired clients reached", "too_many_clients"],
+    [404, "unknown pairing session", "session_unknown"],
+    [400, "no pairing in progress", "no_pairing"],
+    [429, "too many pairing requests", "rate_limited"],
+    [503, "pairing unavailable", "unknown"],
+  ])("maps -32005 status %i (%s) to %s", async (status, message, kind) => {
+    const call = vi.fn(async (method: string) => {
+      if (method === "pair.start") {
+        return { session: SESSION_ID, pake: base64Encode(MOCK_MSG_B) };
+      }
+      throw {
+        code: -32005,
+        message: "pairing failed",
+        data: { status, message },
+      };
+    });
+
+    const err = await performPairingWithCarrier(
+      createRpcPairingCarrier(call, { requestIntervalMs: 0 }),
+      PIN,
+      CLIENT_NAME,
+    ).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(PairingError);
+    expect((err as PairingError).kind).toBe(kind);
+    expect((err as PairingError).httpStatus).toBe(status);
+  });
+
+  it("treats a dropped link as a network error", async () => {
+    const call = vi.fn(async () => {
+      throw {
+        code: -32004,
+        message: "session closed",
+        data: { reason: "idle" },
+      };
+    });
+
+    await expect(
+      performPairingWithCarrier(
+        createRpcPairingCarrier(call, { requestIntervalMs: 0 }),
+        PIN,
+        CLIENT_NAME,
+      ),
+    ).rejects.toMatchObject({ kind: "network" });
+  });
+
+  it("rejects a malformed pair.start result", async () => {
+    const call = vi.fn(async () => ({ session: 1 }));
+
+    await expect(
+      performPairingWithCarrier(
+        createRpcPairingCarrier(call, { requestIntervalMs: 0 }),
+        PIN,
+        CLIENT_NAME,
+      ),
+    ).rejects.toMatchObject({ kind: "malformed" });
   });
 });

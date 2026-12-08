@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -54,6 +55,32 @@
             </intent-filter>
         </activity>
 
+        <!-- Full-screen video for local media playback. -->
+        <activity
+            android:name=".LocalMediaPlayerActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:launchMode="singleTop"
+            android:theme="@style/AppTheme.LocalMediaPlayer"
+            android:exported="false" />
+
+        <!-- Full-screen images for local media playback. -->
+        <activity
+            android:name=".LocalMediaImageActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:launchMode="singleTop"
+            android:theme="@style/AppTheme.LocalMediaPlayer"
+            android:exported="false" />
+
+        <!-- Local media playback: media notification and lock-screen controls. Not exported, only this app binds to it. -->
+        <service
+            android:name=".LocalMediaPlaybackService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -61,6 +88,13 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- The Bluetooth plugin runs every Bluetooth call through this service and
+             fails with "The bluetooth service not ready" without it. It is never
+             started in the foreground, so it has no foregroundServiceType. -->
+        <service
+            android:name="io.capawesome.capacitorjs.plugins.bluetoothle.BluetoothLowEnergyService"
+            android:exported="false" />
 
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
         <!-- To use multiple models: android:value="face,model2,model3" -->
@@ -91,4 +125,21 @@
 
     <!-- Required for mDNS/Zeroconf network discovery (capacitor-zeroconf plugin) -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
+
+    <!-- Bluetooth LE: find and connect to nearby Zaparoo devices. Optional, the app works over Wi-Fi without it. -->
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <!-- Android 12 and newer. Scan results are never used to derive location. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Android 11 and older need the legacy Bluetooth permissions and location to scan. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <!-- Local media playback keeps playing audio in the background. Media session notifications do not need POST_NOTIFICATIONS. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Merged in by the Bluetooth plugin for its foreground service, which the app does not use. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove" />
 </manifest>

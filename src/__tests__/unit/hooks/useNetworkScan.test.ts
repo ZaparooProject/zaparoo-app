@@ -9,7 +9,7 @@ import { renderHook, act, waitFor } from "../../../test-utils";
 
 // Track watch callbacks for manual triggering
 let watchCallback:
-  | ((result: {
+  | ((result?: {
       action: "added" | "removed" | "resolved";
       service: {
         name: string;
@@ -127,7 +127,7 @@ describe("useNetworkScan", () => {
       );
     });
 
-    it("should set error when not on native platform", async () => {
+    it("should quietly skip scanning when not on native platform", async () => {
       mockIsNativePlatform.mockReturnValue(false);
       const { useNetworkScan: hook } =
         await import("../../../hooks/useNetworkScan");
@@ -137,9 +137,7 @@ describe("useNetworkScan", () => {
         await result.current.startScan();
       });
 
-      expect(result.current.error).toBe(
-        "Network scanning is only available on mobile devices",
-      );
+      expect(result.current.error).toBeNull();
       expect(result.current.isScanning).toBe(false);
       expect(mockWatch).not.toHaveBeenCalled();
     });
@@ -154,7 +152,7 @@ describe("useNetworkScan", () => {
         await result.current.startScan();
       });
 
-      expect(result.current.error).toBe("Failed to scan network");
+      expect(result.current.error).toBe("settings.networkScan.scanFailed");
       expect(result.current.isScanning).toBe(false);
       expect(mockLoggerError).toHaveBeenCalledWith(
         "Failed to start network scan",
@@ -167,21 +165,17 @@ describe("useNetworkScan", () => {
     });
 
     it("should clear error when starting new scan", async () => {
-      mockIsNativePlatform.mockReturnValue(false);
+      mockWatch.mockRejectedValueOnce(new Error("Watch failed"));
       const { useNetworkScan: hook } =
         await import("../../../hooks/useNetworkScan");
       const { result } = renderHook(() => hook());
 
-      // First scan fails (not on native)
       await act(async () => {
         await result.current.startScan();
       });
       expect(result.current.error).not.toBeNull();
 
-      // Now simulate native platform
-      mockIsNativePlatform.mockReturnValue(true);
-
-      // Second scan should clear error
+      // A retry should clear the prior native scan failure.
       await act(async () => {
         await result.current.startScan();
       });
@@ -262,6 +256,37 @@ describe("useNetworkScan", () => {
   });
 
   describe("device discovery", () => {
+    it("should ignore the empty callback Android sends when a watch starts", async () => {
+      const { useNetworkScan: hook } =
+        await import("../../../hooks/useNetworkScan");
+      const { result } = renderHook(() => hook());
+
+      await act(async () => {
+        await result.current.startScan();
+      });
+
+      expect(() => {
+        act(() => {
+          watchCallback?.();
+        });
+      }).not.toThrow();
+
+      act(() => {
+        watchCallback?.({
+          action: "resolved",
+          service: {
+            name: "test-device",
+            port: 7497,
+            ipv4Addresses: ["192.168.1.100"],
+            ipv6Addresses: [],
+          },
+        });
+      });
+
+      expect(result.current.devices).toHaveLength(1);
+      expect(result.current.devices[0]?.address).toBe("192.168.1.100");
+    });
+
     it("should add device when resolved event received", async () => {
       const { useNetworkScan: hook } =
         await import("../../../hooks/useNetworkScan");

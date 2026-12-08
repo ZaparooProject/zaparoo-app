@@ -6,6 +6,7 @@ export enum Method {
   History = "tokens.history",
   Media = "media",
   MediaSearch = "media.search",
+  MediaLookup = "media.lookup",
   MediaBrowse = "media.browse",
   MediaBrowseIndex = "media.browse.index",
   MediaMeta = "media.meta",
@@ -17,16 +18,27 @@ export enum Method {
   MediaActive = "media.active",
   MediaActiveUpdate = "media.active.update",
   MediaControl = "media.control",
+  MediaHistory = "media.history",
+  MediaHistoryTop = "media.history.top",
   MediaTags = "media.tags",
   MediaTagsUpdate = "media.tags.update",
+  Decks = "decks",
+  DecksGet = "decks.get",
+  DecksNew = "decks.new",
+  DecksUpdate = "decks.update",
+  DecksDelete = "decks.delete",
+  DecksOpen = "decks.open",
   Systems = "systems",
   Settings = "settings",
   SettingsUpdate = "settings.update",
   SettingsReload = "settings.reload",
   SettingsAuthClaim = "settings.auth.claim",
   SettingsAuthStatus = "settings.auth.status",
+  SettingsAuthUnlink = "settings.auth.unlink",
+  RemoteActivity = "remote.activity",
   SettingsBackupStatus = "settings.backup.status",
   SettingsLogsDownload = "settings.logs.download",
+  Launchers = "launchers",
   LaunchersRefresh = "launchers.refresh",
   Mappings = "mappings",
   MappingsNew = "mappings.new",
@@ -71,11 +83,35 @@ export enum Notification {
   MediaStarted = "media.started",
   MediaStopped = "media.stopped",
   MediaIndexing = "media.indexing",
+  DecksChanged = "decks.changed",
   PlaytimeLimitWarning = "playtime.limit.warning",
   PlaytimeLimitReached = "playtime.limit.reached",
   InboxAdded = "inbox.added",
   MediaScraping = "media.scraping",
   ClientsPaired = "clients.paired",
+  RunFailed = "run.failed",
+}
+
+/**
+ * Payload of `run.failed` (Core 2.18+), sent to every client for every
+ * ZapScript run that ends in failure.
+ */
+export interface RunFailedParams {
+  /** `Reader`, `API`, `Playlist`, `Hook`, `Control`, `Remote` or `GMC`. */
+  source: string;
+  /** Error category, the same values the `run` method reports. */
+  category: string;
+  /** Short English description; never a path or token contents. */
+  message: string;
+  readerId?: string;
+  /** The token's ZapScript, credentials redacted. It can hold a media path. */
+  script?: string;
+  /** Name of the command that failed. */
+  command?: string;
+  /** Set when the run was a playlist item. */
+  playlistId?: string;
+  /** Zero-based index of that item in the playlist. */
+  playlistIndex?: number;
 }
 
 export interface VersionResponse {
@@ -199,6 +235,28 @@ export interface SettingsAuthStatusResponse {
   linked: boolean;
 }
 
+export interface SettingsAuthUnlinkResponse {
+  domains: string[];
+}
+
+export type RemoteControlState =
+  | "unknown"
+  | "disabled"
+  | "unlinked"
+  | "connecting"
+  | "waiting"
+  | "unavailable"
+  | "credential_rejected"
+  | "error";
+
+export interface RemoteActivityResponse {
+  status: {
+    state: RemoteControlState;
+    lastContactAt?: string;
+    lastErrorCode?: string;
+  };
+}
+
 export interface BackupCategoryStatus {
   files: number;
   bytes: number;
@@ -280,6 +338,74 @@ export interface MediaBrowseParams {
   sort?: MediaBrowseSort;
 }
 
+export interface DeckCardScript {
+  name: string;
+  zapscript: string;
+}
+
+export interface DeckItem {
+  id: number;
+  position: number;
+  kind: "script" | "card";
+  name: string;
+  zapscript?: string;
+  cardId?: string;
+  scripts?: DeckCardScript[];
+  metadata?: Record<string, unknown>;
+  media?: {
+    system: string;
+    path: string;
+    name: string;
+    tags?: string[];
+    available: boolean;
+  };
+}
+
+export interface Deck {
+  deckId: string;
+  name: string;
+  description: string;
+  owned: boolean;
+  locked: boolean;
+  itemCount: number;
+  items?: DeckItem[];
+  metadata?: Record<string, unknown>;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface DecksResponse {
+  decks: Deck[];
+}
+
+export type DeckItemInput =
+  | { kind: "media"; mediaId: number; name?: string }
+  | { kind: "media"; system: string; path: string; name?: string }
+  | { kind: "script"; name: string; zapscript: string }
+  | {
+      kind: "card";
+      cardId: string;
+      name?: string;
+      scripts?: DeckCardScript[];
+      metadata?: Record<string, unknown>;
+    }
+  | { id: number };
+
+export interface DeckNewParams {
+  name: string;
+  description?: string;
+  items?: Exclude<DeckItemInput, { id: number }>[];
+}
+
+export interface DeckUpdateParams {
+  deckId: string;
+  name?: string;
+  description?: string;
+  items?: DeckItemInput[];
+  addItems?: Exclude<DeckItemInput, { id: number }>[];
+  removeItemIds?: number[];
+}
+
 export interface MediaBrowseEntry {
   mediaId?: number;
   name: string;
@@ -296,6 +422,11 @@ export interface MediaBrowseEntry {
   tags?: TagInfo[];
   disambiguatingTags?: TagInfo[];
   hasCover?: boolean;
+  /**
+   * Set by the app on entries for files on this device rather than on Core
+   * (src/lib/localPlayback/library.ts). Core never sends it.
+   */
+  local?: true;
 }
 
 export interface MediaBrowseResponse {
@@ -394,6 +525,18 @@ export interface SearchResultGame {
   zapScript?: string;
   tags: TagInfo[];
   disambiguatingTags?: TagInfo[];
+  /** A file on this device; set by the app, never by Core. */
+  local?: true;
+}
+
+export interface MediaLookupParams {
+  system: string;
+  name: string;
+  fuzzySystem?: boolean;
+}
+
+export interface MediaLookupResponse {
+  match: (SearchResultGame & { confidence: number }) | null;
 }
 
 export interface Pagination {
@@ -416,6 +559,20 @@ export interface System {
   manufacturer?: string;
   zapScript?: string;
   mediaCount?: number;
+  /** Has files on this device in it; set by the app, never by Core. */
+  hasLocalMedia?: true;
+}
+
+/** A launcher Core can start media with; `id` is what `?launcher=` takes. */
+export interface Launcher {
+  id: string;
+  systemId?: string;
+  systemName?: string;
+  available: boolean;
+}
+
+export interface LaunchersResponse {
+  launchers: Launcher[];
 }
 
 export interface SystemsParams {
@@ -504,6 +661,8 @@ export interface SettingsResponse {
   readersScanIgnoreSystems: string[];
   backupRemoteEnabled?: boolean;
   playtimeSyncEnabled?: boolean;
+  librarySyncEnabled?: boolean;
+  remoteControlEnabled?: boolean;
   backupRemoteSchedule?: "daily" | "weekly" | "manual";
   backupRemoteBaseUrl?: string;
   launchGuardEnabled?: boolean;
@@ -525,6 +684,8 @@ export interface UpdateSettingsRequest {
   runZapScript?: boolean;
   backupRemoteEnabled?: boolean;
   playtimeSyncEnabled?: boolean;
+  librarySyncEnabled?: boolean;
+  remoteControlEnabled?: boolean;
   backupRemoteSchedule?: "daily" | "weekly" | "manual";
   launchGuardEnabled?: boolean;
   launchGuardTimeout?: number;
@@ -561,6 +722,9 @@ export interface IndexResponse {
 
 export type MediaSlot = "primary" | "background";
 
+/** Core reports position only for launchers that can observe it. */
+export type MediaPlaybackState = "playing" | "paused" | "stopped";
+
 export interface PlayingResponse {
   systemId: string;
   systemName: string;
@@ -571,6 +735,12 @@ export interface PlayingResponse {
   launcherId?: string;
   launcherControls?: string[];
   slot?: MediaSlot;
+  /** Library row for this media, when Core could resolve one (Core 2.12.0). */
+  mediaId?: number;
+  relativePath?: string;
+  positionMs?: number;
+  durationMs?: number;
+  playbackState?: MediaPlaybackState;
 }
 
 export enum ScanResult {
@@ -617,10 +787,77 @@ export interface ReaderInfo {
   info: string;
   capabilities: string[];
   connected: boolean;
+  /** Stable identity across reconnects (Core 2.10.0); falls back to `id`. */
+  readerId?: string;
+  driver?: string;
+  /** Untyped in Core, so kept as a string and narrowed at the call site. */
+  scanMode?: string;
 }
 
 export interface ReadersResponse {
   readers: ReaderInfo[];
+  /** Which reader is holding the running media (Core 2.17.0). */
+  holdOwnerReaderId?: string;
+  holdScanMode?: string;
+}
+
+/** Play history, distinct from `tokens.history`, which is scan events. */
+export interface MediaHistoryParams {
+  limit?: number;
+  cursor?: string;
+  systems?: string[];
+  fuzzySystem?: boolean;
+  /** One row per media rather than per session (Core 2.17.0). */
+  distinctMedia?: boolean;
+}
+
+export interface MediaHistoryEntry {
+  mediaId?: number;
+  systemId: string;
+  systemName: string;
+  mediaName: string;
+  mediaPath: string;
+  relativePath?: string;
+  /** Absent before Core 2.17.0, where unknown means "try the image anyway". */
+  hasCover?: boolean;
+  launcherId?: string;
+  /** The launch form `media.search` reports; absent when the path no longer resolves. */
+  zapScript?: string;
+  startedAt: string;
+  endedAt?: string;
+  playTime: number;
+  tags?: TagInfo[];
+}
+
+export interface MediaHistoryResponse {
+  entries: MediaHistoryEntry[];
+  pagination?: Pagination;
+}
+
+export interface MediaHistoryTopParams {
+  limit?: number;
+  systems?: string[];
+  fuzzySystem?: boolean;
+  /** RFC 3339 lower bound for when the media was played. */
+  since?: string;
+}
+
+/** One row per media, ranked by total play time. */
+export interface MediaHistoryTopEntry {
+  mediaId?: number;
+  systemId: string;
+  systemName: string;
+  mediaName: string;
+  mediaPath: string;
+  relativePath?: string;
+  lastPlayedAt: string;
+  totalPlayTime: number;
+  sessionCount: number;
+  tags?: TagInfo[];
+}
+
+export interface MediaHistoryTopResponse {
+  entries: MediaHistoryTopEntry[];
 }
 
 export interface MediaActiveUpdateRequest {
@@ -629,8 +866,39 @@ export interface MediaActiveUpdateRequest {
   mediaName: string;
 }
 
+/**
+ * The control actions Core defines (pkg/platforms/platforms.go). Which ones a
+ * given media accepts comes from its `launcherControls`, not from this list.
+ */
+export const MEDIA_CONTROL_ACTIONS = [
+  "save_state",
+  "load_state",
+  "save_ram",
+  "toggle_menu",
+  "save",
+  "load",
+  "reset",
+  "toggle_pause",
+  "pause",
+  "resume",
+  "stop",
+  "fast_forward",
+  "rewind",
+  "next",
+  "previous",
+  "toggle_tray",
+] as const;
+
+export type MediaControlAction = (typeof MEDIA_CONTROL_ACTIONS)[number];
+
+export function asMediaControlAction(value: string): MediaControlAction | null {
+  return (MEDIA_CONTROL_ACTIONS as readonly string[]).includes(value)
+    ? (value as MediaControlAction)
+    : null;
+}
+
 export interface MediaControlRequest {
-  action: "stop";
+  action: MediaControlAction;
   slot?: MediaSlot;
   args?: Record<string, string>;
 }
@@ -730,6 +998,10 @@ export interface SubscriptionResponse {
   sources: string[];
   patreon?: PatreonSubscriptionInfo | null;
   revenuecat?: RevenueCatSubscriptionInfo | null;
+  grant?: { active: boolean; expires_at?: string } | null;
+  can_subscribe?: boolean;
+  paid_subscription?: RevenueCatSubscriptionInfo | null;
+  trial?: { status: string; starts_at?: string; expires_at?: string } | null;
 }
 
 /**

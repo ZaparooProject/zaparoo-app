@@ -53,9 +53,9 @@
 - Pro gating is limited to features where phone hardware acts as a Zaparoo reader, such as NFC launch-on-scan, barcode scanning, and shake-to-launch. Purely digital features must remain free.
 - Read `docs/deployment.md` before version, live-update, store, signing, or release work.
 - Store releases keep package version, lockfile version, Android version, iOS version/build, What's New keys, and validation tests in lockstep. Android and iOS build numbers must match for versioned live-update channels.
-- Live updates are only for binary-compatible web assets. Preserve `ready()` rollback protection and use the matching versioned channel, never the legacy shared production channel for current builds.
-- Never read, print, copy, or commit `live-update-private.pem`, `.env`, Firebase files, package-registry credentials, store credentials, signing material, or production tokens.
-- Do not upload a live update, sync native projects, tag a release, submit a store build, or alter Capawesome Cloud configuration without explicit approval.
+- Live updates are only for binary-compatible web assets, self-hosted on `updates.zaparoo.org` and published with `npm run live-update`. Preserve `ready()` rollback protection and the signature check, keep `autoUpdateStrategy: "none"` with no Cloud `appId`, and publish to the matching versioned channel only.
+- Never read, print, copy, or commit `live-update-private.pem`, `.env`, `.env.live-update.local`, `android/keystore.properties`, keystores, Firebase files, package-registry credentials, store credentials, signing material, or production tokens.
+- Do not upload a live update, change the update CDN, sync native projects, tag a release, or build or submit a store build without explicit approval.
 
 ## Testing
 

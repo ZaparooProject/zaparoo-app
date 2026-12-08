@@ -6,6 +6,7 @@ import {
   ConnectionContext,
   type ConnectionContextValue,
 } from "@/hooks/useConnection";
+import { deviceRegistry } from "@/lib/devices/deviceRegistry";
 import { ConnectionState, useStatusStore } from "@/lib/store";
 
 const mockUseLocation = vi.fn();
@@ -178,29 +179,6 @@ describe("ConnectionStatusBar", () => {
     expect(screen.getAllByText("connection.connectingToCore")).toHaveLength(2);
   });
 
-  it("applies horizontal safe-area insets to the visual row", () => {
-    useStatusStore.setState({
-      safeInsets: { top: "0px", bottom: "0px", left: "12px", right: "8px" },
-    });
-
-    render(
-      <Wrapper value={connectionValue()}>
-        <ConnectionStatusBar />
-      </Wrapper>,
-    );
-    act(() => vi.advanceTimersByTime(1_000));
-
-    const message = screen.getByText("connection.connectingToCore", {
-      selector: "span",
-    });
-    expect(message.parentElement?.style.paddingLeft).toBe(
-      "calc(0.75rem + 12px)",
-    );
-    expect(message.parentElement?.style.paddingRight).toBe(
-      "calc(0.75rem + 8px)",
-    );
-  });
-
   it("escalates to persistent Core unavailable status after ten seconds", () => {
     render(
       <Wrapper value={connectionValue()}>
@@ -229,6 +207,77 @@ describe("ConnectionStatusBar", () => {
     expect(screen.getAllByText("connection.networkUnavailable")).toHaveLength(
       2,
     );
+  });
+
+  describe("without a network, for a device saved over Bluetooth", () => {
+    const dropped = connectionValue({
+      activeConnection: {
+        deviceId: "ble",
+        address: "",
+        type: "hybrid",
+        link: null,
+        state: "reconnecting",
+        hasData: true,
+        lastDataTimestamp: null,
+        hasConnectedBefore: true,
+      },
+      showConnecting: false,
+      showReconnecting: true,
+    });
+
+    function installBluetoothDevice(addresses?: string[]) {
+      deviceRegistry.installForTests({
+        schemaVersion: 2,
+        activeRecordId: "ble",
+        records: {
+          ble: {
+            recordId: "ble",
+            endpoints: [],
+            preferredEndpointId: "",
+            ble: { deviceId: "core-1", peripheralId: "AA:BB" },
+            ...(addresses
+              ? { reportedEndpoints: { addresses, port: 7497, at: 1 } }
+              : {}),
+          },
+        },
+      });
+    }
+
+    beforeEach(() => {
+      useStatusStore.setState({ networkAvailable: false });
+    });
+
+    it("shows a device with no network address as reconnecting", () => {
+      installBluetoothDevice();
+
+      render(
+        <Wrapper value={dropped}>
+          <ConnectionStatusBar />
+        </Wrapper>,
+      );
+      act(() => vi.advanceTimersByTime(1_000));
+
+      expect(screen.getAllByText("connection.reconnectingToCore")).toHaveLength(
+        2,
+      );
+      expect(
+        screen.queryByText("connection.networkUnavailable"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("keeps the network message once Core has reported an address", () => {
+      installBluetoothDevice(["10.0.0.206"]);
+
+      render(
+        <Wrapper value={dropped}>
+          <ConnectionStatusBar />
+        </Wrapper>,
+      );
+
+      expect(screen.getAllByText("connection.networkUnavailable")).toHaveLength(
+        2,
+      );
+    });
   });
 
   it("suppresses generic status while pairing requires action", () => {
@@ -465,5 +514,21 @@ describe("ConnectionStatusBar", () => {
     act(() => vi.advanceTimersByTime(1_000));
 
     expect(screen.getAllByText("connection.connectingToCore")).toHaveLength(1);
+  });
+
+  it("reports connection problems on home, which has no status card", () => {
+    mockUseLocation.mockReturnValue({ pathname: "/" });
+
+    render(
+      <Wrapper value={connectionValue()}>
+        <ConnectionStatusBar />
+      </Wrapper>,
+    );
+    act(() => vi.advanceTimersByTime(1_000));
+
+    // One visible bar plus the live region announcement.
+    expect(
+      screen.getAllByText("connection.connectingToCore").length,
+    ).toBeGreaterThan(1);
   });
 });

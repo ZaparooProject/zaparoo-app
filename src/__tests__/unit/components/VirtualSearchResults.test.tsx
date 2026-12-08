@@ -1,8 +1,16 @@
-import { render, screen, waitFor, fireEvent } from "../../../test-utils";
+import {
+  render,
+  screen,
+  waitFor,
+  fireEvent,
+  within,
+} from "../../../test-utils";
 import userEvent from "@testing-library/user-event";
 import { vi, beforeEach, describe, it, expect } from "vitest";
 import { VirtualSearchResults } from "@/components/VirtualSearchResults";
 import { CoreAPI } from "@/lib/coreApi";
+import { buildCatalog } from "@/lib/localPlayback/catalog";
+import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
 
 // Mock dependencies
 vi.mock("react-i18next", () => ({
@@ -176,8 +184,10 @@ describe("VirtualSearchResults", () => {
   });
 
   describe("loading state", () => {
-    it("should show loading indicator when isSearching is true", () => {
-      renderComponent({ isSearching: true });
+    it("should show the loading row while the first page is pending", () => {
+      vi.spyOn(CoreAPI, "mediaSearch").mockReturnValue(new Promise(() => {}));
+
+      renderComponent();
 
       expect(screen.getByText("create.search.loading")).toBeInTheDocument();
     });
@@ -283,7 +293,7 @@ describe("VirtualSearchResults", () => {
   });
 
   describe("search results", () => {
-    it("should call onSearchComplete when loading finishes", async () => {
+    it("should report loading while the first page is pending, then settle", async () => {
       const mediaSearchSpy = vi.spyOn(CoreAPI, "mediaSearch");
       mediaSearchSpy.mockResolvedValueOnce({
         results: createMockResults(5),
@@ -291,12 +301,13 @@ describe("VirtualSearchResults", () => {
         pagination: { hasNextPage: false, pageSize: 100, nextCursor: null },
       });
 
-      const onSearchComplete = vi.fn();
+      const onLoadingChange = vi.fn();
 
-      renderComponent({ onSearchComplete });
+      renderComponent({ onLoadingChange });
 
+      expect(onLoadingChange).toHaveBeenCalledWith(true);
       await waitFor(() => {
-        expect(onSearchComplete).toHaveBeenCalled();
+        expect(onLoadingChange).toHaveBeenLastCalledWith(false);
       });
     });
 
@@ -797,7 +808,7 @@ describe("VirtualSearchResults", () => {
       expect(setSelectedResult).toHaveBeenCalledWith(mockResults[0]);
     });
 
-    it("should deselect when clicking the same result again", async () => {
+    it("should keep selecting a result that is already selected", async () => {
       const mediaSearchSpy = vi.spyOn(CoreAPI, "mediaSearch");
       const mockResults = createMockResults(1);
       mediaSearchSpy.mockResolvedValueOnce({
@@ -822,7 +833,7 @@ describe("VirtualSearchResults", () => {
 
       fireEvent.click(screen.getByTestId("result-0"));
 
-      expect(setSelectedResult).toHaveBeenCalledWith(null);
+      expect(setSelectedResult).toHaveBeenCalledWith(mockResults[0]);
     });
 
     it("should handle keyboard Enter to select result", async () => {
@@ -885,6 +896,71 @@ describe("VirtualSearchResults", () => {
   // Note: "duplicate names handling" and "showFilenames preference" tests
   // require the full hook data flow which is complex to mock with the virtualizer.
   // These behaviors are tested in integration tests instead.
+
+  describe("files on this device", () => {
+    const catalog = buildCatalog(
+      [
+        {
+          folderId: "music",
+          path: "Some Song.mp3",
+          uri: "file:///music/Some Song.mp3",
+          size: 1,
+          modified: 1,
+        },
+      ],
+      "android",
+    );
+
+    it("lists Library matches from this device with no Core", async () => {
+      mockStoreState.connected = false;
+      mockPreferencesState.accessibleLists = true;
+      useLocalPlaybackStore.setState({ catalog });
+      const search = vi.spyOn(CoreAPI, "mediaSearch");
+
+      renderComponent({ query: "song", rowVariant: "library" });
+
+      const row = await screen.findByRole("button", { name: /Some Song/ });
+      expect(
+        within(row).getByRole("img", { name: "library.onThisDevice" }),
+      ).toBeInTheDocument();
+      expect(search).not.toHaveBeenCalled();
+      useLocalPlaybackStore.getState().reset();
+    });
+
+    it("keeps this device's matches and offers a retry when Core fails", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      mockPreferencesState.accessibleLists = true;
+      useLocalPlaybackStore.setState({ catalog });
+      vi.spyOn(CoreAPI, "mediaSearch").mockRejectedValue(new Error("down"));
+
+      renderComponent({ query: "song", rowVariant: "library" });
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(
+        await screen.findByText("create.search.searchError"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "create.search.tryAgain" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /Some Song/ }),
+      ).toBeInTheDocument();
+      vi.useRealTimers();
+      useLocalPlaybackStore.getState().reset();
+    });
+
+    it("leaves other searches to Core", async () => {
+      mockStoreState.connected = false;
+      useLocalPlaybackStore.setState({ catalog });
+
+      renderComponent({ query: "song" });
+
+      expect(
+        await screen.findByText("create.search.noResultsFound: song"),
+      ).toBeInTheDocument();
+      useLocalPlaybackStore.getState().reset();
+    });
+  });
 
   describe("empty state without query", () => {
     it("should show simple no results message when query is empty", async () => {

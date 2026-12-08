@@ -2,7 +2,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
-  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -35,6 +35,14 @@ import type {
 import { showRateLimitedErrorToast } from "@/lib/toastUtils";
 import { useStatusStore } from "@/lib/store";
 import {
+  browseLocal,
+  isLocalPath,
+  LOCAL_SYSTEMS,
+  localRoots,
+} from "@/lib/localPlayback/library";
+import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
+import type { LocalSystemId } from "@/lib/localPlayback/systems";
+import {
   forgetLibraryBrowse,
   libraryBrowseScrollKey,
   librarySearchScrollKey,
@@ -53,8 +61,8 @@ import { BackToTop } from "@/components/BackToTop";
 import { EmptyState } from "@/components/wui/EmptyState";
 import { Button } from "@/components/wui/Button";
 import { HeaderButton } from "@/components/wui/HeaderButton";
-import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { DelayedLoading } from "@/components/DelayedLoading";
+import { InlineLoading } from "@/components/InlineLoading";
 import { BackIcon } from "@/lib/images";
 import {
   LibraryBrowseList,
@@ -62,10 +70,14 @@ import {
 } from "@/components/library/LibraryBrowseList";
 import { LibraryHeaderActions } from "@/components/library/LibraryHeader";
 import { LibraryLetterJumpModal } from "@/components/library/LibraryLetterJumpModal";
-import { LibraryMediaDetailsModal } from "@/components/library/LibraryMediaDetailsModal";
+import { LibraryDetailsSurface } from "@/components/library/LibraryDetailsSurface";
+import {
+  LibraryMediaSelectionContext,
+  useLibraryMediaSelection,
+} from "@/hooks/useLibraryMediaSelection";
 import { LibraryMediaOptionsModal } from "@/components/library/LibraryMediaOptionsModal";
 import { LibraryRefinementSummary } from "@/components/library/LibrarySystemRefinementBar";
-import { LibraryGameSearch } from "@/components/library/LibraryGameSearch";
+import { LibrarySearchBody } from "@/components/library/LibraryGameSearch";
 
 export const Route = createFileRoute("/library/$system")({
   component: LibrarySystem,
@@ -94,9 +106,6 @@ export function LibrarySystem() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<LibraryBrowseListHandle>(null);
   const jumpGenerationRef = useRef(0);
-  const [selectedEntry, setSelectedEntry] = useState<MediaBrowseEntry | null>(
-    null,
-  );
   const [letterModalOpen, setLetterModalOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [jumpingLabel, setJumpingLabel] = useState<string | null>(null);
@@ -131,17 +140,30 @@ export function LibrarySystem() {
   const setEmbeddedSearchOpen = useLibrarySessionStore(
     (state) => state.setEmbeddedSearchOpen,
   );
-  const activateLibraryDevice = useLibrarySessionStore(
-    (state) => state.activateDevice,
-  );
   const connected = useStatusStore((state) => state.connected);
   const corePlatform = useStatusStore((state) => state.corePlatform);
   const gamesIndex = useStatusStore((state) => state.gamesIndex);
-  useLayoutEffect(() => {
-    activateLibraryDevice(deviceKey);
-  }, [activateLibraryDevice, deviceKey]);
   const libraryFeature = useCoreFeature("mediaLibrary");
   const currentPath = levels.at(-1)?.path ?? "";
+  const coreLibraryReady =
+    connected && gamesIndex.exists && libraryFeature.available;
+  // Files on this device sit in this system as folders of their own, next to
+  // Core's; inside one, the page lists the device's files instead of Core's.
+  const localCatalog = useLocalPlaybackStore((state) => state.catalog);
+  const localFolders = useLocalPlaybackStore((state) => state.folders);
+  const inLocalFolder = isLocalPath(currentPath);
+  const localRootEntries = useMemo(
+    () => localRoots(localCatalog, localFolders, systemId),
+    [localCatalog, localFolders, systemId],
+  );
+  const hasLocalMedia = localRootEntries.length > 0;
+  const localEntries = useMemo(
+    () =>
+      inLocalFolder
+        ? browseLocal(localCatalog, systemId, currentPath, mediaSort)
+        : [],
+    [inLocalFolder, localCatalog, systemId, currentPath, mediaSort],
+  );
   const browseScrollKey = libraryBrowseScrollKey(
     systemId,
     mediaSort,
@@ -149,6 +171,11 @@ export function LibrarySystem() {
   );
   const searchScrollKey = librarySearchScrollKey(systemId);
   const sessionScrollKey = searchOpen ? searchScrollKey : browseScrollKey;
+  const selection = useLibraryMediaSelection(
+    searchOpen ? `search:${systemId}` : browseScrollKey,
+    deviceKey,
+  );
+  const { entry: selectedEntry, selectEntry: setSelectedEntry } = selection;
   const forgetScroll = useTabSessionStore((state) => state.forgetScroll);
   const browseWindow = useLibrarySessionStore((state) =>
     state.deviceAddress === deviceKey
@@ -171,6 +198,7 @@ export function LibrarySystem() {
   });
   const coreSystemName =
     systemsQuery.data?.systems.find((system) => system.id === systemId)?.name ??
+    LOCAL_SYSTEMS[systemId as LocalSystemId]?.name ??
     systemId;
   const systemName = useSystemName(systemId, coreSystemName);
   const heading = levels.at(-1)?.name ?? systemName;
@@ -181,12 +209,14 @@ export function LibrarySystem() {
     systemId,
     path: currentPath,
     sort: mediaSort,
-    enabled: connected && gamesIndex.exists && libraryFeature.available,
+    enabled: coreLibraryReady && !inLocalFolder,
     browseWindow,
     updateBrowseWindow,
   });
   const initialRootPath =
-    levels.length === 0 && browse.data?.pages[0]
+    levels.length === 0 &&
+    localRootEntries.length === 0 &&
+    browse.data?.pages[0]
       ? soleInitialRootPath(browse.data.pages[0])
       : null;
   const initialRoot = initialRootPath
@@ -207,6 +237,12 @@ export function LibrarySystem() {
     },
     [],
   );
+
+  // The sole-root shortcut only stands while Core's root is the only one; once
+  // this device has a folder here too, the system's root is a real level again.
+  useEffect(() => {
+    if (hasLocalMedia && autoEnteredRoot) setAutoEnteredRoot(systemId, false);
+  }, [autoEnteredRoot, hasLocalMedia, setAutoEnteredRoot, systemId]);
 
   useEffect(() => {
     if (!initialRootPath || !initialRoot) return;
@@ -265,11 +301,15 @@ export function LibrarySystem() {
     setEmbeddedSearchOpen(systemId, false);
   }, [setEmbeddedSearchOpen, systemId]);
 
-  const goBack = useCallback(() => {
+  const clearBrowseActions = useCallback(() => {
     cancelJump();
     setSelectedEntry(null);
     setLetterModalOpen(false);
     setOptionsOpen(false);
+  }, [cancelJump, setSelectedEntry]);
+
+  const goBack = useCallback(() => {
+    clearBrowseActions();
     if (searchOpen) {
       closeSearch();
       return;
@@ -285,7 +325,7 @@ export function LibrarySystem() {
     void navigate({ to: "/library", resetScroll: false });
   }, [
     autoEnteredRoot,
-    cancelJump,
+    clearBrowseActions,
     closeSearch,
     levels,
     navigate,
@@ -352,10 +392,18 @@ export function LibrarySystem() {
     }
   };
 
+  const listEntries = inLocalFolder
+    ? localEntries
+    : currentPath === ""
+      ? [...browse.entries, ...localRootEntries]
+      : browse.entries;
+  // A list made only of this device's files shows whatever state Core is in.
+  const coreStatesShow = !inLocalFolder && !hasLocalMedia;
+
   let content: ReactNode;
-  if (!connected) {
+  if (!connected && coreStatesShow) {
     content = <EmptyState title={t("library.disconnected")} />;
-  } else if (!libraryFeature.available) {
+  } else if (connected && coreStatesShow && !libraryFeature.available) {
     content = (
       <EmptyState
         title={t("library.updateCore")}
@@ -364,18 +412,24 @@ export function LibrarySystem() {
         })}
       />
     );
-  } else if (!gamesIndex.exists) {
+  } else if (connected && coreStatesShow && !gamesIndex.exists) {
     content = <EmptyState title={t("library.databaseRequired")} />;
-  } else if (browse.isLoading || autoEnteringInitialRoot) {
+  } else if (
+    !inLocalFolder &&
+    coreLibraryReady &&
+    (browse.isLoading || autoEnteringInitialRoot) &&
+    (currentPath !== "" || !hasLocalMedia)
+  ) {
     content = (
       <DelayedLoading>
-        <div className="text-muted-foreground flex items-center justify-center gap-2 py-8">
-          <LoadingSpinner size={16} className="text-primary" />
-          <span>{t("library.loadingFolder")}</span>
-        </div>
+        <InlineLoading label={t("library.loadingFolder")} />
       </DelayedLoading>
     );
-  } else if (browse.isError) {
+  } else if (
+    !inLocalFolder &&
+    browse.isError &&
+    (currentPath !== "" || !hasLocalMedia)
+  ) {
     content = (
       <EmptyState
         title={t("library.browseError")}
@@ -388,23 +442,24 @@ export function LibrarySystem() {
         }
       />
     );
-  } else if (browse.entries.length === 0) {
+  } else if (listEntries.length === 0) {
     content = <EmptyState title={t("library.emptyFolder")} />;
   } else {
     content = (
       <LibraryBrowseList
         key={browseScrollKey}
         ref={listRef}
-        entries={browse.entries}
+        entries={listEntries}
         systemId={systemId}
         deviceKey={deviceKey}
         scrollRef={scrollRef}
-        hasNextPage={Boolean(browse.hasNextPage)}
+        hasNextPage={!inLocalFolder && Boolean(browse.hasNextPage)}
         isFetchingNextPage={browse.isFetchingNextPage}
         imagesPaused={jumpingLabel !== null}
         interactionDisabled={jumpingLabel !== null}
         onFetchMore={() => void browse.fetchMore()}
         onSelect={selectEntry}
+        selectedEntry={selectedEntry}
         onLoadIndex={browse.loadIndex}
         isLoadingIndex={browse.isLoadingIndex}
         failedRanges={browse.failedRanges}
@@ -413,8 +468,47 @@ export function LibrarySystem() {
   }
 
   return (
-    <>
+    <LibraryMediaSelectionContext.Provider value={selection}>
       <PageFrame
+        headerMode="content-wide"
+        breadcrumbs={[
+          {
+            to: "/library",
+            label: t("library.title"),
+            onNavigate: clearBrowseActions,
+          },
+          ...((searchOpen && levels.length === 0) ||
+          (!autoEnteredRoot && levels.length > 0)
+            ? [
+                {
+                  label: systemName,
+                  onClick: () => {
+                    clearBrowseActions();
+                    if (searchOpen) closeSearch();
+                    setFolderLevels(systemId, []);
+                  },
+                },
+              ]
+            : []),
+          ...levels
+            .slice(0, searchOpen ? undefined : -1)
+            .map((level, index) => ({
+              label: level.name,
+              onClick: () => {
+                clearBrowseActions();
+                if (searchOpen) closeSearch();
+                setFolderLevels(systemId, levels.slice(0, index + 1));
+              },
+            })),
+        ]}
+        layout="workspace"
+        supportingPane={
+          <LibraryDetailsSurface
+            selection={selection}
+            systemId={systemId}
+            deviceKey={deviceKey}
+          />
+        }
         onSwipeBack={goBack}
         scrollRef={scrollRef}
         sessionScrollKey={sessionScrollKey}
@@ -447,16 +541,10 @@ export function LibrarySystem() {
               }}
               onOpenOptions={() => setOptionsOpen(true)}
               searchDisabled={
-                !connected ||
-                !gamesIndex.exists ||
-                !libraryFeature.available ||
-                jumpingLabel !== null
+                (!coreLibraryReady && !hasLocalMedia) || jumpingLabel !== null
               }
               optionsDisabled={
-                !connected ||
-                !gamesIndex.exists ||
-                !libraryFeature.available ||
-                jumpingLabel !== null
+                (!coreLibraryReady && !hasLocalMedia) || jumpingLabel !== null
               }
               optionsActive={optionsOpen || mediaSort !== "name-asc"}
             />
@@ -464,12 +552,7 @@ export function LibrarySystem() {
         }
       >
         {searchOpen ? (
-          <LibraryGameSearch
-            initialSystemId={systemId}
-            onBack={closeSearch}
-            embedded
-            scrollRef={scrollRef}
-          />
+          <LibrarySearchBody initialSystemId={systemId} scrollRef={scrollRef} />
         ) : (
           <>
             <LibraryRefinementSummary
@@ -482,22 +565,14 @@ export function LibrarySystem() {
             />
             {jumpingLabel && (
               <DelayedLoading>
-                <div
-                  className="text-muted-foreground flex items-center justify-center gap-2 pb-3"
-                  role="status"
-                  aria-live="polite"
-                >
-                  <LoadingSpinner size={16} className="text-primary" />
-                  <span>{t("library.jumpingTo", { label: jumpingLabel })}</span>
-                </div>
+                <InlineLoading
+                  label={t("library.jumpingTo", { label: jumpingLabel })}
+                  className="pt-0 pb-3"
+                />
               </DelayedLoading>
             )}
             {content}
-            <BackToTop
-              scrollContainerRef={scrollRef}
-              threshold={200}
-              bottomOffset="calc(var(--bottom-nav-base-height) + 1rem)"
-            />
+            <BackToTop scrollContainerRef={scrollRef} threshold={200} />
           </>
         )}
       </PageFrame>
@@ -507,7 +582,7 @@ export function LibrarySystem() {
         close={() => setOptionsOpen(false)}
         value={mediaSort}
         onChange={changeMediaSort}
-        canGoToLetter={currentPath !== ""}
+        canGoToLetter={currentPath !== "" && !inLocalFolder}
         onGoToLetter={() => {
           setOptionsOpen(false);
           setLetterModalOpen(true);
@@ -522,13 +597,6 @@ export function LibrarySystem() {
         sort={mediaSort}
         onSelect={(group) => void selectLetter(group)}
       />
-      <LibraryMediaDetailsModal
-        isOpen={selectedEntry !== null}
-        close={() => setSelectedEntry(null)}
-        entry={selectedEntry}
-        systemId={systemId}
-        deviceKey={deviceKey}
-      />
-    </>
+    </LibraryMediaSelectionContext.Provider>
   );
 }

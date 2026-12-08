@@ -7,8 +7,8 @@ import { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Clipboard } from "@capacitor/clipboard";
 import toast from "react-hot-toast";
-import { Loader2 } from "lucide-react";
 import { useRouter } from "@tanstack/react-router";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { SlideModal } from "@/components/SlideModal";
 import { logger } from "@/lib/logger";
 import {
@@ -16,7 +16,8 @@ import {
   clearCachedPurchaseErrorDiagnostics,
 } from "@/lib/purchaseReportContext";
 import { usePreferencesStore } from "@/lib/preferencesStore";
-import { useStatusStore } from "@/lib/store";
+import { type ProPurchaseSource, useStatusStore } from "@/lib/store";
+import { recordUsageCount } from "@/lib/usageCounts";
 import {
   getPurchaseErrorDiagnostics,
   PurchaseAlreadyOwnedError,
@@ -38,7 +39,9 @@ import {
   restorePurchasesForUser,
   runPurchasesOperation,
 } from "@/lib/purchasesSetup";
+import { requestProGuide } from "@/lib/proGuideStore";
 import { Button } from "./wui/Button";
+import { ModalActionBar } from "./wui/ModalActionBar";
 
 type OfferingsStatus =
   | "loading"
@@ -48,14 +51,34 @@ type OfferingsStatus =
   | "error"
   | "unsupported";
 
+// The screen leads with the feature the person was reaching for. Settings has
+// no feature of its own, so it leads with NFC like a tap does.
+const PURCHASE_COPY: Record<
+  ProPurchaseSource,
+  { title: string; body: string }
+> = {
+  nfc: { title: "scan.purchaseProTitleNfc", body: "scan.purchaseProBodyNfc" },
+  settings: {
+    title: "scan.purchaseProTitleNfc",
+    body: "scan.purchaseProBodyNfc",
+  },
+  camera: {
+    title: "scan.purchaseProTitleCamera",
+    body: "scan.purchaseProBodyCamera",
+  },
+  shake: {
+    title: "scan.purchaseProTitleShake",
+    body: "scan.purchaseProBodyShake",
+  },
+};
+
 function getPurchaseBody(
   status: OfferingsStatus,
   purchasePackage: PurchasesPackage | null,
+  source: ProPurchaseSource,
 ) {
   if (purchasePackage) {
-    return t("scan.purchaseProP1", {
-      price: purchasePackage.product.priceString,
-    });
+    return t(PURCHASE_COPY[source].body);
   }
 
   if (status === "loading") {
@@ -73,13 +96,18 @@ function getPurchaseBody(
   return t("scan.purchaseProUnavailable");
 }
 
-function getPurchaseActionLabel(status: OfferingsStatus) {
+function getPurchaseActionLabel(
+  status: OfferingsStatus,
+  purchasePackage: PurchasesPackage | null,
+) {
   if (status === "loading") {
     return t("loading");
   }
 
-  if (status === "available") {
-    return t("scan.purchaseProAction");
+  if (status === "available" && purchasePackage) {
+    return t("scan.purchaseProActionPrice", {
+      price: purchasePackage.product.priceString,
+    });
   }
 
   return t("scan.purchaseProUnavailableAction");
@@ -87,6 +115,7 @@ function getPurchaseActionLabel(status: OfferingsStatus) {
 
 const ProPurchaseModal = (props: {
   proPurchaseModalOpen: boolean;
+  proPurchaseSource: ProPurchaseSource;
   setProPurchaseModalOpen: (open: boolean) => void;
   purchasePackage: PurchasesPackage | null;
   offeringsStatus: OfferingsStatus;
@@ -108,6 +137,16 @@ const ProPurchaseModal = (props: {
     if (props.proPurchaseModalOpen) setStep("purchase");
   }
 
+  // One count per opening. The store flag keeps it to one when another page
+  // has this screen mounted too.
+  useEffect(() => {
+    if (!props.proPurchaseModalOpen) return;
+    const state = useStatusStore.getState();
+    if (state.proPurchaseViewCounted) return;
+    useStatusStore.setState({ proPurchaseViewCounted: true });
+    recordUsageCount("pro_screen_viewed", props.proPurchaseSource);
+  }, [props.proPurchaseModalOpen, props.proPurchaseSource]);
+
   // The checkout footer that held focus unmounts when the step changes.
   useEffect(() => {
     if (step === "account") {
@@ -123,6 +162,8 @@ const ProPurchaseModal = (props: {
   const activatePro = ({ offerAccount }: { offerAccount: boolean }) => {
     props.setLifetimeProAccess(true);
     usePreferencesStore.getState().setLaunchOnScan(true);
+    // Shown once this sheet closes.
+    requestProGuide();
     // Signing in links RevenueCat's record of the purchase to the account, so
     // only suggest it when RevenueCat actually has that record.
     if (offerAccount && !useStatusStore.getState().loggedInUser) {
@@ -196,6 +237,7 @@ const ProPurchaseModal = (props: {
 
         clearCachedPurchaseErrorDiagnostics();
         activatePro({ offerAccount: true });
+        recordUsageCount("pro_purchased", props.proPurchaseSource);
         logger.log("Pro purchase completed", {
           platform: Capacitor.getPlatform(),
           packageIdentifier: purchasePackage.identifier,
@@ -233,10 +275,6 @@ const ProPurchaseModal = (props: {
     props.offeringsStatus === "error"
       ? "diagnosticsOnly"
       : null;
-  const showWarpNote =
-    props.offeringsStatus === "loading" ||
-    props.offeringsStatus === "available";
-
   return (
     <SlideModal
       isOpen={props.proPurchaseModalOpen}
@@ -249,39 +287,43 @@ const ProPurchaseModal = (props: {
       title={
         step === "account"
           ? t("scan.purchaseAccountTitle")
-          : t("scan.purchaseProTitle")
+          : t(PURCHASE_COPY[props.proPurchaseSource].title)
       }
       footer={
         step === "account" ? (
-          <div className="flex flex-col gap-2">
-            <Button
-              label={t("scan.purchaseAccountAction")}
-              onClick={openOnlineSettings}
-              intent="primary"
-              className="w-full"
-            />
-            <Button
-              label={t("scan.purchaseAccountLater")}
-              variant="outline"
-              onClick={() => props.setProPurchaseModalOpen(false)}
-              className="w-full"
-            />
-          </div>
+          <ModalActionBar
+            secondaryAction={
+              <Button
+                label={t("scan.purchaseAccountLater")}
+                variant="secondary"
+                onClick={() => props.setProPurchaseModalOpen(false)}
+              />
+            }
+            primaryAction={
+              <Button
+                label={t("scan.purchaseAccountAction")}
+                onClick={openOnlineSettings}
+                intent="primary"
+              />
+            }
+          />
         ) : (
           <Button
             label={
               isPurchasing
                 ? t("loading")
-                : getPurchaseActionLabel(props.offeringsStatus)
+                : getPurchaseActionLabel(
+                    props.offeringsStatus,
+                    props.purchasePackage,
+                  )
             }
             icon={
-              isPurchasing ? (
-                <Loader2 size={20} className="animate-spin" />
-              ) : undefined
+              isPurchasing ? <LoadingSpinner size={20} decorative /> : undefined
             }
             disabled={!props.purchasePackage || isPurchasing}
+            disabledAppearance={isPurchasing ? "busy" : "unavailable"}
             onClick={handlePurchase}
-            intent="primary"
+            intent="pro"
             className="w-full"
           />
         )
@@ -292,7 +334,7 @@ const ProPurchaseModal = (props: {
           <p
             ref={accountIntroRef}
             tabIndex={-1}
-            className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+            className="focus-visible:ring-ring rounded-sm outline-none focus-visible:ring-2"
           >
             {t("scan.purchaseAccountThanks")}
           </p>
@@ -300,20 +342,14 @@ const ProPurchaseModal = (props: {
         </div>
       ) : (
         <div className="text-muted-foreground flex flex-col gap-3 py-2">
-          <p>{getPurchaseBody(props.offeringsStatus, props.purchasePackage)}</p>
+          <p>
+            {getPurchaseBody(
+              props.offeringsStatus,
+              props.purchasePackage,
+              props.proPurchaseSource,
+            )}
+          </p>
           <p>{t("scan.purchaseProP2")}</p>
-          {showWarpNote && (
-            <>
-              <p>{t("scan.purchaseProWarpNote")}</p>
-              <Button
-                label={t("scan.purchaseProWarpLink")}
-                variant="text"
-                onClick={openOnlineSettings}
-                disabled={isPurchasing}
-                className="w-full"
-              />
-            </>
-          )}
           {supportActionsVariant && (
             <PurchaseSupportActions variant={supportActionsVariant} />
           )}
@@ -335,6 +371,7 @@ export const useProPurchase = () => {
   const proPurchaseModalOpen = useStatusStore(
     (state) => state.proPurchaseModalOpen,
   );
+  const proPurchaseSource = useStatusStore((state) => state.proPurchaseSource);
   const setProPurchaseModalOpen = useStatusStore(
     (state) => state.setProPurchaseModalOpen,
   );
@@ -464,6 +501,7 @@ export const useProPurchase = () => {
     purchaseModal: (
       <ProPurchaseModal
         proPurchaseModalOpen={proPurchaseModalOpen}
+        proPurchaseSource={proPurchaseSource}
         setProPurchaseModalOpen={setProPurchaseModalOpen}
         purchasePackage={launcherPackage}
         offeringsStatus={offeringsStatus}
@@ -560,17 +598,20 @@ export function PurchaseSupportActions({
   };
 
   const showRestore = variant !== "diagnosticsOnly";
+  // The lone Restore action on the Settings landing is a quiet text action;
+  // wherever diagnostics are offered, both are outline buttons.
   const showDiagnostics = variant !== "restoreOnly";
-  const useOutlineButtons = variant !== "restoreOnly";
+  const buttonVariant = showDiagnostics ? "outline" : "text";
 
   return (
     <div className="flex flex-col gap-2">
       {showDiagnostics && (
         <Button
           label={t("settings.app.copyBillingDiagnostics")}
-          variant={useOutlineButtons ? "outline" : "text"}
+          variant={buttonVariant}
           onClick={() => void handleCopyDiagnostics()}
           disabled={isRestoring || isCopyingDiagnostics}
+          disabledAppearance="busy"
           className="w-full"
         />
       )}
@@ -581,9 +622,10 @@ export function PurchaseSupportActions({
               ? t("online.warp.restoring")
               : t("settings.app.restorePurchases")
           }
-          variant={useOutlineButtons ? "outline" : "text"}
+          variant={buttonVariant}
           onClick={() => void handleRestore()}
           disabled={isRestoring || isCopyingDiagnostics}
+          disabledAppearance="busy"
           className="w-full"
         />
       )}

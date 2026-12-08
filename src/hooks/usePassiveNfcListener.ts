@@ -3,10 +3,12 @@ import { Capacitor, PluginListenerHandle } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { Nfc, NfcTagScannedEvent } from "@capawesome-team/capacitor-nfc";
 import { useStatusStore } from "@/lib/store";
+import { connectionManager } from "@/lib/transport";
 import { usePreferencesStore } from "@/lib/preferencesStore";
 import { sessionManager, readNfcEvent } from "@/lib/nfc";
 import { runToken } from "@/lib/tokenOperations";
 import { logger } from "@/lib/logger";
+import { launchFeedback } from "@/lib/launchFeedback";
 
 /**
  * Passive NFC listener hook for Android.
@@ -116,6 +118,9 @@ export function usePassiveNfcListener() {
         return;
       }
 
+      // Android's tag dispatch already buzzed for this read.
+      launchFeedback.read("passive", true);
+
       // Get current connection state
       const connected = useStatusStore.getState().connected;
 
@@ -129,11 +134,14 @@ export function usePassiveNfcListener() {
         launcherAccess,
         connected,
         setLastToken,
-        setProPurchaseModalOpen,
+        (open) => setProPurchaseModalOpen(open, "nfc"),
         false, // unsafe
         false, // override
-        true, // canQueueCommands - allow queuing if reconnecting
+        // Queue for Core only after this session connected to it (a short
+        // drop); with no Core yet the app can play a local match instead.
+        connectionManager.getActiveConnection()?.hasData ?? false,
         false, // requiresLaunch - respect launchOnScan setting
+        { source: "passive" },
       ).catch((error) => {
         logger.error("Passive NFC listener: runToken error", error, {
           category: "nfc",

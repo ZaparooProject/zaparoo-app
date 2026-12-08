@@ -127,6 +127,11 @@ vi.mock("../../../lib/nfc", () => ({
 
 // Import after mocks are set up
 import { usePassiveNfcListener } from "../../../hooks/usePassiveNfcListener";
+import { connectionManager } from "@/lib/transport";
+import {
+  launchFeedback,
+  type LaunchFeedbackEvent,
+} from "../../../lib/launchFeedback";
 
 describe("usePassiveNfcListener", () => {
   beforeEach(() => {
@@ -251,6 +256,37 @@ describe("usePassiveNfcListener", () => {
     expect(mockRunToken).not.toHaveBeenCalled();
   });
 
+  it("reports a read the OS already gave feedback for", async () => {
+    const events: LaunchFeedbackEvent[] = [];
+    const unsubscribe = launchFeedback.subscribe((event) => events.push(event));
+
+    renderHook(() => usePassiveNfcListener());
+
+    await vi.waitFor(() => {
+      expect(nfcTagScannedCallback).not.toBeNull();
+      expect(appStateChangeCallback).not.toBeNull();
+    });
+
+    act(() => {
+      appStateChangeCallback!({ isActive: false });
+    });
+    act(() => {
+      appStateChangeCallback!({ isActive: true });
+    });
+    act(() => {
+      nfcTagScannedCallback!({
+        nfcTag: { id: [1, 2, 3] },
+      } as NfcTagScannedEvent);
+    });
+
+    unsubscribe();
+    expect(events).toContainEqual({
+      kind: "read",
+      source: "passive",
+      systemFeedback: true,
+    });
+  });
+
   it("should process tag when app was in background (cold start scenario)", async () => {
     mockSessionManager.isScanning = false;
     mockStoreState.connected = true;
@@ -286,12 +322,20 @@ describe("usePassiveNfcListener", () => {
       true,
       true,
       mockSetLastToken,
-      mockSetProPurchaseModalOpen,
+      expect.any(Function),
       false,
       false,
-      true,
+      false, // canQueueCommands: no Core connected this session
       false,
+      { source: "passive" },
     );
+
+    // A blocked launch opens the Pro screen as an NFC entry.
+    const openProPurchase = mockRunToken.mock.calls[0]![5] as (
+      open: boolean,
+    ) => void;
+    openProPurchase(true);
+    expect(mockSetProPurchaseModalOpen).toHaveBeenCalledWith(true, "nfc");
   });
 
   it("should ignore tag when app was in foreground (no appStateChange)", async () => {
@@ -388,12 +432,44 @@ describe("usePassiveNfcListener", () => {
       true,
       false, // connected is false
       mockSetLastToken,
-      mockSetProPurchaseModalOpen,
+      expect.any(Function),
       false,
       false,
-      true,
+      false, // canQueueCommands: no Core connected this session
       false,
+      { source: "passive" },
     );
+  });
+
+  it("should queue for Core after a connection this session", async () => {
+    mockSessionManager.isScanning = false;
+    mockStoreState.connected = false;
+    const history = vi
+      .spyOn(connectionManager, "getActiveConnection")
+      .mockReturnValue({
+        hasData: true,
+      } as ReturnType<typeof connectionManager.getActiveConnection>);
+
+    renderHook(() => usePassiveNfcListener());
+
+    await vi.waitFor(() => {
+      expect(nfcTagScannedCallback).not.toBeNull();
+      expect(appStateChangeCallback).not.toBeNull();
+    });
+    act(() => {
+      appStateChangeCallback!({ isActive: false });
+    });
+    act(() => {
+      appStateChangeCallback!({ isActive: true });
+    });
+    act(() => {
+      nfcTagScannedCallback!({
+        nfcTag: { id: [1, 2, 3] },
+      } as NfcTagScannedEvent);
+    });
+
+    expect(mockRunToken.mock.calls[0]![8]).toBe(true);
+    history.mockRestore();
   });
 
   it("should not process tag with no valid data", async () => {
@@ -503,11 +579,12 @@ describe("usePassiveNfcListener", () => {
       false, // launcherAccess should be false
       true,
       mockSetLastToken,
-      mockSetProPurchaseModalOpen,
+      expect.any(Function),
       false,
       false,
-      true,
+      false, // canQueueCommands: no Core connected this session
       false,
+      { source: "passive" },
     );
   });
 

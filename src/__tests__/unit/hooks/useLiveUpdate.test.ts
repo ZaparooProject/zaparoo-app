@@ -1,10 +1,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, waitFor } from "../../../test-utils";
 import { Capacitor } from "@capacitor/core";
+import { App } from "@capacitor/app";
 import { LiveUpdate } from "@capawesome/capacitor-live-update";
-import { useLiveUpdate } from "@/hooks/useLiveUpdate";
+import {
+  LIVE_UPDATE_RESUME_INTERVAL_MS,
+  useLiveUpdate,
+} from "@/hooks/useLiveUpdate";
+import {
+  checkForLiveUpdate,
+  recordRolledBackBundle,
+  stopCloudAutoUpdate,
+} from "@/lib/liveUpdate";
 
-// Mock the logger
 vi.mock("@/lib/logger", () => ({
   logger: {
     error: vi.fn(),
@@ -18,9 +26,29 @@ vi.mock("@/lib/capacitorBridge", () => ({
   isNativePluginAvailable: vi.fn(() => true),
 }));
 
+vi.mock("@/lib/liveUpdate", () => ({
+  checkForLiveUpdate: vi.fn(),
+  recordRolledBackBundle: vi.fn(),
+  stopCloudAutoUpdate: vi.fn(),
+}));
+
+const readyResult = {
+  previousBundleId: null,
+  currentBundleId: null,
+  rollback: false,
+};
+
 describe("useLiveUpdate", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+    vi.mocked(LiveUpdate.ready).mockResolvedValue(readyResult);
+    vi.mocked(checkForLiveUpdate).mockResolvedValue(null);
+    vi.mocked(stopCloudAutoUpdate).mockResolvedValue(undefined);
+    vi.mocked(recordRolledBackBundle).mockResolvedValue(undefined);
+    vi.mocked(App.addListener).mockReturnValue({
+      remove: vi.fn(),
+    } as never);
   });
 
   afterEach(() => {
@@ -28,15 +56,8 @@ describe("useLiveUpdate", () => {
     vi.unstubAllEnvs();
   });
 
-  it("should mark the app ready but not sync when sync is disabled for the build", async () => {
+  it("should mark the app ready but not check when sync is disabled for the build", async () => {
     vi.stubEnv("VITE_DISABLE_LIVE_UPDATE_SYNC", "true");
-    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
-    vi.mocked(LiveUpdate.ready).mockResolvedValue({
-      previousBundleId: null,
-      currentBundleId: null,
-      rollback: false,
-    });
-    vi.mocked(LiveUpdate.sync).mockResolvedValue({ nextBundleId: null });
 
     renderHook(() => useLiveUpdate(true));
 
@@ -44,30 +65,23 @@ describe("useLiveUpdate", () => {
       expect(LiveUpdate.ready).toHaveBeenCalledTimes(1);
     });
     await Promise.resolve();
-    expect(LiveUpdate.sync).not.toHaveBeenCalled();
+    expect(stopCloudAutoUpdate).not.toHaveBeenCalled();
+    expect(checkForLiveUpdate).not.toHaveBeenCalled();
   });
 
   it("should wait until the app is ready", async () => {
-    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
-    vi.mocked(LiveUpdate.ready).mockResolvedValue({
-      previousBundleId: null,
-      currentBundleId: null,
-      rollback: false,
-    });
-    vi.mocked(LiveUpdate.sync).mockResolvedValue({ nextBundleId: null });
-
     const { rerender } = renderHook(({ appReady }) => useLiveUpdate(appReady), {
       initialProps: { appReady: false },
     });
 
     expect(LiveUpdate.ready).not.toHaveBeenCalled();
-    expect(LiveUpdate.sync).not.toHaveBeenCalled();
+    expect(checkForLiveUpdate).not.toHaveBeenCalled();
 
     rerender({ appReady: true });
 
     await waitFor(() => {
       expect(LiveUpdate.ready).toHaveBeenCalledTimes(1);
-      expect(LiveUpdate.sync).toHaveBeenCalledTimes(1);
+      expect(checkForLiveUpdate).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -76,65 +90,54 @@ describe("useLiveUpdate", () => {
 
     renderHook(() => useLiveUpdate(true));
 
-    // Wait a tick to ensure effect has run
     await waitFor(() => {
       expect(LiveUpdate.ready).not.toHaveBeenCalled();
-      expect(LiveUpdate.sync).not.toHaveBeenCalled();
+      expect(checkForLiveUpdate).not.toHaveBeenCalled();
     });
   });
 
-  it("should call LiveUpdate.ready() on mount on native platform", async () => {
-    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
-    vi.mocked(LiveUpdate.ready).mockResolvedValue({
-      previousBundleId: null,
-      currentBundleId: null,
-      rollback: false,
-    });
-    vi.mocked(LiveUpdate.sync).mockResolvedValue({ nextBundleId: null });
-
-    renderHook(() => useLiveUpdate(true));
-
-    await waitFor(() => {
-      expect(LiveUpdate.ready).toHaveBeenCalled();
-    });
-  });
-
-  it("should call LiveUpdate.sync() after ready on native platform", async () => {
+  it("should mark ready, stop Cloud updates, then check", async () => {
     const { logger } = await import("@/lib/logger");
-
-    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
-    vi.mocked(LiveUpdate.ready).mockResolvedValue({
-      previousBundleId: null,
-      currentBundleId: null,
-      rollback: false,
+    const order: string[] = [];
+    vi.mocked(LiveUpdate.ready).mockImplementation(async () => {
+      order.push("ready");
+      return readyResult;
     });
-    vi.mocked(LiveUpdate.sync).mockResolvedValue({ nextBundleId: null });
+    vi.mocked(stopCloudAutoUpdate).mockImplementation(async () => {
+      order.push("stopCloud");
+    });
+    vi.mocked(checkForLiveUpdate).mockImplementation(async () => {
+      order.push("check");
+      return null;
+    });
 
     renderHook(() => useLiveUpdate(true));
 
     await waitFor(() => {
-      expect(LiveUpdate.ready).toHaveBeenCalled();
-      expect(LiveUpdate.sync).toHaveBeenCalled();
+      expect(order).toEqual(["ready", "stopCloud", "check"]);
     });
-
-    // Logger should indicate success
     expect(logger.debug).toHaveBeenCalledWith(
       "LiveUpdate: App marked as ready",
     );
   });
 
+  it("should record a rolled back bundle", async () => {
+    vi.mocked(LiveUpdate.ready).mockResolvedValue({
+      previousBundleId: "bad-bundle",
+      currentBundleId: null,
+      rollback: true,
+    });
+
+    renderHook(() => useLiveUpdate(true));
+
+    await waitFor(() => {
+      expect(recordRolledBackBundle).toHaveBeenCalledWith("bad-bundle");
+    });
+  });
+
   it("should log when new bundle is available", async () => {
     const { logger } = await import("@/lib/logger");
-
-    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
-    vi.mocked(LiveUpdate.ready).mockResolvedValue({
-      previousBundleId: null,
-      currentBundleId: null,
-      rollback: false,
-    });
-    vi.mocked(LiveUpdate.sync).mockResolvedValue({
-      nextBundleId: "bundle-v2.0.0",
-    });
+    vi.mocked(checkForLiveUpdate).mockResolvedValue("bundle-v2.0.0");
 
     renderHook(() => useLiveUpdate(true));
 
@@ -148,8 +151,6 @@ describe("useLiveUpdate", () => {
   it("should handle ready() failure gracefully", async () => {
     const { logger } = await import("@/lib/logger");
     const readyError = new Error("Ready failed");
-
-    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
     vi.mocked(LiveUpdate.ready).mockRejectedValue(readyError);
 
     renderHook(() => useLiveUpdate(true));
@@ -160,55 +161,82 @@ describe("useLiveUpdate", () => {
         readyError,
       );
     });
-
-    // sync should not be called if ready fails
-    expect(LiveUpdate.sync).not.toHaveBeenCalled();
+    expect(checkForLiveUpdate).not.toHaveBeenCalled();
   });
 
-  it("should handle sync() failure gracefully", async () => {
+  it("should report a failed check as a warning", async () => {
     const { logger } = await import("@/lib/logger");
-    const syncError = new Error("Sync failed");
-
-    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
-    vi.mocked(LiveUpdate.ready).mockResolvedValue({
-      previousBundleId: null,
-      currentBundleId: null,
-      rollback: false,
-    });
-    vi.mocked(LiveUpdate.sync).mockRejectedValue(syncError);
+    const checkError = new Error("Check failed");
+    vi.mocked(checkForLiveUpdate).mockRejectedValue(checkError);
 
     renderHook(() => useLiveUpdate(true));
 
     await waitFor(() => {
-      expect(logger.warn).toHaveBeenCalledWith(
-        "LiveUpdate: Failed to initialize",
-        syncError,
+      expect(logger.error).toHaveBeenCalledWith(
+        "LiveUpdate: Update check failed",
+        checkError,
+        {
+          category: "lifecycle",
+          action: "liveUpdateCheck",
+          severity: "warning",
+        },
       );
     });
   });
 
-  it("should only run once even with multiple renders", async () => {
-    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
-    vi.mocked(LiveUpdate.ready).mockResolvedValue({
-      previousBundleId: null,
-      currentBundleId: null,
-      rollback: false,
-    });
-    vi.mocked(LiveUpdate.sync).mockResolvedValue({ nextBundleId: null });
+  it("should check again on resume only after the interval", async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
 
+    renderHook(() => useLiveUpdate(true));
+
+    await waitFor(() => {
+      expect(App.addListener).toHaveBeenCalledWith(
+        "resume",
+        expect.any(Function),
+      );
+    });
+    const onResume = vi.mocked(App.addListener).mock
+      .calls[0]?.[1] as () => void;
+    expect(checkForLiveUpdate).toHaveBeenCalledTimes(1);
+
+    now += LIVE_UPDATE_RESUME_INTERVAL_MS - 1;
+    onResume();
+    expect(checkForLiveUpdate).toHaveBeenCalledTimes(1);
+
+    now += 1;
+    onResume();
+    await waitFor(() => {
+      expect(checkForLiveUpdate).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("should remove the resume listener on unmount", async () => {
+    const remove = vi.fn();
+    vi.mocked(App.addListener).mockReturnValue({ remove } as never);
+
+    const { unmount } = renderHook(() => useLiveUpdate(true));
+
+    await waitFor(() => {
+      expect(App.addListener).toHaveBeenCalled();
+    });
+    await Promise.resolve();
+    unmount();
+    expect(remove).toHaveBeenCalled();
+  });
+
+  it("should only run once even with multiple renders", async () => {
     const { rerender } = renderHook(() => useLiveUpdate(true));
 
     await waitFor(() => {
-      expect(LiveUpdate.ready).toHaveBeenCalledTimes(1);
+      expect(checkForLiveUpdate).toHaveBeenCalledTimes(1);
     });
 
-    // Re-render the hook
     rerender();
     rerender();
     rerender();
 
-    // Should still only be called once due to initialized.current ref
     expect(LiveUpdate.ready).toHaveBeenCalledTimes(1);
-    expect(LiveUpdate.sync).toHaveBeenCalledTimes(1);
+    expect(checkForLiveUpdate).toHaveBeenCalledTimes(1);
   });
 });
