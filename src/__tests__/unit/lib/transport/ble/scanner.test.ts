@@ -137,6 +137,34 @@ describe("findBluetoothDevice", () => {
     expect(BluetoothLowEnergy.stopScan).toHaveBeenCalled();
   });
 
+  it("checks a device only once it is accepted, even if its name comes later", async () => {
+    const match = vi.fn(async () => true);
+    const finding = findBluetoothDevice(
+      match,
+      5000,
+      undefined,
+      (device) => device.name === "Living Room",
+    );
+    await vi.advanceTimersByTimeAsync(0);
+
+    __simulateDeviceScanned({ id: "A", serviceUuids: SERVICE });
+    __simulateDeviceScanned({
+      id: "B",
+      localName: "Kitchen",
+      serviceUuids: SERVICE,
+    });
+    expect(match).not.toHaveBeenCalled();
+
+    __simulateDeviceScanned({
+      id: "A",
+      localName: "Living Room",
+      serviceUuids: SERVICE,
+    });
+
+    await expect(finding).resolves.toMatchObject({ peripheralId: "A" });
+    expect(match).toHaveBeenCalledTimes(1);
+  });
+
   it("resolves null after the timeout", async () => {
     const finding = findBluetoothDevice(async () => false, 5000);
     await vi.advanceTimersByTimeAsync(5000);

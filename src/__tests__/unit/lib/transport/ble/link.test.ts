@@ -22,6 +22,7 @@ import {
   BleLink,
   BleLinkAbortedError,
   BleLinkDroppedError,
+  BleLinkOtherCoreError,
   type BleLinkHandlers,
 } from "@/lib/transport/ble/link";
 
@@ -142,6 +143,46 @@ describe("BleLink", () => {
         timeout: BLE_BOND_WAIT_MS,
       }),
     );
+  });
+
+  it("reads Info before the bond when a Core is expected", async () => {
+    const order: string[] = [];
+    vi.mocked(BluetoothLowEnergy.readCharacteristic).mockImplementation(
+      async (options: { characteristicId: string }) => {
+        order.push(`read:${options.characteristicId}`);
+        return { value: infoBytes() };
+      },
+    );
+
+    const link = await BleLink.open(PERIPHERAL, handlers(), {
+      tag: TAG,
+      expectedDeviceId: "core-1",
+    });
+
+    expect(link.info.deviceId).toBe("core-1");
+    expect(order).toEqual([
+      `read:${BLE_INFO_CHAR_UUID}`,
+      `read:${BLE_BOND_CHAR_UUID}`,
+      `read:${BLE_INFO_CHAR_UUID}`,
+    ]);
+  });
+
+  it("closes a different Core before the phone pairs with it", async () => {
+    const opening = BleLink.open(PERIPHERAL, handlers(), {
+      tag: TAG,
+      expectedDeviceId: "core-2",
+    });
+
+    const error = await opening.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(BleLinkOtherCoreError);
+    expect((error as BleLinkOtherCoreError).deviceId).toBe("core-1");
+    expect(readsOf(BLE_BOND_CHAR_UUID)).toBe(0);
+    expect(BluetoothLowEnergy.disconnect).toHaveBeenCalledWith(
+      expect.objectContaining({ deviceId: PERIPHERAL }),
+    );
+    expect(
+      BluetoothLowEnergy.startCharacteristicNotifications,
+    ).not.toHaveBeenCalled();
   });
 
   it("keeps asking for discovery while the pairing prompt holds it", async () => {

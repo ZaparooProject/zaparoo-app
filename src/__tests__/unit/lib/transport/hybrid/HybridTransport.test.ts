@@ -5,6 +5,7 @@ import {
   type HybridTransportConfig,
 } from "@/lib/transport/hybrid/HybridTransport";
 import type {
+  BluetoothIdentity,
   Transport,
   TransportEventHandlers,
   TransportState,
@@ -363,6 +364,36 @@ describe("HybridTransport", () => {
       await vi.advanceTimersByTimeAsync(6000);
 
       expect(ble()).toHaveLength(1);
+    });
+
+    it("gives Bluetooth the names the Core goes by", async () => {
+      const identities: BluetoothIdentity[] = [];
+      const { transport, ws } = setup({
+        bluetooth: { names: ["Living Room"] },
+        createBluetooth: (identity) => {
+          identities.push(identity);
+          return new FakeChild("ble");
+        },
+      });
+      transport.connect();
+      const child = ws()[0]!;
+      child.open(URL_A);
+      child.reply(
+        endpointsReply(child.lastRequest().id, {
+          deviceId: "core-1",
+          name: "BATOCERA",
+          addresses: ["10.0.0.5"],
+          port: 7497,
+          ble: true,
+        }),
+      );
+
+      child.lose();
+      await vi.advanceTimersByTimeAsync(6000);
+
+      expect(identities).toEqual([
+        { coreDeviceId: "core-1", names: ["Living Room", "BATOCERA"] },
+      ]);
     });
   });
 

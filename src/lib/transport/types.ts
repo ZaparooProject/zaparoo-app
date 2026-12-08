@@ -17,6 +17,12 @@ export interface BluetoothIdentity {
   coreDeviceId?: string;
   /** The phone's handle for the peripheral, when one is known. */
   peripheralId?: string;
+  /**
+   * Names this Core may advertise under: what it was called when added and
+   * the name it reports. A scan for the Core opens only peripherals with one
+   * of these names or its known handle, when any are known.
+   */
+  names?: readonly string[];
 }
 
 /** A learned Bluetooth identity for a Core. */

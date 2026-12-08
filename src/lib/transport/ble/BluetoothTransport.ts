@@ -21,10 +21,16 @@ import { takeIdentifiedLink } from "./identify";
 import {
   BleLink,
   BleLinkDroppedError,
+  BleLinkOtherCoreError,
   type BleLinkHandlers,
   type BleLinkOptions,
 } from "./link";
 import { findBluetoothDevice } from "./scanner";
+
+/** Advertised names compare without case or surrounding space. */
+function normalizeName(name: string | undefined): string {
+  return (name ?? "").trim().toLowerCase();
+}
 
 /**
  * How often a link held open for pairing reads Info while the user enters
@@ -327,7 +333,7 @@ export class BluetoothTransport implements Transport {
       if (readiness !== "ready") throw new BluetoothUnavailableError(readiness);
 
       const handlers = this.linkHandlers(generation);
-      const { peripheralId, coreDeviceId } = this.identity;
+      const { peripheralId, coreDeviceId, names = [] } = this.identity;
 
       const identified = peripheralId ? takeIdentifiedLink(peripheralId) : null;
       if (identified) {
@@ -345,7 +351,8 @@ export class BluetoothTransport implements Transport {
 
       // Opens one peripheral and keeps the link if it is this Core. Every
       // attempt runs on one chain, so a peripheral is never opened twice at
-      // once.
+      // once. A peripheral that turns out to be another Core is closed before
+      // the phone pairs with it.
       const tryOpen = async (
         id: string,
         options?: BleLinkOptions,
@@ -356,8 +363,20 @@ export class BluetoothTransport implements Transport {
         }
         let link: BleLink;
         try {
-          link = await BleLink.open(id, handlers, options);
+          link = await BleLink.open(id, handlers, {
+            ...options,
+            ...(coreDeviceId ? { expectedDeviceId: coreDeviceId } : {}),
+          });
         } catch (error) {
+          if (error instanceof BleLinkOtherCoreError) {
+            if (id === peripheralId) {
+              logger.debug(
+                `[BLE:${this.deviceId}] Peripheral is a different Core; scanning`,
+              );
+              otherCore = id;
+            }
+            return;
+          }
           logger.debug(`[BLE:${this.deviceId}] Connect to ${id} failed`, error);
           // Core dropped a link it found stalled; the next one gets through.
           if (error instanceof BleLinkDroppedError && !retried) {
@@ -392,6 +411,12 @@ export class BluetoothTransport implements Transport {
         void chain.then(() => {
           if (found) scanning.abort();
         });
+        // Core's Bluetooth stack can ask a phone to pair as soon as it
+        // connects, before Info shows which Core it is. So when this Core's
+        // names are known, only peripherals advertising one of them (or its
+        // known handle) are opened, and other Cores nearby never put a
+        // pairing prompt in front of the user.
+        const wanted = new Set(names.map(normalizeName).filter(Boolean));
         await findBluetoothDevice(
           (device) => {
             const attempt = chain.then(() => tryOpen(device.peripheralId));
@@ -400,6 +425,10 @@ export class BluetoothTransport implements Transport {
           },
           this.config.scanTimeout,
           scanning.signal,
+          (device) =>
+            wanted.size === 0 ||
+            device.peripheralId === peripheralId ||
+            wanted.has(normalizeName(device.name)),
         );
       }
       await chain;
@@ -420,6 +449,7 @@ export class BluetoothTransport implements Transport {
       this.identity.peripheralId !== link.peripheralId ||
       this.identity.coreDeviceId !== link.info.deviceId;
     this.identity = {
+      ...this.identity,
       coreDeviceId: link.info.deviceId,
       peripheralId: link.peripheralId,
     };
