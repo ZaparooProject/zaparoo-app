@@ -1,4 +1,10 @@
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  type TransitionEvent,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import type { TFunction } from "i18next";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
@@ -231,6 +237,18 @@ export function ShakeSheet() {
   }, [live.phase, dismiss]);
 
   const mediaName = media?.name ?? "";
+  // An interrupted slide fires transitioncancel instead of transitionend.
+  // React fills propertyName only for transitionend, so read the native event.
+  const clearAfterSlideOut = (event: TransitionEvent<HTMLElement>) => {
+    if (
+      !open &&
+      event.target === event.currentTarget &&
+      event.nativeEvent.propertyName === "transform"
+    ) {
+      setShown(live);
+    }
+  };
+
   const { title } = describe(view, t);
   // Announce only the live state, so closing adds nothing.
   const { status } = describe(live, t);
@@ -249,15 +267,9 @@ export function ShakeSheet() {
         aria-hidden={!open}
         inert={!open}
         data-testid="shake-sheet"
-        onTransitionEnd={(event) => {
-          if (
-            !open &&
-            event.target === event.currentTarget &&
-            event.propertyName === "transform"
-          ) {
-            setShown(live);
-          }
-        }}
+        onTransitionEnd={clearAfterSlideOut}
+        // eslint-disable-next-line react/no-unknown-property -- React 19 event the plugin does not list yet
+        onTransitionCancel={clearAfterSlideOut}
         className="border-border bg-surface-raised fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full max-w-2xl flex-col rounded-t-lg border border-b-0 border-solid px-4 pt-3 shadow-[0_-8px_32px_var(--material-shadow),inset_0_1px_0_var(--material-highlight)]"
         style={{
           paddingBottom: `calc(${safeBottom} + 1rem)`,
