@@ -17,6 +17,8 @@ import {
 import { useTabSessionStore } from "@/lib/tabSessionStore";
 import { LibrarySystem } from "@/routes/library.$system";
 import { seedActiveDevice } from "@/test-utils/deviceRegistry";
+import { buildCatalog } from "@/lib/localPlayback/catalog";
+import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
 
 const {
   mockErrorToast,
@@ -24,12 +26,14 @@ const {
   mockOutOfRangeScroll,
   mockScrollToIndex,
   mockVirtualScroll,
+  mockRoute,
 } = vi.hoisted(() => ({
   mockErrorToast: vi.fn(),
   mockNavigate: vi.fn(),
   mockOutOfRangeScroll: vi.fn(),
   mockScrollToIndex: vi.fn(),
   mockVirtualScroll: { startIndex: 0 },
+  mockRoute: { system: "SNES" },
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
@@ -42,7 +46,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     ),
     createFileRoute: () => (options: unknown) => options,
     useNavigate: () => mockNavigate,
-    useParams: () => ({ system: "SNES" }),
+    useParams: () => ({ system: mockRoute.system }),
   };
 });
 
@@ -257,6 +261,8 @@ describe("Library system browser", () => {
     mockScrollToIndex.mockReset();
     mockErrorToast.mockReset();
     mockVirtualScroll.startIndex = 0;
+    mockRoute.system = "SNES";
+    useLocalPlaybackStore.getState().reset();
     useLibrarySessionStore.getState().reset();
     useTabSessionStore.getState().reset();
     usePreferencesStore.setState({
@@ -336,6 +342,96 @@ describe("Library system browser", () => {
     ).toBeInTheDocument();
     expect(scrollContainer.scrollTop).toBe(120);
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("should browse this device's files with no Core", async () => {
+    mockRoute.system = "Audio";
+    useStatusStore.setState({ connected: false });
+    const browseSpy = vi.spyOn(CoreAPI, "mediaBrowse");
+    useLocalPlaybackStore.setState({
+      folders: [
+        { id: "music", name: "My Music", kind: "linked", available: true },
+      ],
+      catalog: buildCatalog(
+        [
+          {
+            folderId: "music",
+            path: "Artist/Some Song.mp3",
+            uri: "file:///music/Artist/Some Song.mp3",
+            size: 1,
+            modified: 1,
+          },
+        ],
+        "android",
+      ),
+    });
+    const user = userEvent.setup();
+
+    render(<LibrarySystem />);
+
+    await user.click(await screen.findByRole("button", { name: /My Music/ }));
+    await user.click(await screen.findByRole("button", { name: /Artist/ }));
+    const song = await screen.findByRole("button", { name: /Some Song/ });
+    expect(
+      within(song).getByRole("img", { name: "library.onThisDevice" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("library.disconnected")).not.toBeInTheDocument();
+    expect(browseSpy).not.toHaveBeenCalled();
+  });
+
+  it("should list this device's folders after Core's at a system's root", async () => {
+    mockRoute.system = "Audio";
+    vi.spyOn(CoreAPI, "systems").mockResolvedValue({
+      systems: [{ id: "Audio", name: "Audio" }],
+    });
+    vi.spyOn(CoreAPI, "mediaBrowse").mockResolvedValue(
+      browseResult("", [
+        mediaEntry({
+          mediaId: undefined,
+          name: "Core Music",
+          path: "/media/music",
+          type: "root",
+        }),
+        mediaEntry({
+          mediaId: undefined,
+          name: "Core Podcasts",
+          path: "/media/podcasts",
+          type: "root",
+        }),
+      ]),
+    );
+    useLocalPlaybackStore.setState({
+      folders: [
+        { id: "music", name: "My Music", kind: "linked", available: true },
+      ],
+      catalog: buildCatalog(
+        [
+          {
+            folderId: "music",
+            path: "Some Song.mp3",
+            uri: "file:///music/Some Song.mp3",
+            size: 1,
+            modified: 1,
+          },
+        ],
+        "android",
+      ),
+    });
+
+    render(<LibrarySystem />);
+
+    await screen.findByRole("button", { name: /Core Music/ });
+    const rows = screen
+      .getAllByRole("button")
+      .filter((row) => row.classList.contains("library-browse-row"));
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Core Music"),
+      expect.stringContaining("Core Podcasts"),
+      expect.stringContaining("My Music"),
+    ]);
+    expect(
+      within(rows[2]!).getByRole("img", { name: "library.onThisDevice" }),
+    ).toBeInTheDocument();
   });
 
   it("should preserve Library root scroll when leaving a system", async () => {

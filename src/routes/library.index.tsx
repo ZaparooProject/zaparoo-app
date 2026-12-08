@@ -21,6 +21,8 @@ import {
   type SystemSort,
 } from "@/lib/systemFilters";
 import { useStatusStore } from "@/lib/store";
+import { mergeLocalSystems } from "@/lib/localPlayback/library";
+import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
 import {
   forgetLibraryBrowse,
   useLibrarySessionStore,
@@ -101,16 +103,26 @@ export function Library() {
   const preferencesFeature = useCoreFeature("mediaPreferences", {
     requireKnownSupport: true,
   });
+  const coreLibraryReady =
+    connected && gamesIndex.exists && libraryFeature.available;
   const systemsQuery = useQuery({
     queryKey: ["systems", deviceKey, { all: false, launchables: true }],
     queryFn: () => CoreAPI.systems(undefined, { includeLaunchables: true }),
-    enabled: connected && gamesIndex.exists && libraryFeature.available,
+    enabled: coreLibraryReady,
     staleTime: 60 * 1000,
   });
+  const localCatalog = useLocalPlaybackStore((state) => state.catalog);
+  // Files on this device join Core's own Audio, Video and Image systems, and
+  // are the whole list when there is no Core library to show.
   const catalogSystems = useMemo(
-    () => systemsQuery.data?.systems ?? [],
-    [systemsQuery.data?.systems],
+    () =>
+      mergeLocalSystems(
+        coreLibraryReady ? (systemsQuery.data?.systems ?? []) : [],
+        localCatalog,
+      ),
+    [coreLibraryReady, systemsQuery.data?.systems, localCatalog],
   );
+  const hasLocalMedia = catalogSystems.some((system) => system.hasLocalMedia);
   const allSystems = useSystemsWithDisplayNames(catalogSystems);
   const { systems, categories } = useMemo(
     () =>
@@ -244,10 +256,12 @@ export function Library() {
     </div>
   );
 
+  // With files on this device the systems list always shows: Core's states
+  // only take over the page when there is nothing else to list.
   let content: ReactNode;
-  if (!connected) {
+  if (!connected && !hasLocalMedia) {
     content = <EmptyState title={t("library.disconnected")} />;
-  } else if (!libraryFeature.available) {
+  } else if (connected && !hasLocalMedia && !libraryFeature.available) {
     content = (
       <EmptyState
         title={t("library.updateCore")}
@@ -256,7 +270,7 @@ export function Library() {
         })}
       />
     );
-  } else if (!gamesIndex.exists) {
+  } else if (connected && !hasLocalMedia && !gamesIndex.exists) {
     content = withLibrarySections(
       <EmptyState
         title={t("library.databaseRequired")}
@@ -269,7 +283,7 @@ export function Library() {
         }
       />,
     );
-  } else if (systemsQuery.isLoading) {
+  } else if (coreLibraryReady && systemsQuery.isLoading && !hasLocalMedia) {
     content = withLibrarySections(
       <div role="status" aria-label={t("library.loadingSystems")}>
         <span className="sr-only">{t("library.loadingSystems")}</span>
@@ -290,7 +304,7 @@ export function Library() {
         </div>
       </div>,
     );
-  } else if (systemsQuery.isError) {
+  } else if (coreLibraryReady && systemsQuery.isError && !hasLocalMedia) {
     content = withLibrarySections(
       <EmptyState
         title={t("library.systemsError")}
@@ -418,14 +432,10 @@ export function Library() {
             }}
             onOpenOptions={openOptions}
             showOptions={selectedView === "systems"}
-            searchDisabled={
-              !connected || !gamesIndex.exists || !libraryFeature.available
-            }
+            searchDisabled={!coreLibraryReady && !hasLocalMedia}
             optionsDisabled={
-              !connected ||
-              !gamesIndex.exists ||
-              !libraryFeature.available ||
-              systemsQuery.isLoading
+              (!coreLibraryReady && !hasLocalMedia) ||
+              (coreLibraryReady && systemsQuery.isLoading)
             }
             optionsActive={optionsOpen || optionsActive}
           />

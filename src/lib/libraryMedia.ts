@@ -227,6 +227,7 @@ export function searchResultToBrowseEntry(
     relativePath: result.relativePath,
     tags: result.tags,
     disambiguatingTags: result.disambiguatingTags,
+    ...(result.local ? { local: true as const, hasCover: false } : {}),
   };
 }
 

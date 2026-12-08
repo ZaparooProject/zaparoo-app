@@ -2,6 +2,7 @@ import React, {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   RefObject,
 } from "react";
@@ -10,6 +11,8 @@ import { HeartIcon } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Link } from "@tanstack/react-router";
 import classNames from "classnames";
+import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
+import { searchLocal } from "@/lib/localPlayback/library";
 import { SearchResultGame } from "@/lib/models.ts";
 import { useStatusStore } from "@/lib/store.ts";
 import { usePreferencesStore } from "@/lib/preferencesStore.ts";
@@ -74,12 +77,23 @@ export function VirtualSearchResults({
   rowVariant = "plain",
 }: VirtualSearchResultsProps) {
   const gamesIndex = useStatusStore((state) => state.gamesIndex);
+  const connected = useStatusStore((state) => state.connected);
+  const localCatalog = useLocalPlaybackStore((state) => state.catalog);
   const { t } = useTranslation();
   const accessibleLists = useAccessibleLists();
   const accessibleResultsRef = useRef<HTMLDivElement>(null);
   const loadMoreStartRef = useRef<number | null>(null);
   const resolveSystemName = useSystemNameResolver();
   const libraryRows = rowVariant === "library";
+  // Library search also finds files on this device; they carry no tags, so a
+  // tag-filtered search is Core's alone.
+  const localResults = useMemo(
+    () =>
+      libraryRows && hasSearched && tags.length === 0
+        ? searchLocal(localCatalog, query, systems)
+        : [],
+    [libraryRows, hasSearched, tags.length, localCatalog, query, systems],
+  );
   const deviceKey = useActiveDeviceKey();
   const showFilenames = usePreferencesStore((state) => state.showFilenames);
   const corePlatform = useStatusStore((state) => state.corePlatform);
@@ -103,7 +117,8 @@ export function VirtualSearchResults({
     tags,
     // Core keeps exists true once committed systems are searchable during an
     // index; older versions report false until indexing finishes.
-    enabled: hasSearched && gamesIndex.exists,
+    enabled: hasSearched && connected && gamesIndex.exists,
+    localResults,
   });
 
   const searchLoading = hasSearched && isLoading;
@@ -214,7 +229,7 @@ export function VirtualSearchResults({
     loadMoreStartRef.current = null;
   }, [allItems.length, hasNextPage, isFetchingNextPage]);
 
-  if (!gamesIndex.exists) {
+  if (!gamesIndex.exists && localResults.length === 0) {
     return (
       <Card className="mt-3">
         <div className="flex flex-row items-center justify-between gap-3">
@@ -254,7 +269,7 @@ export function VirtualSearchResults({
   }
 
   // Show loading spinner when searching initially
-  if (isLoading) {
+  if (isLoading && localResults.length === 0) {
     return (
       <DelayedLoading delayMs={loadingDelayMs}>
         <InlineLoading label={t("create.search.loading")} />
@@ -262,7 +277,7 @@ export function VirtualSearchResults({
     );
   }
 
-  if (isError) {
+  if (isError && localResults.length === 0) {
     return (
       <EmptyState
         className="mt-6"
@@ -371,6 +386,21 @@ export function VirtualSearchResults({
       <div aria-live="polite" aria-atomic="true" className="sr-only">
         {t("create.search.resultsFound", { count: totalCount })}
       </div>
+
+      {/* Core failed but this device matched: keep its rows, offer a retry. */}
+      {isError && (
+        <EmptyState
+          size="compact"
+          title={t("create.search.searchError")}
+          action={
+            <Button
+              label={t("create.search.tryAgain")}
+              onClick={() => refetch()}
+              variant="outline"
+            />
+          }
+        />
+      )}
 
       {accessibleLists ? (
         <div ref={setAccessibleListRef} data-testid="search-results">

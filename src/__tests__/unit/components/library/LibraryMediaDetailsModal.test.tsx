@@ -18,6 +18,11 @@ import { usePreferencesStore } from "@/lib/preferencesStore";
 import { useAppPreviewStore } from "@/lib/appPreviewStore";
 import { ConnectionState, useStatusStore } from "@/lib/store";
 import { LibraryMediaDetailsModal } from "@/components/library/LibraryMediaDetailsModal";
+import { Capacitor } from "@capacitor/core";
+import { LocalMedia } from "@/lib/localMedia";
+import { buildCatalog } from "@/lib/localPlayback/catalog";
+import { browseLocal, localRoots } from "@/lib/localPlayback/library";
+import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
 
 const mockRequestLibraryImage = vi.fn();
 vi.mock("@/lib/libraryImages", () => ({
@@ -137,6 +142,52 @@ describe("LibraryMediaDetailsModal", () => {
       nfcAvailable: false,
     });
     useStatusStore.getState().setWriteQueue("");
+  });
+
+  it("plays a file on this device in the app, without Core", async () => {
+    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+    useStatusStore.setState({
+      connected: false,
+      connectionState: ConnectionState.DISCONNECTED,
+    });
+    const run = vi.spyOn(CoreAPI, "run");
+    const catalog = buildCatalog(
+      [
+        {
+          folderId: "music",
+          path: "Some Song.mp3",
+          uri: "file:///music/Some Song.mp3",
+          size: 1,
+          modified: 1,
+        },
+      ],
+      "android",
+    );
+    useLocalPlaybackStore.setState({ catalog });
+    const [root] = localRoots(catalog, [], "Audio");
+    const [song] = browseLocal(catalog, "Audio", root!.path, "name-asc");
+
+    renderModal({ entry: song!, systemId: "Audio" });
+
+    const dialog = await screen.findByRole("dialog", { name: "Some Song" });
+    expect(
+      within(dialog).queryByRole("button", { name: "library.addFavorite" }),
+    ).not.toBeInTheDocument();
+    await userEvent
+      .setup()
+      .click(within(dialog).getByRole("button", { name: "library.launch" }));
+
+    await waitFor(() =>
+      expect(LocalMedia.play).toHaveBeenCalledWith({
+        uri: "file:///music/Some Song.mp3",
+        kind: "audio",
+        title: "Some Song",
+      }),
+    );
+    expect(run).not.toHaveBeenCalled();
+    expect(CoreAPI.mediaMeta).not.toHaveBeenCalled();
+    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(false);
+    useLocalPlaybackStore.getState().reset();
   });
 
   it("keeps preference and write actions but omits Launch for Now Playing", async () => {

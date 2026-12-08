@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { FolderIcon, HeartIcon } from "lucide-react";
+import { FolderIcon, HardDriveIcon, HeartIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import classNames from "classnames";
 import {
@@ -217,6 +217,15 @@ export function LibraryMediaRow(props: {
         )}
       </span>
       <span className="flex shrink-0 items-center gap-2">
+        {entry.local && (
+          <span
+            role="img"
+            aria-label={t("library.onThisDevice")}
+            className="text-muted-foreground"
+          >
+            <HardDriveIcon size={18} aria-hidden="true" />
+          </span>
+        )}
         {!isFolder && hasFavoriteTag(entry.tags) && (
           <span role="img" aria-label={t("library.favorite")}>
             <HeartIcon size={18} fill="currentColor" aria-hidden="true" />

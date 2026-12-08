@@ -12,6 +12,8 @@ import {
 import { useTabSessionStore } from "@/lib/tabSessionStore";
 import { usePreferencesStore } from "@/lib/preferencesStore";
 import { Library } from "@/routes/library.index";
+import { buildCatalog } from "@/lib/localPlayback/catalog";
+import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
 
 const { mockErrorToast, mockNavigate } = vi.hoisted(() => ({
   mockErrorToast: vi.fn(),
@@ -88,6 +90,7 @@ describe("Library index route", () => {
     useStatusStore.getState().setWriteQueue("");
     useLibrarySessionStore.getState().reset();
     useTabSessionStore.getState().reset();
+    useLocalPlaybackStore.getState().reset();
     await seedActiveDevice({ recordId: "device-a" });
     useStatusStore.setState({
       connected: true,
@@ -852,6 +855,90 @@ describe("Library index route", () => {
 
     expect(screen.getByText("library.disconnected")).toBeInTheDocument();
     expect(systemsSpy).not.toHaveBeenCalled();
+  });
+
+  it("should list this device's media systems with no Core", async () => {
+    useStatusStore.setState({ connected: false });
+    useLocalPlaybackStore.setState({
+      catalog: buildCatalog(
+        [
+          {
+            folderId: "music",
+            path: "Song.mp3",
+            uri: "file:///music/Song.mp3",
+            size: 1,
+            modified: 1,
+          },
+        ],
+        "android",
+      ),
+    });
+    const systemsSpy = vi.spyOn(CoreAPI, "systems");
+
+    render(<Library />);
+
+    expect(await screen.findByRole("link", { name: "Audio" })).toHaveAttribute(
+      "href",
+      "/library/Audio",
+    );
+    expect(screen.queryByText("library.disconnected")).not.toBeInTheDocument();
+    expect(systemsSpy).not.toHaveBeenCalled();
+  });
+
+  it("should list this device's systems while Core's load", async () => {
+    vi.spyOn(CoreAPI, "systems").mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    useLocalPlaybackStore.setState({
+      catalog: buildCatalog(
+        [
+          {
+            folderId: "music",
+            path: "Song.mp3",
+            uri: "file:///music/Song.mp3",
+            size: 1,
+            modified: 1,
+          },
+        ],
+        "android",
+      ),
+    });
+
+    render(<Library />);
+
+    expect(
+      await screen.findByRole("link", { name: "Audio" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("status", { name: "library.loadingSystems" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("should add this device's media to Core's systems", async () => {
+    vi.spyOn(CoreAPI, "systems").mockResolvedValue({
+      systems: [{ id: "NES", name: "Nintendo Entertainment System" }],
+    });
+    useLocalPlaybackStore.setState({
+      catalog: buildCatalog(
+        [
+          {
+            folderId: "music",
+            path: "Song.mp3",
+            uri: "file:///music/Song.mp3",
+            size: 1,
+            modified: 1,
+          },
+        ],
+        "android",
+      ),
+    });
+
+    render(<Library />);
+
+    await screen.findByRole("link", { name: "NES" });
+    expect(
+      screen.getAllByRole("link").map((link) => link.getAttribute("href")),
+    ).toEqual(["/library/Audio", "/library/NES"]);
   });
 
   it("should link missing databases to media settings", () => {

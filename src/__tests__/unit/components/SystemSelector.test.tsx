@@ -17,6 +17,8 @@ import userEvent from "@testing-library/user-event";
 import { useQuery } from "@tanstack/react-query";
 import { useStatusStore } from "@/lib/store";
 import { usePreferencesStore } from "@/lib/preferencesStore";
+import { buildCatalog } from "@/lib/localPlayback/catalog";
+import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
 import {
   seedActiveDevice,
   seedDeviceRegistry,
@@ -169,6 +171,36 @@ describe("SystemSelector", () => {
       expect(
         screen.queryByRole("radio", { name: "3DO" }),
       ).not.toBeInTheDocument();
+    });
+
+    it("should add this device's media systems for Library search", () => {
+      useStatusStore.setState({ connected: true });
+      useLocalPlaybackStore.setState({
+        catalog: buildCatalog(
+          [
+            {
+              folderId: "music",
+              path: "Song.mp3",
+              uri: "file:///music/Song.mp3",
+              size: 1,
+              modified: 1,
+            },
+          ],
+          "android",
+        ),
+      });
+      vi.mocked(useQuery).mockReturnValueOnce({
+        data: { systems: [{ id: "SNES", name: "Super Nintendo" }] },
+        isLoading: false,
+        isError: false,
+        refetch: vi.fn(),
+      } as unknown as ReturnType<typeof useQuery>);
+
+      render(<SystemSelector {...defaultProps} includeLocalMedia />);
+
+      expect(screen.getByRole("radio", { name: "SNES" })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "Audio" })).toBeInTheDocument();
+      useLocalPlaybackStore.getState().reset();
     });
 
     it("should include zero-count systems when requested", () => {

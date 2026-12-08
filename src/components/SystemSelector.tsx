@@ -11,6 +11,9 @@ import {
 import { handleRadioGroupKeyDown } from "@/lib/radioGroup";
 import { useActiveDeviceKey } from "@/hooks/useActiveDeviceKey";
 import { useSystemsWithDisplayNames } from "@/hooks/useSystemName";
+import { mergeLocalSystems } from "@/lib/localPlayback/library";
+import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
+import { useStatusStore } from "@/lib/store";
 import { useHapticPress } from "@/hooks/useHapticPress";
 import { EmptyState } from "@/components/wui/EmptyState";
 import { ModalActionBar } from "@/components/wui/ModalActionBar";
@@ -39,6 +42,8 @@ interface SystemSelectorProps {
   // Include unavailable launcher-backed systems for first-time partial indexes.
   allSystems?: boolean;
   includeEmptySystems?: boolean;
+  /** Adds the media systems this device has files in (Library search). */
+  includeLocalMedia?: boolean;
 }
 
 export function SystemSelector({
@@ -53,6 +58,7 @@ export function SystemSelector({
   allowedSystemIds,
   allSystems = false,
   includeEmptySystems = false,
+  includeLocalMedia = false,
 }: SystemSelectorProps) {
   const { t } = useTranslation();
   const { announce } = useAnnouncer();
@@ -64,6 +70,8 @@ export function SystemSelector({
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [debouncedSearchQuery] = useDebounce(searchQuery, 300);
   const deviceKey = useActiveDeviceKey();
+  const connected = useStatusStore((state) => state.connected);
+  const localCatalog = useLocalPlaybackStore((state) => state.catalog);
 
   // Fetch systems data
   const {
@@ -74,12 +82,19 @@ export function SystemSelector({
   } = useQuery({
     queryKey: ["systems", deviceKey, { all: allSystems }],
     queryFn: () => CoreAPI.systems(allSystems ? { all: true } : undefined),
-    enabled: isOpen,
+    // Without Core the device's own media systems are the whole list.
+    enabled: isOpen && (connected || !includeLocalMedia),
     staleTime: 0,
   });
   const catalogSystems = useMemo(
-    () => systemsData?.systems ?? [],
-    [systemsData?.systems],
+    () =>
+      includeLocalMedia
+        ? mergeLocalSystems(
+            connected ? (systemsData?.systems ?? []) : [],
+            localCatalog,
+          )
+        : (systemsData?.systems ?? []),
+    [includeLocalMedia, connected, systemsData?.systems, localCatalog],
   );
   const displaySystems = useSystemsWithDisplayNames(catalogSystems);
 

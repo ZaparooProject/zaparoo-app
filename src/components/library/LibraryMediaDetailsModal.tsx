@@ -26,6 +26,12 @@ import {
 } from "@/lib/libraryMedia";
 import type { MediaBrowseEntry } from "@/lib/models";
 import { usePreferencesStore } from "@/lib/preferencesStore";
+import {
+  localEntryForPath,
+  localMatchForEntry,
+} from "@/lib/localPlayback/library";
+import { playLocal } from "@/lib/localPlayback/player";
+import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
 import { ConnectionState, useStatusStore } from "@/lib/store";
 import { useSystemNameResolver } from "@/hooks/useSystemName";
 import { useNfcWriteAvailable } from "@/hooks/useNfcWriteAvailable";
@@ -112,11 +118,13 @@ export function LibraryMediaDetailsModal(props: {
     setRetainedSelection({ entry: props.entry, systemId: props.systemId });
   }, [props.entry, props.systemId]);
 
+  // A file on this device plays here and has nothing on Core to look up.
+  const isLocal = entry?.local === true;
   const metadataQuery = useLibraryMediaMeta(
     entry,
     systemId,
     props.deviceKey,
-    props.isOpen,
+    props.isOpen && !isLocal,
   );
   const writeAvailable = useNfcWriteAvailable(props.deviceKey, props.isOpen);
   const metadata = metadataQuery.data?.media;
@@ -128,12 +136,15 @@ export function LibraryMediaDetailsModal(props: {
     () =>
       entry
         ? {
-            path:
-              entry.type === "media"
+            path: entry.local
+              ? ""
+              : entry.type === "media"
                 ? entry.path
                 : (resolvedWritePath ?? metadataWritePath ?? ""),
             relativePath:
-              entry.type === "media" ? entry.relativePath : undefined,
+              entry.type === "media" && !entry.local
+                ? entry.relativePath
+                : undefined,
             zapScript: entry.zapScript,
             tags: mergeLibraryTags(
               entry.disambiguatingTags ?? [],
@@ -196,14 +207,12 @@ export function LibraryMediaDetailsModal(props: {
   };
 
   const launch = async () => {
-    if (
-      !entry ||
-      launching ||
-      preparingWrite ||
-      writeActivity.active ||
-      !liveConnected
-    )
+    if (!entry || launching || preparingWrite || writeActivity.active) return;
+    if (isLocal) {
+      void launchLocal(entry);
       return;
+    }
+    if (!liveConnected) return;
     const controller = new AbortController();
     launchControllerRef.current?.abort();
     launchControllerRef.current = controller;
@@ -222,6 +231,36 @@ export function LibraryMediaDetailsModal(props: {
         action: "launchLibraryMedia",
       });
       showRateLimitedErrorToast(t("library.launchError"));
+    } finally {
+      if (launchControllerRef.current === controller) {
+        launchControllerRef.current = null;
+        setLaunching(false);
+      }
+    }
+  };
+
+  const launchLocal = async (target: MediaBrowseEntry) => {
+    const catalogEntry = localEntryForPath(
+      useLocalPlaybackStore.getState().catalog,
+      target.path,
+    );
+    // Owned like a Core launch, so a play still finishing after the selection
+    // changed can't clear the busy state of a newer launch.
+    const controller = new AbortController();
+    launchControllerRef.current?.abort();
+    launchControllerRef.current = controller;
+    setLaunching(true);
+    try {
+      if (!catalogEntry) throw new Error("Local file is no longer indexed");
+      await playLocal(localMatchForEntry(catalogEntry));
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      logger.error("Failed to play local media from Library", error, {
+        category: "general",
+        action: "playLocalLibraryMedia",
+        severity: "warning",
+      });
+      showRateLimitedErrorToast(t("localMedia.playFailed"));
     } finally {
       if (launchControllerRef.current === controller) {
         launchControllerRef.current = null;
@@ -325,22 +364,24 @@ export function LibraryMediaDetailsModal(props: {
           <LaunchButton
             label={t("library.launch")}
             launching={launching}
-            unavailable={!liveConnected}
+            unavailable={!liveConnected && !isLocal}
             busy={preparingWrite || writeActivity.active}
             onLaunch={() => void launch()}
           />
         ) : undefined
       }
     >
-      <MediaPreferenceActions
-        key={mediaKey}
-        entry={entry}
-        fallbackSystemId={systemId}
-        deviceKey={props.deviceKey}
-        metadataTags={metadata?.tags}
-        context="modal"
-      />
-      {deckFlow.available && (
+      {!isLocal && (
+        <MediaPreferenceActions
+          key={mediaKey}
+          entry={entry}
+          fallbackSystemId={systemId}
+          deviceKey={props.deviceKey}
+          metadataTags={metadata?.tags}
+          context="modal"
+        />
+      )}
+      {deckFlow.available && !isLocal && (
         <Button
           label={t("decks.addAction")}
           icon={<ListPlusIcon size={20} />}
@@ -433,7 +474,11 @@ export function LibraryMediaDetailsModal(props: {
               />
               <DetailRow
                 label={t("library.path")}
-                value={metadata?.path || entry.path}
+                value={
+                  isLocal
+                    ? (entry.relativePath ?? entry.name)
+                    : metadata?.path || entry.path
+                }
                 mono
               />
               {metadata?.launcherOverride && (

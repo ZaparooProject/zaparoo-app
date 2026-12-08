@@ -7,6 +7,8 @@ import {
 import { CoreAPI } from "@/lib/coreApi";
 import { logger } from "@/lib/logger";
 import { usePreferencesStore } from "@/lib/preferencesStore";
+import { useStatusStore } from "@/lib/store";
+import { connectionManager } from "@/lib/transport";
 import type { CatalogEntry, LocalPlatform } from "./catalog";
 import { initLocalMedia, localPlatform, playLocal } from "./player";
 import { findLocalMatch, parseToken, type LocalMatch } from "./resolve";
@@ -17,8 +19,9 @@ import { useLocalPlaybackStore } from "./store";
  *
  * `#device` always sends it to the connected Core. `#app` plays it here, and
  * fails here when nothing matches rather than sending it on. Without a trait
- * the "Play on" setting picks: set to the device, the token goes there as
- * before, connected or not, so a short drop still queues it for Core; set to
+ * the "Play on" setting picks: set to the device, the token goes there while
+ * Core can take it, including a short drop that queues it for Core, and the
+ * app plays what it can match when there is no Core to send it to; set to
  * this app, the app plays what it can match and sends everything else on.
  */
 
@@ -31,13 +34,18 @@ export interface RouteContext {
   playOn: "device" | "app";
   catalog: CatalogEntry[];
   platform: LocalPlatform;
+  /**
+   * Whether a token sent to Core now would reach it: connected, or dropped
+   * after connecting this session, when the request is queued for Core.
+   */
+  coreReachable: boolean;
 }
 
 export function decideRoute(text: string, ctx: RouteContext): RouteDecision {
   const { target, request } = parseToken(text, ctx.platform);
   if (target === "device") return { kind: "device" };
   const wantsApp = target === "app";
-  if (!wantsApp && ctx.playOn === "device") {
+  if (!wantsApp && ctx.playOn === "device" && ctx.coreReachable) {
     return { kind: "device" };
   }
   if (!request) {
@@ -57,6 +65,18 @@ export interface LocalRunOptions {
   source?: LaunchSource;
   /** Show a failure on the caller's own surface instead of returning it. */
   onError?: (error: LaunchError) => void;
+  /** Overrides isCoreReachable(), for callers that already decided. */
+  coreReachable?: boolean;
+}
+
+/**
+ * Whether a token sent to Core now would reach it: the active device is
+ * connected, or it connected this session and has dropped, in which case
+ * CoreAPI queues the request until it is back.
+ */
+export function isCoreReachable(): boolean {
+  if (useStatusStore.getState().connected) return true;
+  return connectionManager.getActiveConnection()?.hasData ?? false;
 }
 
 /**
@@ -88,6 +108,7 @@ export async function runLocally(
     playOn,
     catalog: useLocalPlaybackStore.getState().catalog,
     platform: localPlatform(),
+    coreReachable: options.coreReachable ?? isCoreReachable(),
   });
   if (decision.kind === "device") return { result: "device" };
 

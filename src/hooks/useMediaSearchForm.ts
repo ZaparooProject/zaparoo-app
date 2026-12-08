@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CoreAPI } from "@/lib/coreApi";
 import { useStatusStore } from "@/lib/store";
+import { mergeLocalSystems } from "@/lib/localPlayback/library";
+import { useLocalPlaybackStore } from "@/lib/localPlayback/store";
 import { systemHasIndexedMedia } from "@/lib/systemFilters";
 import type { SessionSearchParams } from "@/lib/tabSessionStore";
 import { useActiveDeviceKey } from "@/hooks/useActiveDeviceKey";
@@ -27,6 +29,8 @@ export interface MediaSearchFormOptions {
   dropUnsupportedTags?: boolean;
   /** Show all systems when the chosen one is not indexed on this device. */
   resetUnavailableSystem?: boolean;
+  /** Also searches files on this device, so the form works without Core. */
+  localMedia?: boolean;
   /**
    * A search started: "submit" from the form, "apply" from a caller handing
    * over a complete search (such as a recent search).
@@ -50,6 +54,7 @@ export function useMediaSearchForm(options: MediaSearchFormOptions = {}) {
     active = true,
     dropUnsupportedTags = false,
     resetUnavailableSystem = false,
+    localMedia = false,
     onSearch,
     onFiltersChange,
   } = options;
@@ -70,13 +75,30 @@ export function useMediaSearchForm(options: MediaSearchFormOptions = {}) {
   }).available;
   // Core keeps exists true once committed systems are searchable during an
   // index; older versions report false until indexing finishes.
-  const canUseSearch = connected && gamesIndex.exists && available;
+  const coreSearchReady = connected && gamesIndex.exists && available;
+  const localCatalog = useLocalPlaybackStore((state) => state.catalog);
+  const hasLocalMedia = localMedia && localCatalog.length > 0;
+  const canUseSearch = coreSearchReady || hasLocalMedia;
   const systemsQuery = useQuery({
     queryKey: ["systems", deviceKey, { all: false }],
     queryFn: () => CoreAPI.systems(),
     enabled: connected && gamesIndex.exists && active,
     staleTime: 60 * 1000,
   });
+
+  // The trigger names the same systems the picker lists.
+  const systemsData = useMemo(
+    () =>
+      localMedia
+        ? {
+            systems: mergeLocalSystems(
+              coreSearchReady ? (systemsQuery.data?.systems ?? []) : [],
+              localCatalog,
+            ),
+          }
+        : systemsQuery.data,
+    [localMedia, coreSearchReady, systemsQuery.data, localCatalog],
+  );
 
   const [query, setQuery] = useState(initialDraft?.query ?? "");
   const [chosenSystem, setChosenSystem] = useState(
@@ -109,7 +131,7 @@ export function useMediaSearchForm(options: MediaSearchFormOptions = {}) {
   // Cores without browse-all search need a query, system or tag to search.
   const allowsSearch = (search: SessionSearchParams) =>
     canUseSearch &&
-    (browseAllSearchAvailable ||
+    ((coreSearchReady && browseAllSearchAvailable) ||
       search.query.trim() !== "" ||
       search.system !== "all" ||
       withFixedTags(search.tags).length > 0);
@@ -173,7 +195,7 @@ export function useMediaSearchForm(options: MediaSearchFormOptions = {}) {
     canUseSearch,
     canSubmit,
     mediaTagsAvailable,
-    systemsData: systemsQuery.data,
+    systemsData,
     resultsLoading,
     systemSelectorOpen,
     setSystemSelectorOpen,
