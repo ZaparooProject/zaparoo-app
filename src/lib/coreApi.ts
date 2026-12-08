@@ -566,6 +566,14 @@ function logCoreApiFailure(
   logger.error(`${label}:`, error);
 }
 
+// Core 2.17+ rejects press and release tokens when the connection has no input
+// session that can hold keys. Callers fall back to taps, so it is not a failure.
+export function isHeldInputUnsupportedError(error: unknown): boolean {
+  return getErrorMessage(error)
+    .toLowerCase()
+    .includes("input requires a supported websocket session");
+}
+
 export function isUnsupportedMediaApiError(error: unknown): boolean {
   const message = getErrorMessage(error).toLowerCase();
   return (
@@ -1560,11 +1568,15 @@ class CoreApi {
           resolve();
         })
         .catch((error) => {
-          logApiFailure("Input keyboard API call failed:", error, {
-            category: "api",
-            action: "inputKeyboard",
-            severity: "error",
-          });
+          if (isHeldInputUnsupportedError(error)) {
+            logger.debug("Input keyboard held input unsupported:", error);
+          } else {
+            logApiFailure("Input keyboard API call failed:", error, {
+              category: "api",
+              action: "inputKeyboard",
+              severity: "error",
+            });
+          }
           reject(error);
         });
     });

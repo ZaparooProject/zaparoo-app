@@ -1,5 +1,11 @@
 import classNames from "classnames";
-import { ReactElement, memo, forwardRef } from "react";
+import {
+  ReactElement,
+  memo,
+  forwardRef,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 import { useTactilePress } from "@/hooks/useTactilePress";
 
 export type ButtonLayout = "inline" | "stacked" | "responsive";
@@ -42,6 +48,16 @@ export interface ButtonProps {
   "aria-busy"?: boolean;
   /** ID of the element controlled by this button */
   "aria-controls"?: string;
+  /** Keeps the depressed look while a hold-to-repeat control is held down. */
+  held?: boolean;
+  /** Pointer hooks for hold-to-repeat controls; the click still fires. */
+  onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
+  onPointerUp?: (event: PointerEvent<HTMLButtonElement>) => void;
+  onPointerCancel?: (event: PointerEvent<HTMLButtonElement>) => void;
+  onLostPointerCapture?: (event: PointerEvent<HTMLButtonElement>) => void;
+  onContextMenu?: (event: MouseEvent<HTMLButtonElement>) => void;
+  /** Sees every click, including ones the tactile press suppresses. */
+  onClickCapture?: (event: MouseEvent<HTMLButtonElement>) => void;
 }
 
 export const Button = memo(
@@ -97,7 +113,7 @@ export const Button = memo(
         data-shape={props.shape ?? "round"}
         data-disabled-appearance={props.disabledAppearance ?? "unavailable"}
         data-reader-state={props.readerState}
-        data-pressed={pressed}
+        data-pressed={pressed || (props.held === true && !props.disabled)}
         aria-label={
           props.decorative ? undefined : props["aria-label"] || props.label
         }
@@ -133,6 +149,15 @@ export const Button = memo(
           }
         }}
         {...handlers}
+        onPointerDown={props.onPointerDown}
+        onPointerUp={(event) => {
+          handlers.onPointerUp(event);
+          props.onPointerUp?.(event);
+        }}
+        onPointerCancel={props.onPointerCancel}
+        onLostPointerCapture={props.onLostPointerCapture}
+        onContextMenu={props.onContextMenu}
+        onClickCapture={props.onClickCapture}
       >
         {props.readerStatus ? (
           <>

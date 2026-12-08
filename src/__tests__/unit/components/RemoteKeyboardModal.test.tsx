@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   act,
+  fireEvent,
   findA11yViolations,
   render,
   screen,
@@ -38,6 +39,9 @@ vi.mock("@/lib/coreApi", async (importOriginal) => ({
     }),
   },
 }));
+
+// Cores before 2.17.0 cannot hold keys, so every remote button is a tap.
+const TAP_CORE_VERSION = "2.16.0";
 
 describe("RemoteKeyboardModal", () => {
   beforeEach(async () => {
@@ -99,6 +103,7 @@ describe("RemoteKeyboardModal", () => {
 
   it("should send remote directional actions", async () => {
     const user = userEvent.setup();
+    useStatusStore.setState({ coreVersion: TAP_CORE_VERSION });
 
     render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
 
@@ -111,6 +116,7 @@ describe("RemoteKeyboardModal", () => {
 
   it("should send remote OK action", async () => {
     const user = userEvent.setup();
+    useStatusStore.setState({ coreVersion: TAP_CORE_VERSION });
 
     render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
 
@@ -133,10 +139,17 @@ describe("RemoteKeyboardModal", () => {
     });
 
     expect(Haptics.impact).toHaveBeenCalledWith({ style: ImpactStyle.Light });
+    // Let the held press finish so its release does not reach the next test.
+    await waitFor(() =>
+      expect(CoreAPI.inputKeyboard).toHaveBeenCalledWith({
+        keys: "{release:up}",
+      }),
+    );
   });
 
   it("should send generic remote actions when platform is unknown", async () => {
     const user = userEvent.setup();
+    useStatusStore.setState({ coreVersion: TAP_CORE_VERSION });
 
     render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
 
@@ -158,6 +171,7 @@ describe("RemoteKeyboardModal", () => {
 
   it("should send MiSTer remote actions when platform is MiSTer", async () => {
     const user = userEvent.setup();
+    useStatusStore.setState({ coreVersion: TAP_CORE_VERSION });
     useStatusStore.setState({ corePlatform: "mister" });
 
     render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
@@ -180,6 +194,7 @@ describe("RemoteKeyboardModal", () => {
 
   it("should send Batocera remote actions when platform is Batocera", async () => {
     const user = userEvent.setup();
+    useStatusStore.setState({ coreVersion: TAP_CORE_VERSION });
     useStatusStore.setState({ corePlatform: "batocera" });
 
     render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
@@ -737,6 +752,7 @@ describe("RemoteKeyboardModal", () => {
     "should discard queued input on %s and allow fresh input without waiting for old Core",
     async (change) => {
       const user = userEvent.setup();
+      useStatusStore.setState({ coreVersion: TAP_CORE_VERSION });
       let finish!: () => void;
       vi.mocked(CoreAPI.inputKeyboard).mockReturnValueOnce(
         new Promise<void>((resolve) => {
@@ -848,5 +864,467 @@ describe("RemoteKeyboardModal", () => {
 
     expect(CoreAPI.inputKeyboard).not.toHaveBeenCalled();
     expect(screen.getByText("remoteKeyboard.disconnected")).toBeInTheDocument();
+  });
+
+  describe("held remote input", () => {
+    const sentKeys = () =>
+      vi
+        .mocked(CoreAPI.inputKeyboard)
+        .mock.calls.map(([params]) => params.keys);
+    const touch = (pointerId: number) => ({
+      pointerId,
+      pointerType: "touch",
+    });
+
+    it("should hold a remote button until it is released", async () => {
+      const user = userEvent.setup();
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+      const up = screen.getByRole("button", { name: "remoteKeyboard.up" });
+
+      await user.pointer({ keys: "[TouchA>]", target: up });
+      await waitFor(() => expect(sentKeys()).toEqual(["{press:up}"]));
+
+      await user.pointer({ keys: "[/TouchA]", target: up });
+      await waitFor(() =>
+        expect(sentKeys()).toEqual(["{press:up}", "{release:up}"]),
+      );
+    });
+
+    it("should hold platform action buttons by their key name", async () => {
+      const user = userEvent.setup();
+      useStatusStore.setState({ corePlatform: "mister" });
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+
+      await user.click(
+        screen.getByRole("button", { name: "remoteKeyboard.osd" }),
+      );
+
+      await waitFor(() =>
+        expect(sentKeys()).toEqual(["{press:f12}", "{release:f12}"]),
+      );
+    });
+
+    // user-event only lifts touches once every finger is up, so these tests
+    // dispatch pointer events with explicit ids to lift one finger at a time.
+    it("should hold several remote buttons at once", async () => {
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+      const up = screen.getByRole("button", { name: "remoteKeyboard.up" });
+      const right = screen.getByRole("button", {
+        name: "remoteKeyboard.right",
+      });
+
+      fireEvent.pointerDown(up, touch(1));
+      fireEvent.pointerDown(right, touch(2));
+      fireEvent.pointerUp(up, touch(1));
+      await waitFor(() =>
+        expect(sentKeys()).toEqual([
+          "{press:up}",
+          "{press:right}",
+          "{release:up}",
+        ]),
+      );
+
+      fireEvent.pointerUp(right, touch(2));
+      await waitFor(() =>
+        expect(sentKeys()).toEqual([
+          "{press:up}",
+          "{press:right}",
+          "{release:up}",
+          "{release:right}",
+        ]),
+      );
+    });
+
+    it("should keep a button held until its last pointer lifts", async () => {
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+      const ok = screen.getByRole("button", { name: "remoteKeyboard.ok" });
+
+      fireEvent.pointerDown(ok, touch(1));
+      fireEvent.pointerDown(ok, touch(2));
+      fireEvent.pointerUp(ok, touch(1));
+      await waitFor(() => expect(sentKeys()).toEqual(["{press:enter}"]));
+
+      fireEvent.pointerUp(ok, touch(2));
+      await waitFor(() =>
+        expect(sentKeys()).toEqual(["{press:enter}", "{release:enter}"]),
+      );
+    });
+
+    it("should show a held button as pressed", async () => {
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+      const down = screen.getByRole("button", { name: "remoteKeyboard.down" });
+
+      fireEvent.pointerDown(down, touch(1));
+      expect(down).toHaveAttribute("data-pressed", "true");
+
+      fireEvent.pointerUp(down, touch(1));
+      expect(down).toHaveAttribute("data-pressed", "false");
+      await waitFor(() =>
+        expect(sentKeys()).toEqual(["{press:down}", "{release:down}"]),
+      );
+    });
+
+    it("should not release a button before Core has pressed it", async () => {
+      const user = userEvent.setup();
+      let finishPress = () => {};
+      vi.mocked(CoreAPI.inputKeyboard).mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishPress = resolve;
+          }),
+      );
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+      const down = screen.getByRole("button", { name: "remoteKeyboard.down" });
+
+      await user.pointer({ keys: "[TouchA>]", target: down });
+      await user.pointer({ keys: "[/TouchA]", target: down });
+      expect(sentKeys()).toEqual(["{press:down}"]);
+
+      finishPress();
+      await waitFor(() =>
+        expect(sentKeys()).toEqual(["{press:down}", "{release:down}"]),
+      );
+    });
+
+    it("should keep a quick press down for Core's tap duration", async () => {
+      vi.useFakeTimers();
+      try {
+        render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+        const up = screen.getByRole("button", { name: "remoteKeyboard.up" });
+
+        fireEvent.pointerDown(up, touch(1));
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(0);
+        });
+        expect(sentKeys()).toEqual(["{press:up}"]);
+        fireEvent.pointerUp(up, touch(1));
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(20);
+        });
+        expect(sentKeys()).toEqual(["{press:up}"]);
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(40);
+        });
+        expect(sentKeys()).toEqual(["{press:up}", "{release:up}"]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("should fall back to taps when the platform cannot hold input", async () => {
+      const user = userEvent.setup();
+      vi.mocked(CoreAPI.inputKeyboard).mockRejectedValueOnce(
+        new CoreApiError(
+          "persistent keyboard input requires a supported WebSocket session",
+          1,
+        ),
+      );
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+      const up = screen.getByRole("button", { name: "remoteKeyboard.up" });
+
+      await user.pointer({ keys: "[TouchA>]", target: up });
+      await waitFor(() => expect(sentKeys()).toEqual(["{press:up}", "{up}"]));
+      await user.pointer({ keys: "[/TouchA]", target: up });
+
+      await user.pointer({ keys: "[TouchA>][/TouchA]", target: up });
+      await waitFor(() =>
+        expect(sentKeys()).toEqual(["{press:up}", "{up}", "{up}"]),
+      );
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(
+        screen.queryByText("remoteKeyboard.sendError"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("should try holding again after reconnecting to a Core", async () => {
+      const user = userEvent.setup();
+      vi.mocked(CoreAPI.inputKeyboard).mockRejectedValueOnce(
+        new CoreApiError(
+          "persistent keyboard input requires a supported WebSocket session",
+          1,
+        ),
+      );
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+      const up = screen.getByRole("button", { name: "remoteKeyboard.up" });
+
+      await user.pointer({ keys: "[TouchA>][/TouchA]", target: up });
+      await waitFor(() => expect(sentKeys()).toEqual(["{press:up}", "{up}"]));
+
+      await act(async () => {
+        await seedActiveDevice({ address: "192.168.1.101" });
+      });
+      await user.pointer({ keys: "[TouchA>][/TouchA]", target: up });
+
+      await waitFor(() =>
+        expect(sentKeys()).toEqual([
+          "{press:up}",
+          "{up}",
+          "{press:up}",
+          "{release:up}",
+        ]),
+      );
+    });
+
+    it("should forget held buttons when Core rejects a press", async () => {
+      const user = userEvent.setup();
+      vi.mocked(CoreAPI.inputKeyboard).mockRejectedValueOnce(
+        new CoreApiError("keyboard press failed", 1),
+      );
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+      const up = screen.getByRole("button", { name: "remoteKeyboard.up" });
+
+      await user.pointer({ keys: "[TouchA>]", target: up });
+      expect(
+        await screen.findByText("remoteKeyboard.sendError"),
+      ).toBeInTheDocument();
+      expect(toast.error).toHaveBeenCalledWith("remoteKeyboard.sendError");
+
+      await user.pointer({ keys: "[/TouchA]", target: up });
+      expect(sentKeys()).toEqual(["{press:up}"]);
+    });
+
+    it("should not send presses queued behind one Core rejected", async () => {
+      let rejectPress = (_error: unknown) => {};
+      vi.mocked(CoreAPI.inputKeyboard).mockImplementationOnce(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectPress = reject;
+          }),
+      );
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+      const up = screen.getByRole("button", { name: "remoteKeyboard.up" });
+      const right = screen.getByRole("button", {
+        name: "remoteKeyboard.right",
+      });
+
+      fireEvent.pointerDown(up, touch(1));
+      fireEvent.pointerDown(right, touch(2));
+      await waitFor(() => expect(sentKeys()).toEqual(["{press:up}"]));
+      await act(async () => {
+        rejectPress(new CoreApiError("keyboard press failed", 1));
+      });
+      expect(
+        await screen.findByText("remoteKeyboard.sendError"),
+      ).toBeInTheDocument();
+
+      fireEvent.pointerUp(right, touch(2));
+      fireEvent.pointerUp(up, touch(1));
+      fireEvent.pointerDown(up, touch(3));
+      fireEvent.pointerUp(up, touch(3));
+      await waitFor(() =>
+        expect(sentKeys()).toEqual([
+          "{press:up}",
+          "{press:up}",
+          "{release:up}",
+        ]),
+      );
+    });
+
+    it("should still release a held button after its press times out", async () => {
+      vi.mocked(CoreAPI.inputKeyboard).mockRejectedValueOnce(
+        new Error("Request timeout"),
+      );
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+      const down = screen.getByRole("button", { name: "remoteKeyboard.down" });
+
+      fireEvent.pointerDown(down, touch(1));
+      expect(
+        await screen.findByText("remoteKeyboard.sendError"),
+      ).toBeInTheDocument();
+      expect(down).toHaveAttribute("data-pressed", "true");
+
+      fireEvent.pointerUp(down, touch(1));
+      await waitFor(() =>
+        expect(sentKeys()).toEqual(["{press:down}", "{release:down}"]),
+      );
+    });
+
+    it("should tap from the keyboard after a touch that moved off its click", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const user = userEvent.setup({
+        advanceTimers: vi.advanceTimersByTime,
+      });
+      try {
+        render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+        const left = screen.getByRole("button", {
+          name: "remoteKeyboard.left",
+        });
+
+        fireEvent.touchStart(left, { touches: [{ clientX: 0, clientY: 0 }] });
+        fireEvent.pointerDown(left, touch(1));
+        fireEvent.touchMove(left, { touches: [{ clientX: 40, clientY: 0 }] });
+        fireEvent.pointerUp(left, touch(1));
+        fireEvent.touchEnd(left);
+        fireEvent.click(left, { detail: 1 });
+        await waitFor(() =>
+          expect(sentKeys()).toEqual(["{press:left}", "{release:left}"]),
+        );
+
+        // The tactile press drops clicks for a moment after a moved touch.
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(100);
+        });
+        left.focus();
+        await user.keyboard("{Enter}");
+        await waitFor(() =>
+          expect(sentKeys()).toEqual([
+            "{press:left}",
+            "{release:left}",
+            "{left}",
+          ]),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("should ignore the click a held pointer press produces", async () => {
+      const user = userEvent.setup();
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+
+      await user.click(
+        screen.getByRole("button", { name: "remoteKeyboard.right" }),
+      );
+
+      await waitFor(() =>
+        expect(sentKeys()).toEqual(["{press:right}", "{release:right}"]),
+      );
+    });
+
+    it("should forget held buttons without releasing them when the connection drops", async () => {
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+      const up = screen.getByRole("button", { name: "remoteKeyboard.up" });
+
+      fireEvent.pointerDown(up, touch(1));
+      await waitFor(() => expect(sentKeys()).toEqual(["{press:up}"]));
+      act(() => {
+        useStatusStore.setState({
+          connectionState: ConnectionState.RECONNECTING,
+        });
+      });
+      act(() => {
+        useStatusStore.setState({
+          connectionState: ConnectionState.CONNECTED,
+        });
+      });
+      fireEvent.pointerUp(up, touch(1));
+      expect(up).toHaveAttribute("data-pressed", "false");
+
+      fireEvent.pointerDown(up, touch(2));
+      fireEvent.pointerUp(up, touch(2));
+      await waitFor(() =>
+        expect(sentKeys()).toEqual([
+          "{press:up}",
+          "{press:up}",
+          "{release:up}",
+        ]),
+      );
+    });
+
+    it("should release held buttons when the modal closes", async () => {
+      const user = userEvent.setup();
+      const close = vi.fn();
+      const { rerender } = render(<RemoteKeyboardModal isOpen close={close} />);
+      const up = screen.getByRole("button", { name: "remoteKeyboard.up" });
+
+      await user.pointer({ keys: "[TouchA>]", target: up });
+      rerender(<RemoteKeyboardModal isOpen={false} close={close} />);
+
+      await waitFor(() =>
+        expect(sentKeys()).toEqual(["{press:up}", "{release:up}"]),
+      );
+    });
+
+    it("should release held buttons when the docked remote unmounts", async () => {
+      const { unmount } = render(
+        <RemoteKeyboardModal isOpen={false} docked close={vi.fn()} />,
+      );
+      const left = screen.getByRole("button", { name: "remoteKeyboard.left" });
+
+      fireEvent.pointerDown(left, touch(1));
+      await waitFor(() => expect(sentKeys()).toEqual(["{press:left}"]));
+      unmount();
+
+      await waitFor(() =>
+        expect(sentKeys()).toEqual(["{press:left}", "{release:left}"]),
+      );
+    });
+
+    it("should release held buttons when the page is hidden", async () => {
+      const visibility = vi
+        .spyOn(document, "visibilityState", "get")
+        .mockReturnValue("hidden");
+      try {
+        render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+        const right = screen.getByRole("button", {
+          name: "remoteKeyboard.right",
+        });
+
+        fireEvent.pointerDown(right, touch(1));
+        await waitFor(() => expect(sentKeys()).toEqual(["{press:right}"]));
+        act(() => {
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+
+        await waitFor(() =>
+          expect(sentKeys()).toEqual(["{press:right}", "{release:right}"]),
+        );
+      } finally {
+        visibility.mockRestore();
+      }
+    });
+
+    it("should release held buttons when switching to the keyboard tab", async () => {
+      const user = userEvent.setup();
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+      const down = screen.getByRole("button", { name: "remoteKeyboard.down" });
+
+      fireEvent.pointerDown(down, touch(1));
+      await waitFor(() => expect(sentKeys()).toEqual(["{press:down}"]));
+      await user.click(
+        screen.getByRole("tab", { name: "remoteKeyboard.keyboardMode" }),
+      );
+
+      await waitFor(() =>
+        expect(sentKeys()).toEqual(["{press:down}", "{release:down}"]),
+      );
+    });
+
+    it("should release a held button when its pointer capture is lost", async () => {
+      const user = userEvent.setup();
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+      const left = screen.getByRole("button", { name: "remoteKeyboard.left" });
+
+      await user.pointer({ keys: "[MouseLeft>]", target: left });
+      await waitFor(() => expect(sentKeys()).toEqual(["{press:left}"]));
+      fireEvent.lostPointerCapture(left, { pointerId: 1 });
+
+      await waitFor(() =>
+        expect(sentKeys()).toEqual(["{press:left}", "{release:left}"]),
+      );
+    });
+
+    it("should tap when a remote button is activated without a pointer", async () => {
+      const user = userEvent.setup();
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+
+      screen.getByRole("button", { name: "remoteKeyboard.back" }).focus();
+      await user.keyboard("{Enter}");
+
+      await waitFor(() => expect(sentKeys()).toEqual(["{esc}"]));
+    });
+
+    it("should keep tapping remote buttons on Cores before 2.17.0", async () => {
+      const user = userEvent.setup();
+      useStatusStore.setState({ coreVersion: TAP_CORE_VERSION });
+      render(<RemoteKeyboardModal isOpen close={vi.fn()} />);
+
+      await user.click(
+        screen.getByRole("button", { name: "remoteKeyboard.up" }),
+      );
+
+      await waitFor(() => expect(sentKeys()).toEqual(["{up}"]));
+    });
   });
 });

@@ -92,6 +92,12 @@ export const FEATURE_GATES: Record<string, FeatureGate> = {
     marquee: true,
     labelKey: "features.remoteInput",
   },
+  // Core holds keys sent as `{press:key}` until `{release:key}`.
+  heldInput: {
+    since: "2.17.0",
+    marquee: false,
+    labelKey: "features.heldInput",
+  },
   launchers: {
     since: "2.12.0",
     marquee: false,

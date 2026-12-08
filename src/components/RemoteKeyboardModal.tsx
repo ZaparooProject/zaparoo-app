@@ -1,4 +1,12 @@
-import { useCallback, useId, useRef, useState, type ReactElement } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactElement,
+} from "react";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import { Capacitor } from "@capacitor/core";
@@ -28,8 +36,8 @@ import { CoreAPI, getScreenshotFailureKind } from "@/lib/coreApi";
 import { useHaptics } from "@/hooks/useHaptics";
 import { logger } from "@/lib/logger";
 import { useStatusStore } from "@/lib/store";
-import { useLiveCoreControls } from "@/hooks/useLiveCoreControls";
 import { useCoreFeature } from "@/hooks/useCoreFeature";
+import { useHeldRemoteInput } from "@/hooks/useHeldRemoteInput";
 
 type KeyboardLayoutName = "default" | "shift" | "symbols" | "fn";
 type RemoteKeyboardMode = "remote" | "keyboard";
@@ -214,6 +222,95 @@ function getRemoteActions(platform: string | null): RemoteAction[] {
   ];
 }
 
+type RemotePadButtonProps = {
+  keys: string;
+  className: string;
+  ariaLabel?: string;
+  label?: string;
+  icon?: ReactElement;
+  shape?: "round" | "square";
+  size?: "default" | "sm";
+  disabled: boolean;
+  holdInput: boolean;
+  held: boolean;
+  onTap: (keys: string) => void;
+  onPress: (keys: string, pointerId: number) => void;
+  onRelease: (pointerId: number) => void;
+};
+
+function RemotePadButton(props: RemotePadButtonProps) {
+  // A pointer press already sent its input, so the click it produces is
+  // ignored. Keyboard clicks (detail 0) and clicks without a pointer press,
+  // such as screen reader activation, still send a tap.
+  const pointerPressedRef = useRef(false);
+  const ignoreClickRef = useRef(false);
+
+  if (!props.holdInput) {
+    return (
+      <Button
+        variant="secondary"
+        shape={props.shape}
+        size={props.size}
+        className={props.className}
+        disabled={props.disabled}
+        aria-label={props.ariaLabel}
+        label={props.label}
+        icon={props.icon}
+        onClick={() => props.onTap(props.keys)}
+      />
+    );
+  }
+
+  const releasePointer = (event: PointerEvent<HTMLButtonElement>) => {
+    props.onRelease(event.pointerId);
+  };
+
+  return (
+    <Button
+      variant="secondary"
+      shape={props.shape}
+      size={props.size}
+      className={props.className}
+      disabled={props.disabled}
+      aria-label={props.ariaLabel}
+      label={props.label}
+      icon={props.icon}
+      held={props.held}
+      onPointerDown={(event) => {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        pointerPressedRef.current = true;
+        try {
+          // Keep the release on this button if the finger slides off it.
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+          // The pointer is already gone; its pointerup still releases the key.
+        }
+        props.onPress(props.keys, event.pointerId);
+      }}
+      onPointerUp={releasePointer}
+      onPointerCancel={(event) => {
+        pointerPressedRef.current = false;
+        releasePointer(event);
+      }}
+      onLostPointerCapture={releasePointer}
+      onContextMenu={(event) => event.preventDefault()}
+      onClickCapture={(event) => {
+        // Runs even when the tactile press drops a moved touch's click, so the
+        // pointer press never outlives the click it produced.
+        ignoreClickRef.current = pointerPressedRef.current && event.detail > 0;
+        pointerPressedRef.current = false;
+      }}
+      onClick={() => {
+        if (ignoreClickRef.current) {
+          ignoreClickRef.current = false;
+          return;
+        }
+        props.onTap(props.keys);
+      }}
+    />
+  );
+}
+
 export function RemoteKeyboardModal(props: {
   isOpen: boolean;
   close: () => void;
@@ -228,17 +325,39 @@ export function RemoteKeyboardModal(props: {
   const [error, setError] = useState<string | null>(null);
   const [screenshot, setScreenshot] = useState<ScreenshotResult | null>(null);
   const [capturingScreenshot, setCapturingScreenshot] = useState(false);
-  const sendQueueRef = useRef<Promise<void>>(Promise.resolve());
   const captureRequestRef = useRef<symbol | null>(null);
   const invalidatePending = useCallback(() => {
-    sendQueueRef.current = Promise.resolve();
     captureRequestRef.current = null;
     setCapturingScreenshot(false);
     setError(null);
   }, []);
-  const controls = useLiveCoreControls(invalidatePending);
+  const handleSendError = useCallback(
+    (error: unknown) => {
+      const message = t("remoteKeyboard.sendError");
+      logger.error(message, error, {
+        category: "api",
+        action: "remoteKeyboard.send",
+        severity: "error",
+      });
+      setError(message);
+      toast.error(message);
+    },
+    [t],
+  );
+  const heldInput = useCoreFeature("heldInput", { requireKnownSupport: true });
+  const remoteInput = useHeldRemoteInput({
+    heldInputAvailable: heldInput.available,
+    onError: handleSendError,
+    onInvalidated: invalidatePending,
+  });
+  const { controls, releaseAll } = remoteInput;
   const connected = controls.available;
   const remoteFeature = useCoreFeature("remoteInput");
+  const surfaceOpen = Boolean(props.docked || props.isOpen);
+
+  useEffect(() => {
+    if (!surfaceOpen) releaseAll();
+  }, [surfaceOpen, releaseAll]);
   const enabled = connected && remoteFeature.available;
   const downloadPress = useTactilePress({ hasOnClick: true });
 
@@ -269,29 +388,25 @@ export function RemoteKeyboardModal(props: {
 
   const sendMacro = (keys: string, withHaptic = true) => {
     if (withHaptic) triggerControlHaptic();
-
-    const target = controls.captureTarget();
-    if (!target || !remoteFeature.available) return;
+    if (!remoteFeature.available) return;
 
     setError(null);
-    sendQueueRef.current = sendQueueRef.current
-      .catch(() => undefined)
-      .then(() => {
-        if (controls.isCurrentTarget(target)) {
-          return CoreAPI.inputKeyboard({ keys });
-        }
-      })
-      .catch((error) => {
-        if (!controls.isCurrentTarget(target)) return;
-        const message = t("remoteKeyboard.sendError");
-        logger.error(message, error, {
-          category: "api",
-          action: "remoteKeyboard.send",
-          severity: "error",
-        });
-        setError(message);
-        toast.error(message);
-      });
+    remoteInput.sendTap(keys);
+  };
+
+  const pressRemoteKey = (keys: string, pointerId: number) => {
+    if (!remoteFeature.available) return;
+    setError(null);
+    remoteInput.press(keys, pointerId);
+  };
+
+  const holdInput = enabled && heldInput.available;
+  const padButtonProps = {
+    disabled: !enabled,
+    holdInput,
+    onTap: (keys: string) => sendMacro(keys, false),
+    onPress: pressRemoteKey,
+    onRelease: remoteInput.release,
   };
 
   const handleKeyPress = (button: string) => {
@@ -382,7 +497,7 @@ export function RemoteKeyboardModal(props: {
 
   return (
     <SlideModal
-      isOpen={Boolean(props.docked || props.isOpen)}
+      isOpen={surfaceOpen}
       close={props.close}
       title={t("remoteKeyboard.title")}
       presentation={props.docked ? "pane" : "modal"}
@@ -414,68 +529,74 @@ export function RemoteKeyboardModal(props: {
           value={mode}
           onChange={(next) => {
             triggerControlHaptic();
+            // Leaving the pad unmounts its buttons before they see a pointerup.
+            if (next !== "remote") releaseAll();
             setMode(next);
           }}
         />
         {mode === "remote" ? (
-          <div className="remote-keyboard-pad" {...activePanelProps}>
+          <div
+            className="remote-keyboard-pad"
+            data-hold-input={holdInput ? "true" : undefined}
+            {...activePanelProps}
+          >
             <div className="remote-keyboard-dpad">
-              <Button
-                variant="secondary"
+              <RemotePadButton
+                {...padButtonProps}
+                keys="{up}"
+                held={remoteInput.heldKeys.has("{up}")}
                 shape="square"
                 className="remote-keyboard-pad-up min-h-16 w-full max-w-none min-w-16"
-                disabled={!enabled}
-                aria-label={t("remoteKeyboard.up")}
-                onClick={() => sendMacro("{up}", false)}
+                ariaLabel={t("remoteKeyboard.up")}
                 icon={<ChevronUpIcon size={28} />}
               />
-              <Button
-                variant="secondary"
+              <RemotePadButton
+                {...padButtonProps}
+                keys="{left}"
+                held={remoteInput.heldKeys.has("{left}")}
                 shape="square"
                 className="remote-keyboard-pad-left min-h-16 w-full max-w-none min-w-16"
-                disabled={!enabled}
-                aria-label={t("remoteKeyboard.left")}
-                onClick={() => sendMacro("{left}", false)}
+                ariaLabel={t("remoteKeyboard.left")}
                 icon={<ChevronLeftIcon size={28} />}
               />
-              <Button
-                variant="secondary"
+              <RemotePadButton
+                {...padButtonProps}
+                keys="{enter}"
+                held={remoteInput.heldKeys.has("{enter}")}
                 size="sm"
                 className="remote-keyboard-pad-ok min-h-16 w-full max-w-none min-w-16"
-                disabled={!enabled}
                 label={t("remoteKeyboard.ok")}
-                onClick={() => sendMacro("{enter}", false)}
               />
-              <Button
-                variant="secondary"
+              <RemotePadButton
+                {...padButtonProps}
+                keys="{right}"
+                held={remoteInput.heldKeys.has("{right}")}
                 shape="square"
                 className="remote-keyboard-pad-right min-h-16 w-full max-w-none min-w-16"
-                disabled={!enabled}
-                aria-label={t("remoteKeyboard.right")}
-                onClick={() => sendMacro("{right}", false)}
+                ariaLabel={t("remoteKeyboard.right")}
                 icon={<ChevronRightIcon size={28} />}
               />
-              <Button
-                variant="secondary"
+              <RemotePadButton
+                {...padButtonProps}
+                keys="{down}"
+                held={remoteInput.heldKeys.has("{down}")}
                 shape="square"
                 className="remote-keyboard-pad-down min-h-16 w-full max-w-none min-w-16"
-                disabled={!enabled}
-                aria-label={t("remoteKeyboard.down")}
-                onClick={() => sendMacro("{down}", false)}
+                ariaLabel={t("remoteKeyboard.down")}
                 icon={<ChevronDownIcon size={28} />}
               />
             </div>
             <div className="remote-keyboard-pad-actions">
               {remoteActions.map((action) => (
-                <Button
+                <RemotePadButton
+                  {...padButtonProps}
                   key={`${action.labelKey}-${action.keys}`}
-                  variant="secondary"
+                  keys={action.keys}
+                  held={remoteInput.heldKeys.has(action.keys)}
                   shape="square"
                   size="sm"
                   className="min-h-16 min-w-16"
-                  aria-label={t(action.ariaLabelKey ?? action.labelKey)}
-                  disabled={!enabled}
-                  onClick={() => sendMacro(action.keys, false)}
+                  ariaLabel={t(action.ariaLabelKey ?? action.labelKey)}
                   icon={action.icon}
                   label={action.icon ? undefined : t(action.labelKey)}
                 />
