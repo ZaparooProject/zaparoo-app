@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useContextualNfcWrite } from "@/hooks/useContextualNfcWrite";
 import { useStatusStore } from "@/lib/store";
-import { WriteAction } from "@/lib/writeNfcHook";
+import { WriteAction, WriteMethod } from "@/lib/writeNfcHook";
 import { cancelSession, sessionManager } from "@/lib/nfc";
 
 const { mockWriter } = vi.hoisted(() => ({
@@ -14,6 +14,7 @@ const { mockWriter } = vi.hoisted(() => ({
     verifyError: null,
     retapRequired: false,
     result: null,
+    method: null as WriteMethod | null,
   },
 }));
 
@@ -40,6 +41,7 @@ describe("useContextualNfcWrite", () => {
     vi.clearAllMocks();
     useStatusStore.setState({ ...initialStatusState });
     sessionManager.setIsScanning(false);
+    mockWriter.method = null;
     // The tag is never presented unless a test settles the operation.
     mockWriter.write.mockImplementation(() => new Promise<void>(() => {}));
     mockWriter.end.mockResolvedValue(undefined);
@@ -69,6 +71,16 @@ describe("useContextualNfcWrite", () => {
     );
     expect(result.current.state).toBe("waiting");
     expect(result.current.activeLabel).toBe("spinner.holdTagReader");
+  });
+
+  it("asks for the tag at the phone when the phone writes it", async () => {
+    mockWriter.method = WriteMethod.LocalNFC;
+    const { result } = renderWrite();
+
+    act(() => void result.current.start("**launch.system:snes"));
+
+    await waitFor(() => expect(result.current.state).toBe("waiting"));
+    expect(result.current.activeLabel).toBe("spinner.holdTag");
   });
 
   it("runs a read or tool action without text", async () => {

@@ -10,6 +10,7 @@ import {
 } from "@/lib/nfc";
 import { NfcSessionBusyError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { holdTagLabelKey } from "@/lib/writeMethod";
 import { useNfcWriter, WriteAction, WriteMethod } from "@/lib/writeNfcHook";
 import type { ReaderActivityState } from "@/components/ReaderActivityControl";
 
@@ -44,6 +45,7 @@ export function useContextualNfcWrite(
     verifyError,
     retapRequired,
     result,
+    method,
   } = useNfcWriter(WriteMethod.Auto, preferRemoteWriter);
   const [active, setActive] = useState(false);
   const operationRef = useRef<AbortController | null>(null);
@@ -153,13 +155,15 @@ export function useContextualNfcWrite(
     externalWriteActive,
     /** Tag data from the last completed operation; null while one is pending. */
     result,
+    /** Where the pending write goes, once known. */
+    method,
     start,
     cancel,
     retry,
     // Ready-made props for ReaderActivityControl and MediaDetailsModal.
     activeLabel: retapRequired
       ? t("spinner.retapTag")
-      : t("spinner.holdTagReader"),
+      : t(holdTagLabelKey(method)),
     errorMessage: verifyError ? t("spinner.verifyFailedRetry") : undefined,
     onCancel: () => void cancel(),
     onRetry: () => void retry(),

@@ -64,6 +64,7 @@ export function ContextualWriteRail(props: {
             onStart={props.onWrite}
             onCancel={() => void activity.cancel()}
             onRetry={() => void activity.retry()}
+            writeMethod={activity.method}
           />
           {props.trailingActions}
         </>

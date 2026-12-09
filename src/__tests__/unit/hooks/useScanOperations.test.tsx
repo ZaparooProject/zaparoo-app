@@ -84,6 +84,7 @@ describe("useScanOperations", () => {
     verifyError: null,
     getVerifyError: vi.fn(() => null),
     retapRequired: false,
+    method: null,
   };
 
   const defaultProps = {

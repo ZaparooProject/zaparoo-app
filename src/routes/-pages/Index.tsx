@@ -17,6 +17,7 @@ import {
   useNfcWriter,
   WriteMethod,
 } from "@/lib/writeNfcHook.tsx";
+import { holdTagLabelKey } from "@/lib/writeMethod";
 import { useProPurchase } from "@/components/ProPurchase.tsx";
 import { ReaderActivityControl } from "@/components/ReaderActivityControl";
 import { useAnnouncer } from "@/components/A11yAnnouncer";
@@ -416,7 +417,7 @@ export function Index({
               activeLabel={
                 nfcWriter.retapRequired
                   ? t("spinner.retapTag")
-                  : t("spinner.holdTagReader")
+                  : t(holdTagLabelKey(nfcWriter.method))
               }
               errorMessage={
                 nfcWriter.verifyError
@@ -697,6 +698,11 @@ export function Index({
         isOpen={stopping !== null}
         onClose={() => stopping?.cancelStop()}
         onConfirm={() => stopping?.confirmStop()}
+        title={
+          background.stopPending
+            ? t("scan.stopBackgroundConfirmTitle")
+            : undefined
+        }
         description={
           background.stopPending ? t("stopBackgroundMedia") : undefined
         }

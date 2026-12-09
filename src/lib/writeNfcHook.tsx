@@ -18,6 +18,7 @@ import {
 import { nfcErrorMessageKey } from "./nfcErrorMessages";
 import { isAppPreviewEnabled } from "./appPreviewStore";
 import { simulateNfcOperation } from "./nfcPreview";
+import { usePreferencesStore } from "./preferencesStore";
 import { CoreAPI, isExpectedReaderWriteError } from "./coreApi.ts";
 import { logger } from "./logger";
 import {
@@ -39,6 +40,8 @@ export interface WriteNfcHook {
   verifyError: NfcVerificationError | null;
   /** Set while a freshly formatted tag must be presented again (Android). */
   retapRequired: boolean;
+  /** Where the tag is being written: the phone, or a reader on Core. */
+  method: WriteMethod | null;
   /**
    * Ref-backed read of verifyError for callers that need the value right
    * after awaiting write(), before React re-renders.
@@ -99,6 +102,20 @@ function coreWrite(text: string, signal?: AbortSignal): Promise<Result> {
       };
     }
   });
+}
+
+/** The method a write will most likely use, before Core is asked. */
+function expectedWriteMethod(
+  action: WriteAction,
+  preferredMethod: WriteMethod,
+  preferRemoteWriter: boolean,
+  preview: boolean,
+): WriteMethod | null {
+  if (action !== WriteAction.Write || preview) return WriteMethod.LocalNFC;
+  if (preferredMethod !== WriteMethod.Auto) return preferredMethod;
+  const localNfc =
+    Capacitor.isNativePlatform() && usePreferencesStore.getState().nfcAvailable;
+  return localNfc && !preferRemoteWriter ? WriteMethod.LocalNFC : null;
 }
 
 async function determineWriteMethod(
@@ -189,6 +206,11 @@ export function useNfcWriter(
     message: string;
   } | null>(null);
   const currentWriteMethodRef = useRef<WriteMethod | null>(null);
+  const [method, setMethod] = useState<WriteMethod | null>(null);
+  const setCurrentWriteMethod = useCallback((next: WriteMethod | null) => {
+    currentWriteMethodRef.current = next;
+    setMethod(next);
+  }, []);
   const abortControllerRef = useRef<AbortController | null>(null);
   // Whether THIS hook instance has a local NFC session in flight, so unmount
   // cleanup only cancels sessions it owns instead of any active session.
@@ -231,6 +253,11 @@ export function useNfcWriter(
       deferredErrorToastRef.current = null;
       lastWriteArgsRef.current = { action, text };
       currentWriteMethodRef.current = null;
+      // Shown while the real choice is looked up, so the prompt does not
+      // switch from reader to phone a moment after it appears.
+      setMethod(
+        expectedWriteMethod(action, writeMethod, preferRemoteWriter, preview),
+      );
 
       // Clean up any existing AbortController before creating new one
       if (
@@ -276,7 +303,7 @@ export function useNfcWriter(
           }
           // Dismissal can cancel while native/remote capability lookup is pending.
           if (controller.signal.aborted) return;
-          currentWriteMethodRef.current = selectedWriteMethod;
+          setCurrentWriteMethod(selectedWriteMethod);
 
           if (selectedWriteMethod === WriteMethod.LocalNFC) {
             actionFunc = () =>
@@ -302,7 +329,7 @@ export function useNfcWriter(
           break;
         }
         case WriteAction.Read:
-          currentWriteMethodRef.current = WriteMethod.LocalNFC;
+          setCurrentWriteMethod(WriteMethod.LocalNFC);
           actionFunc = readRaw;
           toastSuccess = t("spinner.readSuccess");
           toastFailed = t("spinner.readFailed");
@@ -318,19 +345,19 @@ export function useNfcWriter(
             setStatus(Status.Error);
             return;
           }
-          currentWriteMethodRef.current = WriteMethod.LocalNFC;
+          setCurrentWriteMethod(WriteMethod.LocalNFC);
           actionFunc = formatTag;
           toastSuccess = t("spinner.formatSuccess");
           toastFailed = t("spinner.formatFailed");
           break;
         case WriteAction.Erase:
-          currentWriteMethodRef.current = WriteMethod.LocalNFC;
+          setCurrentWriteMethod(WriteMethod.LocalNFC);
           actionFunc = eraseTag;
           toastSuccess = t("spinner.eraseSuccess");
           toastFailed = t("spinner.eraseFailed");
           break;
         case WriteAction.MakeReadOnly:
-          currentWriteMethodRef.current = WriteMethod.LocalNFC;
+          setCurrentWriteMethod(WriteMethod.LocalNFC);
           actionFunc = makeReadOnly;
           toastSuccess = t("spinner.makeReadOnlySuccess");
           toastFailed = t("spinner.makeReadOnlyFailed");
@@ -339,7 +366,7 @@ export function useNfcWriter(
 
       if (preview) {
         // Preview stands in for the tag: no plugin session, no Core request.
-        currentWriteMethodRef.current = WriteMethod.LocalNFC;
+        setCurrentWriteMethod(WriteMethod.LocalNFC);
         usesLocalSession = false;
         actionFunc = () =>
           simulateNfcOperation({
@@ -463,7 +490,7 @@ export function useNfcWriter(
           }
         });
     },
-    [writeMethod, preferRemoteWriter, t],
+    [writeMethod, preferRemoteWriter, setCurrentWriteMethod, t],
   );
 
   const retry = useCallback(async () => {
@@ -517,7 +544,7 @@ export function useNfcWriter(
       abortControllerRef.current.abort();
     }
 
-    currentWriteMethodRef.current = null;
+    setCurrentWriteMethod(null);
     abortControllerRef.current = null;
     ownsLocalSessionRef.current = false;
     setStatus(null);
@@ -552,7 +579,7 @@ export function useNfcWriter(
     }
     verifyErrorRef.current = null;
     setVerifyError(null);
-  }, []);
+  }, [setCurrentWriteMethod]);
 
   return useMemo(
     () => ({
@@ -565,6 +592,7 @@ export function useNfcWriter(
       verifyError,
       getVerifyError,
       retapRequired,
+      method,
     }),
     [
       write,
@@ -576,6 +604,7 @@ export function useNfcWriter(
       verifyError,
       getVerifyError,
       retapRequired,
+      method,
     ],
   );
 }

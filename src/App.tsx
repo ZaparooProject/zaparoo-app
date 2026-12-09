@@ -6,6 +6,7 @@ import { StatusBar, Style } from "@capacitor/status-bar";
 import { usePrevious } from "@uidotdev/usehooks";
 import { useTranslation } from "react-i18next";
 import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
+import { holdTagLabelKey } from "@/lib/writeMethod";
 import { getTrialAccessContext } from "@/lib/warpSubscription";
 import { useTrialAccessExpiry } from "@/hooks/useTrialAccessExpiry";
 import { useTheme } from "@/components/theme-provider";
@@ -159,7 +160,7 @@ function QueueProcessors() {
               activeLabel={
                 nfcWriter.retapRequired
                   ? t("spinner.retapTag")
-                  : t("spinner.holdTagReader")
+                  : t(holdTagLabelKey(nfcWriter.method))
               }
               errorMessage={
                 nfcWriter.verifyError

@@ -1312,7 +1312,9 @@ describe("Index Route Integration", () => {
       await user.click(
         screen.getByRole("button", { name: "scan.stopPlayingButton" }),
       );
-      await user.click(screen.getByRole("button", { name: /yes/i }));
+      await user.click(
+        screen.getByRole("button", { name: "scan.stopConfirm" }),
+      );
 
       await waitFor(() => {
         expect(useStatusStore.getState().playlists.primary).toBeNull();
@@ -1485,7 +1487,9 @@ describe("Index Route Integration", () => {
         expect(screen.getByText("stopPlaying")).toBeInTheDocument();
       });
 
-      const confirmButton = screen.getByRole("button", { name: /yes/i });
+      const confirmButton = screen.getByRole("button", {
+        name: "scan.stopConfirm",
+      });
       await user.click(confirmButton);
 
       expect(mockScanOperationsState.handleStopConfirm).toHaveBeenCalledTimes(
@@ -1506,7 +1510,9 @@ describe("Index Route Integration", () => {
       await user.click(
         screen.getByRole("button", { name: "scan.stopPlayingButton" }),
       );
-      await user.click(screen.getByRole("button", { name: /yes/i }));
+      await user.click(
+        screen.getByRole("button", { name: "scan.stopConfirm" }),
+      );
 
       await waitFor(() => {
         expect(CoreAPI.run).toHaveBeenCalledWith({
@@ -1531,7 +1537,9 @@ describe("Index Route Integration", () => {
           name: "scan.stopBackgroundMediaButton",
         }),
       );
-      await user.click(screen.getByRole("button", { name: /yes/i }));
+      await user.click(
+        screen.getByRole("button", { name: "scan.stopConfirm" }),
+      );
 
       await waitFor(() => {
         expect(CoreAPI.run).toHaveBeenCalledWith({
@@ -1565,7 +1573,9 @@ describe("Index Route Integration", () => {
       );
 
       expect(screen.getByText("stopBackgroundMedia")).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: /yes/i }));
+      await user.click(
+        screen.getByRole("button", { name: "scan.stopConfirm" }),
+      );
 
       await waitFor(() => {
         expect(CoreAPI.mediaControl).toHaveBeenCalledWith({
@@ -1601,7 +1611,9 @@ describe("Index Route Integration", () => {
           name: "scan.stopBackgroundMediaButton",
         }),
       );
-      await user.click(screen.getByRole("button", { name: /yes/i }));
+      await user.click(
+        screen.getByRole("button", { name: "scan.stopConfirm" }),
+      );
 
       await waitFor(() => {
         expect(mockShowRateLimitedErrorToast).toHaveBeenCalledWith(

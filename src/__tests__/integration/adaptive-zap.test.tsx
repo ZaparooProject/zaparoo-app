@@ -593,8 +593,10 @@ describe("Adaptive Zap", () => {
     );
     await user.click(
       within(
-        await screen.findByRole("dialog", { name: "create.nfc.confirm" }),
-      ).getByRole("button", { name: "yes" }),
+        await screen.findByRole("dialog", {
+          name: "scan.stopBackgroundConfirmTitle",
+        }),
+      ).getByRole("button", { name: "scan.stopConfirm" }),
     );
     await waitFor(() =>
       expect(CoreAPI.mediaControl).toHaveBeenCalledWith({
@@ -1408,12 +1410,12 @@ describe("Adaptive Zap", () => {
     await user.click(
       screen.getByRole("button", { name: "scan.stopPlayingButton" }),
     );
-    await screen.findByRole("dialog", { name: "create.nfc.confirm" });
+    await screen.findByRole("dialog", { name: "scan.stopPlayingConfirmTitle" });
     await act(async () => {
       await seedActiveDevice({ address: "192.168.1.101" });
     });
     expect(
-      screen.queryByRole("dialog", { name: "create.nfc.confirm" }),
+      screen.queryByRole("dialog", { name: "scan.stopPlayingConfirmTitle" }),
     ).not.toBeInTheDocument();
     expect(CoreAPI.run).not.toHaveBeenCalled();
   });

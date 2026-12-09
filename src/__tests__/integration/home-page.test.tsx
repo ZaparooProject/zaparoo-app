@@ -436,7 +436,7 @@ describe("Home Page Integration", () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
 
-    it("should call onConfirm when yes is clicked", async () => {
+    it("should call onConfirm when stop is clicked", async () => {
       const user = userEvent.setup();
       const onConfirm = vi.fn();
 
@@ -448,7 +448,9 @@ describe("Home Page Integration", () => {
         />,
       );
 
-      const confirmButton = screen.getByRole("button", { name: /yes/i });
+      const confirmButton = screen.getByRole("button", {
+        name: "scan.stopConfirm",
+      });
       await user.click(confirmButton);
 
       expect(onConfirm).toHaveBeenCalledTimes(1);
