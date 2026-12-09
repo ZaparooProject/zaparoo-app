@@ -1129,6 +1129,24 @@ describe("deck routes", () => {
     });
   });
 
+  it("holds Add item back while the ZapScript is missing a required value", async () => {
+    render(<AddDeckItem />);
+    const user = userEvent.setup();
+    await user.type(
+      await screen.findByRole("textbox", { name: "decks.itemName" }),
+      "Random game",
+    );
+    const script = await openScriptText(user);
+    await user.type(script, "**launch.random:");
+
+    expect(
+      screen.getByRole("button", { name: "decks.addItem" }),
+    ).toBeDisabled();
+
+    await user.type(script, "SNES");
+    expect(screen.getByRole("button", { name: "decks.addItem" })).toBeEnabled();
+  });
+
   it("lets the full-page ZapScript editor open its own search modal", async () => {
     render(<AddDeckItem />);
     const user = userEvent.setup();

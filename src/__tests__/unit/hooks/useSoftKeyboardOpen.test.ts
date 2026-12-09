@@ -2,7 +2,11 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useSoftKeyboardOpen } from "@/hooks/useSoftKeyboardOpen";
 
-function setViewportHeight(height: number) {
+function setViewportHeight(height: number, width = 400) {
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    value: width,
+  });
   Object.defineProperty(window, "innerHeight", {
     configurable: true,
     value: height,
@@ -57,5 +61,24 @@ describe("useSoftKeyboardOpen", () => {
     });
 
     expect(result.current).toBe(false);
+  });
+  it("stays open when rotating back to an orientation it has seen", () => {
+    vi.useFakeTimers();
+    setViewportHeight(800);
+    const input = document.createElement("input");
+    document.body.append(input);
+    const { result } = renderHook(() => useSoftKeyboardOpen());
+
+    act(() => setViewportHeight(400, 800));
+    act(() => {
+      input.focus();
+      vi.runAllTimers();
+      setViewportHeight(250, 800);
+    });
+    expect(result.current).toBe(true);
+
+    // Back to portrait with the keyboard still up.
+    act(() => setViewportHeight(500, 400));
+    expect(result.current).toBe(true);
   });
 });

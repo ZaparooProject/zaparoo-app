@@ -205,7 +205,9 @@ export function AddDeckItem() {
               disabled={
                 saving ||
                 (kind === "script"
-                  ? !name.trim() || !script.trim()
+                  ? !name.trim() ||
+                    !script.trim() ||
+                    zapScriptMissingValue(script)
                   : !cardId.trim())
               }
               disabledAppearance={saving ? "busy" : "unavailable"}

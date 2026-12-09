@@ -14,5 +14,6 @@ describe("platformDisplayName", () => {
 
   it("shows an unknown platform as Core sent it", () => {
     expect(platformDisplayName("newplatform")).toBe("newplatform");
+    expect(platformDisplayName("__proto__")).toBe("__proto__");
   });
 });

@@ -7,15 +7,15 @@ const PLAYLIST_SELECT =
 
 /**
  * Core keeps every run in its scan history, including the App's own Now
- * Playing controls. Those carry no tag UID (Stop carries its script as the
- * UID), so a tag holding the same text still counts as a scan.
+ * Playing controls. Those carry no UID, while a tag or camera code always
+ * does, so a scanned card holding the same text still counts as a scan.
  */
 export function isAppControlRun(entry: HistoryResponseEntry): boolean {
-  if (entry.type !== "" || entry.data !== "") return false;
-  if (entry.text === "**stop") return entry.uid === "**stop";
+  if (entry.uid !== "" || entry.type !== "" || entry.data !== "") return false;
   return (
-    entry.uid === "" &&
-    (PLAYLIST_CONTROL.test(entry.text) || PLAYLIST_SELECT.test(entry.text))
+    entry.text === "**stop" ||
+    PLAYLIST_CONTROL.test(entry.text) ||
+    PLAYLIST_SELECT.test(entry.text)
   );
 }
 

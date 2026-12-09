@@ -69,12 +69,18 @@ export function ReaderActivityControl({
   const { t } = useTranslation();
   const { announce } = useAnnouncer();
   const previousState = useRef<ReaderActivityState>("idle");
+  const previousLabel = useRef(activeLabel);
 
   useEffect(() => {
-    if (state === previousState.current) return;
+    const waiting = state === "waiting" || state === "attention";
+    // The prompt can change while waiting, once Core says where the write
+    // goes, and the new instruction is the one to follow.
+    const labelChanged = waiting && activeLabel !== previousLabel.current;
+    previousLabel.current = activeLabel;
+    if (state === previousState.current && !labelChanged) return;
     previousState.current = state;
     if (!announceStateChanges) return;
-    if (state === "waiting" || state === "attention") {
+    if (waiting) {
       announce(activeLabel, "assertive");
     } else if (state === "error" && errorMessage) {
       announce(errorMessage, "assertive");

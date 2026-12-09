@@ -18,7 +18,6 @@ import {
 import { nfcErrorMessageKey } from "./nfcErrorMessages";
 import { isAppPreviewEnabled } from "./appPreviewStore";
 import { simulateNfcOperation } from "./nfcPreview";
-import { usePreferencesStore } from "./preferencesStore";
 import { CoreAPI, isExpectedReaderWriteError } from "./coreApi.ts";
 import { logger } from "./logger";
 import {
@@ -113,9 +112,11 @@ function expectedWriteMethod(
 ): WriteMethod | null {
   if (action !== WriteAction.Write || preview) return WriteMethod.LocalNFC;
   if (preferredMethod !== WriteMethod.Auto) return preferredMethod;
-  const localNfc =
-    Capacitor.isNativePlatform() && usePreferencesStore.getState().nfcAvailable;
-  return localNfc && !preferRemoteWriter ? WriteMethod.LocalNFC : null;
+  // A phone writes itself unless told to prefer a reader; the lookup that
+  // follows corrects this for the rare phone without NFC.
+  return Capacitor.isNativePlatform() && !preferRemoteWriter
+    ? WriteMethod.LocalNFC
+    : null;
 }
 
 async function determineWriteMethod(

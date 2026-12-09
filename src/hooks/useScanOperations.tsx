@@ -532,8 +532,10 @@ export function useScanOperations({
   ]);
 
   const handleStopConfirm = useCallback(() => {
+    // No UID: a tag or camera code always has one, so scan history can tell
+    // this Stop from a scanned `**stop`.
     void runToken(
-      "**stop",
+      "",
       "**stop",
       launcherAccess,
       connected,

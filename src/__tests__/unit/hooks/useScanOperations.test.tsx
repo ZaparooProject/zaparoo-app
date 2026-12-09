@@ -466,7 +466,7 @@ describe("useScanOperations", () => {
       expect(setLastToken).toHaveBeenCalled();
       expect(setLastToken.mock.calls[0]).toBeDefined();
       const lastTokenCall = setLastToken.mock.calls[0]![0];
-      expect(lastTokenCall.uid).toBe("**stop");
+      expect(lastTokenCall.uid).toBe("");
       expect(lastTokenCall.text).toBe("**stop");
     });
   });

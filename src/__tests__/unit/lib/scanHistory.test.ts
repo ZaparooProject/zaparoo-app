@@ -18,7 +18,7 @@ describe("scanHistory", () => {
   it("drops the App's own Now Playing controls", () => {
     const { entries } = scanHistory({
       entries: [
-        entry({ uid: "**stop", text: "**stop" }),
+        entry({ text: "**stop" }),
         entry({ text: "**playlist.next?slot=background" }),
         entry({ text: "**playlist.stop?slot=primary" }),
         entry({
@@ -33,6 +33,8 @@ describe("scanHistory", () => {
   it("keeps tags and launches, even with the same script", () => {
     const kept = [
       entry({ uid: "04aabbccdd", text: "**stop" }),
+      // A camera code passes its text as the UID.
+      entry({ uid: "**stop", text: "**stop" }),
       entry({ uid: "04aabbccdd", text: "**playlist.next?slot=background" }),
       entry({ text: "/media/fat/games/NES/Game.nes" }),
       entry({ text: "**playlist.goto:2?slot=primary||**launch.random:snes" }),

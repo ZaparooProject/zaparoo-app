@@ -176,10 +176,15 @@ function DeckDetailsContent({ deviceKey }: { deviceKey: string }) {
     setActiveDragId(null);
   };
   const showLibraryView = useLibrarySessionStore((state) => state.showView);
+  // Read when leaving: a delete can finish after the user switched device.
+  const deviceKeyRef = useRef(deviceKey);
+  useEffect(() => {
+    deviceKeyRef.current = deviceKey;
+  }, [deviceKey]);
   // A deck lives under Collections, so leaving it returns there whichever
   // Library view was last open.
   const goBack = () => {
-    showLibraryView(deviceKey, "collections");
+    showLibraryView(deviceKeyRef.current, "collections");
     void navigate(appBackNavigationOptions("/library"));
   };
   const collectionBreadcrumbs = useLibraryCollectionBreadcrumbs();

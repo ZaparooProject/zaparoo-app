@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NfcIcon } from "lucide-react";
 import userEvent from "@testing-library/user-event";
-import { render, screen } from "../../../test-utils";
+import { render, screen, waitFor } from "../../../test-utils";
 import { ReaderActivityControl } from "@/components/ReaderActivityControl";
 
 describe("ReaderActivityControl", () => {
@@ -28,6 +28,25 @@ describe("ReaderActivityControl", () => {
     expect(
       screen.queryByText("reader.pressAgainToCancel"),
     ).not.toBeInTheDocument();
+  });
+
+  it("announces the new instruction when the prompt changes while waiting", async () => {
+    const { rerender } = render(
+      <ReaderActivityControl {...props} state="waiting" />,
+    );
+    const assertive = () =>
+      document.querySelector('[aria-live="assertive"]')?.textContent;
+    await waitFor(() => expect(assertive()).toBe("Hold tag to reader"));
+
+    rerender(
+      <ReaderActivityControl
+        {...props}
+        activeLabel="Hold tag to phone"
+        state="waiting"
+      />,
+    );
+
+    await waitFor(() => expect(assertive()).toBe("Hold tag to phone"));
   });
 
   it("latches waiting state and remains cancelable", async () => {
