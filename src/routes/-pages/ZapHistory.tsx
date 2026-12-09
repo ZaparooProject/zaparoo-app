@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { RefreshCwIcon } from "lucide-react";
+import { scanHistory } from "@/lib/scanHistory";
 import { PageFrame } from "@/components/PageFrame";
 import { BackToTop } from "@/components/BackToTop";
 import { HeaderButton } from "@/components/wui/HeaderButton";
@@ -49,7 +50,7 @@ function ZapHistory({ kind }: { kind: "scans" | "played" }) {
   const enabled = connected && Boolean(deviceKey);
   const scans = useQuery({
     queryKey: ["history", deviceKey],
-    queryFn: () => CoreAPI.history(),
+    queryFn: async () => scanHistory(await CoreAPI.history()),
     enabled: enabled && kind === "scans",
     refetchOnMount: "always",
   });

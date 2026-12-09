@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import { GamepadDirectionalIcon, PencilIcon } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { Nfc } from "@capawesome-team/capacitor-nfc";
+import { scanHistory } from "@/lib/scanHistory";
 import { logger } from "@/lib/logger";
 import {
   isReaderActivityOpen,
@@ -208,7 +209,7 @@ export function Index({
 
   const history = useQuery({
     queryKey: ["history", deviceKey],
-    queryFn: () => CoreAPI.history(),
+    queryFn: async () => scanHistory(await CoreAPI.history()),
     enabled: historyOpen && connected && Boolean(deviceKey),
     // Reopening the enabled query refreshes scans without an effect refetch loop.
     staleTime: 0,
