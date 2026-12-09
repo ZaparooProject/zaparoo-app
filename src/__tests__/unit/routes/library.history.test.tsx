@@ -4,6 +4,7 @@ import { CoreAPI } from "@/lib/coreApi";
 import { useStatusStore } from "@/lib/store";
 import { LibraryHistoryCollection } from "@/components/library/LibraryHistoryCollection";
 import { seedActiveDevice } from "@/test-utils/deviceRegistry";
+import { formatAppDateTime } from "@/lib/formatDate";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual =
@@ -95,7 +96,8 @@ describe("LibraryHistoryCollection", () => {
       screen.getAllByRole("button", { name: /Chrono Trigger/ }),
     ).toHaveLength(1);
     expect(
-      screen.getAllByText(new Date("2026-09-01T10:00:00Z").toLocaleString()),
+      // Same format as the History sheet's played list.
+      screen.getAllByText(formatAppDateTime("2026-09-01T10:00:00Z")!),
     ).toHaveLength(1);
     expect(CoreAPI.mediaHistory).toHaveBeenCalledWith(
       expect.objectContaining({ distinctMedia: true }),

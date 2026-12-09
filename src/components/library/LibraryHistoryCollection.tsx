@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { formatAppDateTime } from "@/lib/formatDate";
 import { useActiveDeviceKey } from "@/hooks/useActiveDeviceKey";
 import { useCoreFeature } from "@/hooks/useCoreFeature";
 import { CoreAPI } from "@/lib/coreApi";
@@ -96,7 +97,7 @@ export function LibraryHistoryCollection({
       )) {
         const entry = historyEntryToBrowseEntry(item);
         entries.push(entry);
-        details.set(entry, new Date(item.startedAt).toLocaleString());
+        details.set(entry, formatAppDateTime(item.startedAt) ?? "");
       }
     } else {
       for (const item of topQuery.data?.entries ?? []) {
