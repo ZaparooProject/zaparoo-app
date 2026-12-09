@@ -44,14 +44,15 @@ const THUMBNAIL_START_INTERVAL_MS = 800;
 // limit and closed the session when the limit ran out (zaparoo-core#1240), so
 // thumbnail starts are spaced to stay under it. From 2.17.0 messages only
 // pass through the session's own queues, and the two requests in flight are
-// the only limit needed. An unknown version keeps the spacing.
+// the only limit needed. The spacing stays until this connection's own
+// version request confirms a newer Core: a version cached from an earlier
+// session may be a Core that has since been replaced by an older one.
 const UNPACED_THUMBNAILS_SINCE = "2.17.0";
 
 function thumbnailStartInterval(): number {
-  return coreVersionSatisfies(
-    useStatusStore.getState().coreVersion,
-    UNPACED_THUMBNAILS_SINCE,
-  )
+  const { coreVersion, coreVersionConfirmed } = useStatusStore.getState();
+  return coreVersionConfirmed &&
+    coreVersionSatisfies(coreVersion, UNPACED_THUMBNAILS_SINCE)
     ? 0
     : THUMBNAIL_START_INTERVAL_MS;
 }

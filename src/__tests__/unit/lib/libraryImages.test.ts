@@ -118,7 +118,7 @@ describe("Library image scheduler", () => {
     async (coreVersion) => {
       vi.useFakeTimers();
       vi.setSystemTime(1000);
-      useStatusStore.setState({ coreVersion });
+      useStatusStore.setState({ coreVersion, coreVersionConfirmed: true });
       const imageSpy = vi
         .spyOn(CoreAPI, "mediaImage")
         .mockResolvedValue(IMAGE_RESPONSE);
@@ -137,42 +137,54 @@ describe("Library image scheduler", () => {
         expect(imageSpy).toHaveBeenCalledTimes(2);
         await Promise.all([first, second]);
       } finally {
-        useStatusStore.setState({ coreVersion: null });
+        useStatusStore.setState({
+          coreVersion: null,
+          coreVersionConfirmed: false,
+        });
         clearQueuedLibraryImages();
         vi.useRealTimers();
       }
     },
   );
 
-  it("should space thumbnail starts on Core before 2.17.0", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(1000);
-    useStatusStore.setState({ coreVersion: "2.16.0" });
-    const imageSpy = vi
-      .spyOn(CoreAPI, "mediaImage")
-      .mockResolvedValue(IMAGE_RESPONSE);
+  it.each([
+    { coreVersion: "2.16.0", coreVersionConfirmed: true },
+    { coreVersion: "2.17.0", coreVersionConfirmed: false },
+  ])(
+    "should space thumbnail starts on Core $coreVersion (confirmed: $coreVersionConfirmed)",
+    async ({ coreVersion, coreVersionConfirmed }) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(1000);
+      useStatusStore.setState({ coreVersion, coreVersionConfirmed });
+      const imageSpy = vi
+        .spyOn(CoreAPI, "mediaImage")
+        .mockResolvedValue(IMAGE_RESPONSE);
 
-    try {
-      const first = requestLibraryImage(entry(1), "SNES", {
-        maxSize: 128,
-        priority: "thumbnail",
-      });
-      const second = requestLibraryImage(entry(2), "SNES", {
-        maxSize: 128,
-        priority: "thumbnail",
-      });
+      try {
+        const first = requestLibraryImage(entry(1), "SNES", {
+          maxSize: 128,
+          priority: "thumbnail",
+        });
+        const second = requestLibraryImage(entry(2), "SNES", {
+          maxSize: 128,
+          priority: "thumbnail",
+        });
 
-      await vi.advanceTimersByTimeAsync(0);
-      expect(imageSpy).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(800);
-      expect(imageSpy).toHaveBeenCalledTimes(2);
-      await Promise.all([first, second]);
-    } finally {
-      useStatusStore.setState({ coreVersion: null });
-      clearQueuedLibraryImages();
-      vi.useRealTimers();
-    }
-  });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(imageSpy).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(800);
+        expect(imageSpy).toHaveBeenCalledTimes(2);
+        await Promise.all([first, second]);
+      } finally {
+        useStatusStore.setState({
+          coreVersion: null,
+          coreVersionConfirmed: false,
+        });
+        clearQueuedLibraryImages();
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("should let detail images bypass thumbnail pacing", async () => {
     vi.useFakeTimers();

@@ -3634,6 +3634,43 @@ describe("connection event handling", () => {
     expect(CoreAPI.clientsCurrent).not.toHaveBeenCalled();
   });
 
+  it("should confirm the Core version only when this connection's request answers", async () => {
+    useStatusStore.setState({
+      coreVersion: "2.17.0",
+      coreVersionConfirmed: true,
+    });
+    let resolveVersion!: (value: { version: string; platform: string }) => void;
+    vi.mocked(CoreAPI.version).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveVersion = resolve;
+      }),
+    );
+
+    render(
+      <ConnectionProvider>
+        <ConnectionConsumer />
+      </ConnectionProvider>,
+    );
+
+    capturedEventHandlers.onConnectionChange!(RECORD_ID, {
+      state: "connected",
+      hasData: false,
+      hasConnectedBefore: false,
+    });
+
+    await waitFor(() => {
+      expect(CoreAPI.version).toHaveBeenCalledTimes(1);
+    });
+    expect(useStatusStore.getState().coreVersion).toBe("2.17.0");
+    expect(useStatusStore.getState().coreVersionConfirmed).toBe(false);
+
+    resolveVersion({ version: "2.16.0", platform: "mister" });
+    await waitFor(() => {
+      expect(useStatusStore.getState().coreVersionConfirmed).toBe(true);
+    });
+    expect(useStatusStore.getState().coreVersion).toBe("2.16.0");
+  });
+
   it("should hydrate current client capabilities from supported Core", async () => {
     vi.mocked(CoreAPI.version).mockResolvedValueOnce({
       version: "DEVELOPMENT",
