@@ -2,6 +2,7 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { ZapScriptInput } from "@/components/ZapScriptInput.tsx";
+import { zapScriptMissingValue } from "@/lib/zapscript/script";
 import { BackIcon, CreateIcon } from "@/lib/images";
 import { HeaderButton } from "@/components/wui/HeaderButton";
 import { ReaderActivityControl } from "@/components/ReaderActivityControl";
@@ -71,7 +72,11 @@ export function CustomText() {
             onStart={() => void writeActivity.start(customText)}
             onCancel={writeActivity.onCancel}
             onRetry={writeActivity.onRetry}
-            disabled={customText === "" || writeActivity.externalWriteActive}
+            disabled={
+              customText === "" ||
+              zapScriptMissingValue(customText) ||
+              writeActivity.externalWriteActive
+            }
           />
         </div>
       </PageFrame>

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
+import { zapScriptMissingValue } from "@/lib/zapscript/script";
 import { CoreAPI, isTransientApiConnectionError } from "@/lib/coreApi";
 import {
   canEditDeck,
@@ -71,7 +72,9 @@ export function AddDeckItem() {
       !canEditDeck(deck) ||
       deck.itemCount >= MAX_DECK_ITEMS ||
       saving ||
-      (kind === "script" ? !name.trim() || !script.trim() : !cardId.trim())
+      (kind === "script"
+        ? !name.trim() || !script.trim() || zapScriptMissingValue(script)
+        : !cardId.trim())
     )
       return;
     setSaving(true);
