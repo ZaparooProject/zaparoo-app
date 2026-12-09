@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { CoreAPI, isUnindexedMediaError } from "@/lib/coreApi";
+import {
+  CoreAPI,
+  isMediaOperationConflictError,
+  isUnindexedMediaError,
+} from "@/lib/coreApi";
 import { logger } from "@/lib/logger";
 import {
   hasMediaPreference,
@@ -161,6 +165,10 @@ export function useMediaPreferences(props: {
               : "library.preferenceNotIndexed",
           ),
         );
+        return;
+      }
+      if (isMediaOperationConflictError(error)) {
+        showRateLimitedErrorToast(t("library.preferenceBusy"));
         return;
       }
       logger.error("Failed to update media preference", error, {
