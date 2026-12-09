@@ -713,6 +713,39 @@ describe("Multi-disc folders", () => {
     expect(multiDiscFolderPath(browseEntry())).toBeNull();
   });
 
+  it("lists one entry per disc when its track files share the number", () => {
+    const file = (name: string, number: string, mediaId: number) =>
+      browseEntry({
+        mediaId,
+        path: `/roms/PSX/Disc Saga/${name}`,
+        tags: [{ type: "disc", tag: number }],
+      });
+
+    const discs = multiDiscSetEntries(
+      browseResponse([
+        file("Disc Saga (Disc 1) (Track 1).bin", "1", 1),
+        file("Disc Saga (Disc 1).cue", "1", 2),
+        file("Disc Saga (Disc 1) (Track 2).bin", "1", 3),
+        file("Disc Saga (Disc 2) (Track 1).bin", "2", 4),
+        file("Disc Saga (Disc 2).cue", "2", 5),
+      ]),
+    );
+
+    expect(discs.map((disc) => [disc.number, disc.entry.mediaId])).toEqual([
+      ["1", 2],
+      ["2", 5],
+    ]);
+    expect(
+      multiDiscSetEntries(
+        browseResponse([
+          file("Disc Saga (Disc 1).cue", "1", 2),
+          file("Disc Saga (Disc 1) (Track 1).bin", "1", 1),
+        ]),
+        1,
+      ).map((disc) => disc.entry.mediaId),
+    ).toEqual([1]);
+  });
+
   it("lists numbered discs in order and leaves out other files", () => {
     const disc = (number: string) =>
       browseEntry({

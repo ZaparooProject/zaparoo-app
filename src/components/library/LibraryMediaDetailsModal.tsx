@@ -191,7 +191,7 @@ export function LibraryMediaDetailsModal(props: {
 
     writeControllerRef.current?.abort();
     writeControllerRef.current = null;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- External parent closure resets transient write state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- External parent closure resets transient write state and the open disc.
     setPreparingWrite(false);
     setWriteOptionsOpen(false);
     setActiveDisc(null);

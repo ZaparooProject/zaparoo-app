@@ -423,8 +423,9 @@ export interface MediaBrowseEntry {
   disambiguatingTags?: TagInfo[];
   hasCover?: boolean;
   /**
-   * A directory standing for several discs of one game. Its launch fields
-   * point at one disc; browse its `path` to list the others.
+   * Stands for several discs of one game. Its launch fields point at one
+   * disc. A directory's `path` is the folder; an entry made from a search
+   * result has the disc's path. `multiDiscFolderPath` gives the folder.
    */
   multiDisc?: boolean;
   /**

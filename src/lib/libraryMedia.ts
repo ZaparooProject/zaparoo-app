@@ -160,13 +160,18 @@ function discTagValue(entry: MediaBrowseEntry): string | null {
 }
 
 /**
- * The discs listed by browsing a multi-disc folder, in disc order. Files
- * without a disc number, such as an .m3u playlist, are left out.
+ * The discs listed by browsing a multi-disc folder, in disc order, one per
+ * disc number. A disc's track files share its number, so the file the entry
+ * launches wins, then the most launchable file (.m3u, .cue, .gdi, .chd).
+ * Files without a disc number, such as an .m3u playlist, are left out.
  */
 export function multiDiscSetEntries(
   response: MediaBrowseResponse,
+  launchMediaId?: number,
 ): LibraryDisc[] {
-  return response.entries
+  const preferred = (entry: MediaBrowseEntry) =>
+    launchMediaId !== undefined && entry.mediaId === launchMediaId ? 0 : 1;
+  const discs = response.entries
     .flatMap((entry) => {
       if (entry.type !== "media") return [];
       const number = discTagValue(entry);
@@ -175,20 +180,37 @@ export function multiDiscSetEntries(
     .sort(
       (a, b) =>
         a.number.localeCompare(b.number, undefined, { numeric: true }) ||
+        preferred(a.entry) - preferred(b.entry) ||
+        launchPathPriority(a.entry.path) - launchPathPriority(b.entry.path) ||
         a.entry.path.localeCompare(b.entry.path, undefined, { numeric: true }),
     );
-}
-
-function folderArtSupported(): boolean {
-  return isCoreFeatureAvailable(
-    "mediaFolderArt",
-    useStatusStore.getState().coreVersion,
+  return discs.filter(
+    (disc, index) => index === 0 || discs[index - 1]?.number !== disc.number,
   );
 }
 
+function folderArtSupported(
+  coreVersion = useStatusStore.getState().coreVersion,
+): boolean {
+  return isCoreFeatureAvailable("mediaFolderArt", coreVersion);
+}
+
 /**
- * Names a multi-disc folder together with the disc it launches, so Core
- * serves the folder's own art and metadata ahead of the disc's.
+ * How a multi-disc entry's art and metadata are requested for a Core
+ * version, or null for other entries. Cache keys include it, so requests made
+ * before Core reports its version are not reused once it does.
+ */
+export function multiDiscRequestMode(
+  entry: MediaBrowseEntry,
+  coreVersion: string | null = useStatusStore.getState().coreVersion,
+): "withDisc" | "folderOnly" | null {
+  if (multiDiscFolderPath(entry) === null) return null;
+  return folderArtSupported(coreVersion) ? "withDisc" : "folderOnly";
+}
+
+/**
+ * Names a multi-disc folder together with the disc it launches. Core serves
+ * the folder's own art ahead of the disc's, and metadata for the disc.
  */
 function multiDiscMediaRef(
   entry: MediaBrowseEntry,

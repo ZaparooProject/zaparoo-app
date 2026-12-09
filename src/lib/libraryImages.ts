@@ -10,6 +10,7 @@ import {
   mediaImageDataUrl,
   mediaImageRefForEntry,
   multiDiscFolderPath,
+  multiDiscRequestMode,
 } from "@/lib/libraryMedia";
 import {
   type CachedLibraryImage,
@@ -226,11 +227,17 @@ function persistentCacheKey(
         ? `id:${entry.mediaId}`
         : null;
   if (!mediaIdentity) return null;
-  // A multi-disc folder's art follows the disc it launches.
+  // A multi-disc folder's art follows the disc it launches, and differs by
+  // whether this Core can be asked for both at once.
+  const mode = multiDiscRequestMode(entry);
   const launchDisc =
-    entry.multiDisc && entry.mediaId !== undefined
-      ? `\u0000disc:${entry.mediaId}`
-      : "";
+    mode === null
+      ? ""
+      : `\u0000multiDisc:${mode}${
+          mode === "withDisc" && entry.mediaId !== undefined
+            ? `\u0000disc:${entry.mediaId}`
+            : ""
+        }`;
   return `${mediaIdentity}${launchDisc}\u0000types:${(
     imageTypes ?? ["default"]
   ).join("\u0000")}\u0000size:${maxSize}`;

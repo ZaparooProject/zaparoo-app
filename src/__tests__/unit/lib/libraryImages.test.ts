@@ -331,6 +331,10 @@ describe("Library image scheduler", () => {
 });
 
 describe("Library images for multi-disc folders", () => {
+  afterEach(() => {
+    useStatusStore.setState({ coreVersion: null });
+  });
+
   const folder = (mediaId: number): MediaBrowseEntry => ({
     mediaId,
     name: "Disc Saga",
