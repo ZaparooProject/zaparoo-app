@@ -14,6 +14,7 @@ import { isTransientApiConnectionError } from "@/lib/coreApi";
 import { requestLibraryImage } from "@/lib/libraryImages";
 import { LIBRARY_QUERY_KEYS, mediaRefKey } from "@/lib/libraryMedia";
 import type { MediaBrowseEntry } from "@/lib/models";
+import { useMultiDiscRequestKey } from "@/components/library/useLibraryMediaFacts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { DelayedLoading } from "@/components/DelayedLoading";
@@ -71,11 +72,13 @@ export function LibraryArtwork(props: {
     props.enabled !== false &&
     props.entry.hasCover !== false &&
     props.deviceKey !== "";
+  const multiDiscKey = useMultiDiscRequestKey(props.entry);
   const imageQuery = useQuery({
     queryKey: [
       LIBRARY_QUERY_KEYS.image,
       props.deviceKey,
       ...mediaRefKey(props.entry, props.systemId),
+      ...multiDiscKey,
       props.imageTypes ?? ["default"],
       props.maxSize,
     ],

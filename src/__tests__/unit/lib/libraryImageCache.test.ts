@@ -34,6 +34,7 @@ vi.mock("@capacitor/filesystem", () => ({
 }));
 
 import { CoreAPI } from "@/lib/coreApi";
+import { useStatusStore } from "@/lib/store";
 import {
   clearQueuedLibraryImages,
   requestLibraryImage,
@@ -177,6 +178,79 @@ describe("Library image disk cache", () => {
     await requestLibraryImage(media, "SNES", options);
 
     expect(imageSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("should not reuse a multi-disc folder's art after its launch disc changes", async () => {
+    useStatusStore.setState({ coreVersion: "2.22.0" });
+    const imageSpy = vi.spyOn(CoreAPI, "mediaImage").mockResolvedValue({
+      contentType: "image/webp",
+      extension: "webp",
+      data: "AAAA",
+      typeTag: "property:image-boxart",
+    });
+    const folder = (mediaId: number) => ({
+      mediaId,
+      name: "Disc Saga",
+      path: "/roms/PSX/Disc Saga",
+      type: "directory" as const,
+      systemId: "PSX",
+      multiDisc: true,
+    });
+    const options = {
+      deviceKey: "device-a",
+      maxSize: 128,
+      priority: "thumbnail" as const,
+    };
+
+    await requestLibraryImage(folder(71), "PSX", options);
+    await flushLibraryImageCacheWrites();
+    await requestLibraryImage(folder(71), "PSX", options);
+    expect(imageSpy).toHaveBeenCalledTimes(1);
+
+    await requestLibraryImage(folder(72), "PSX", options);
+    expect(imageSpy).toHaveBeenCalledTimes(2);
+    useStatusStore.setState({ coreVersion: null });
+  });
+
+  it("should not reuse multi-disc art fetched before Core reported its version", async () => {
+    const imageSpy = vi.spyOn(CoreAPI, "mediaImage").mockResolvedValue({
+      contentType: "image/webp",
+      extension: "webp",
+      data: "AAAA",
+      typeTag: "property:image-boxart",
+    });
+    const folder = {
+      mediaId: 72,
+      name: "Disc Saga",
+      path: "/roms/PSX/Disc Saga",
+      type: "directory" as const,
+      systemId: "PSX",
+      multiDisc: true,
+    };
+    const options = {
+      deviceKey: "device-a",
+      maxSize: 128,
+      priority: "thumbnail" as const,
+    };
+
+    useStatusStore.setState({ coreVersion: null });
+    await requestLibraryImage(folder, "PSX", options);
+    await flushLibraryImageCacheWrites();
+    useStatusStore.setState({ coreVersion: "2.22.0" });
+    await requestLibraryImage(folder, "PSX", options);
+
+    expect(imageSpy).toHaveBeenCalledTimes(2);
+    expect(imageSpy).toHaveBeenNthCalledWith(
+      1,
+      expect.not.objectContaining({ mediaId: 72 }),
+      undefined,
+    );
+    expect(imageSpy).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ mediaId: 72, path: "/roms/PSX/Disc Saga" }),
+      undefined,
+    );
+    useStatusStore.setState({ coreVersion: null });
   });
 
   it("should evict least-recently-used entries to satisfy both limits", () => {

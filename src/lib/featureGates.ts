@@ -114,6 +114,14 @@ export const FEATURE_GATES: Record<string, FeatureGate> = {
     marquee: false,
     labelKey: "features.mediaHistoryDistinct",
   },
+  // media.image and media.meta accept a multi-disc folder's mediaId together
+  // with its system and path. media.image serves the folder's art, then the
+  // launch disc's; media.meta describes the launch disc.
+  mediaFolderArt: {
+    since: "2.22.0",
+    marquee: false,
+    labelKey: "features.mediaFolderArt",
+  },
   deviceLinking: {
     since: "2.16.0",
     marquee: false,

@@ -6,6 +6,7 @@ import {
   resumeLibraryThumbnails,
 } from "@/lib/libraryImages";
 import type { MediaBrowseEntry, MediaImageResponse } from "@/lib/models";
+import { useStatusStore } from "@/lib/store";
 import {
   __resetLibraryImageCacheForTests,
   flushLibraryImageCacheWrites,
@@ -326,5 +327,92 @@ describe("Library image scheduler", () => {
     resolvers[0]?.(IMAGE_RESPONSE);
     resolvers[1]?.(IMAGE_RESPONSE);
     await Promise.all([activeOne, activeTwo]);
+  });
+});
+
+describe("Library images for multi-disc folders", () => {
+  afterEach(() => {
+    useStatusStore.setState({ coreVersion: null });
+  });
+
+  const folder = (mediaId: number): MediaBrowseEntry => ({
+    mediaId,
+    name: "Disc Saga",
+    path: "/roms/PSX/Disc Saga",
+    type: "directory",
+    systemId: "PSX",
+    multiDisc: true,
+  });
+
+  it("asks for folder art with the launch disc on Core 2.22.0", async () => {
+    useStatusStore.setState({ coreVersion: "2.22.0" });
+    const imageSpy = vi
+      .spyOn(CoreAPI, "mediaImage")
+      .mockResolvedValue(IMAGE_RESPONSE);
+
+    await requestLibraryImage(folder(72), "PSX", {
+      maxSize: 128,
+      priority: "detail",
+    });
+
+    expect(imageSpy).toHaveBeenCalledWith(
+      {
+        mediaId: 72,
+        system: "PSX",
+        path: "/roms/PSX/Disc Saga",
+        imageTypes: undefined,
+        maxSize: 128,
+      },
+      undefined,
+    );
+  });
+
+  it("asks for folder art by path alone on older Cores", async () => {
+    useStatusStore.setState({ coreVersion: "2.21.0" });
+    const imageSpy = vi
+      .spyOn(CoreAPI, "mediaImage")
+      .mockResolvedValue(IMAGE_RESPONSE);
+
+    await requestLibraryImage(folder(72), "PSX", {
+      maxSize: 128,
+      priority: "detail",
+    });
+
+    expect(imageSpy).toHaveBeenCalledTimes(1);
+    expect(imageSpy).toHaveBeenCalledWith(
+      {
+        system: "PSX",
+        path: "/roms/PSX/Disc Saga",
+        imageTypes: undefined,
+        maxSize: 128,
+      },
+      undefined,
+    );
+  });
+
+  it("uses the folder of a multi-disc search result", async () => {
+    useStatusStore.setState({ coreVersion: "2.22.0" });
+    const imageSpy = vi
+      .spyOn(CoreAPI, "mediaImage")
+      .mockResolvedValue(IMAGE_RESPONSE);
+
+    await requestLibraryImage(
+      {
+        ...folder(72),
+        type: "media",
+        path: "/roms/PSX/Disc Saga/Disc Saga (Disc 2).chd",
+      },
+      "PSX",
+      { maxSize: 128, priority: "detail" },
+    );
+
+    expect(imageSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mediaId: 72,
+        system: "PSX",
+        path: "/roms/PSX/Disc Saga",
+      }),
+      undefined,
+    );
   });
 });

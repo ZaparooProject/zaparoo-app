@@ -5,7 +5,13 @@ import {
   isRequestCancelledError,
 } from "@/lib/coreApi";
 import { RequestCancelledError } from "@/lib/errors";
-import { entrySystemId, mediaImageDataUrl } from "@/lib/libraryMedia";
+import {
+  entrySystemId,
+  mediaImageDataUrl,
+  mediaImageRefForEntry,
+  multiDiscFolderPath,
+  multiDiscRequestMode,
+} from "@/lib/libraryMedia";
 import {
   type CachedLibraryImage,
   readLibraryImageCache,
@@ -140,12 +146,14 @@ function requestParams(
     imageTypes,
     maxSize,
   };
-  if (useMediaId && entry.mediaId !== undefined) {
-    return { ...shared, mediaId: entry.mediaId };
+  if (useMediaId) {
+    const ref = mediaImageRefForEntry(entry, fallbackSystemId);
+    return ref ? { ...shared, ...ref } : null;
   }
   const system = entrySystemId(entry, fallbackSystemId);
-  if (!system || !entry.path) return null;
-  return { ...shared, system, path: entry.path };
+  const path = multiDiscFolderPath(entry) ?? entry.path;
+  if (!system || !path) return null;
+  return { ...shared, system, path };
 }
 
 function throwIfImageRequestCancelled(signal?: AbortSignal): void {
@@ -181,7 +189,7 @@ async function fetchImage(
     throwIfImageRequestCancelled(signal);
     if (isRequestCancelledError(error)) throw error;
     if (isMissingMediaImageError(error)) return null;
-    if (entry.mediaId === undefined || !isMediaIdLookupError(error))
+    if (primary.mediaId === undefined || !isMediaIdLookupError(error))
       throw error;
     const fallback = requestParams(
       entry,
@@ -219,9 +227,20 @@ function persistentCacheKey(
         ? `id:${entry.mediaId}`
         : null;
   if (!mediaIdentity) return null;
-  return `${mediaIdentity}\u0000types:${(imageTypes ?? ["default"]).join(
-    "\u0000",
-  )}\u0000size:${maxSize}`;
+  // A multi-disc folder's art follows the disc it launches, and differs by
+  // whether this Core can be asked for both at once.
+  const mode = multiDiscRequestMode(entry);
+  const launchDisc =
+    mode === null
+      ? ""
+      : `\u0000multiDisc:${mode}${
+          mode === "withDisc" && entry.mediaId !== undefined
+            ? `\u0000disc:${entry.mediaId}`
+            : ""
+        }`;
+  return `${mediaIdentity}${launchDisc}\u0000types:${(
+    imageTypes ?? ["default"]
+  ).join("\u0000")}\u0000size:${maxSize}`;
 }
 
 export async function requestLibraryImage(

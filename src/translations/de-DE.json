@@ -270,6 +270,11 @@
       "gameFamily": "Reihe",
       "arcadeBoard": "Arcade-Platine",
       "details": "Details",
+      "discs": "Discs",
+      "discNumber": "Disc {{number}}",
+      "discDefault": "Disc {{number}}, startet standardmäßig",
+      "loadingDiscs": "Discs werden geladen...",
+      "discsError": "Discs konnten nicht geladen werden",
       "technicalDetails": "Technische Details",
       "path": "Pfad",
       "launcher": "Launcher",
@@ -1824,6 +1829,7 @@
       "profiles": "Profile",
       "mediaRecents": "Zuletzt gespielt",
       "mediaHistoryDistinct": "Deduplizierter Wiedergabeverlauf",
+      "mediaFolderArt": "Ordner-Artwork für Mehrfach-Discs",
       "launchers": "Launcher-Liste"
     },
     "inbox": {

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   collapseRedundantSystemRoots,
   collectLibraryMetadata,
@@ -15,6 +15,11 @@ import {
   libraryEntryDisplayName,
   libraryEntryTags,
   mediaImageDataUrl,
+  mediaImageRefForEntry,
+  mediaMetaRefForEntry,
+  multiDiscFolderPath,
+  multiDiscSetEntries,
+  searchResultToBrowseEntry,
   MAX_SINGLETON_FOLDER_RESOLUTIONS_PER_PAGE,
   organizeLibraryDetailTags,
   resolveLibraryLaunchText,
@@ -29,6 +34,7 @@ import type {
   MediaMeta,
   MediaMetaResponse,
 } from "@/lib/models";
+import { useStatusStore } from "@/lib/store";
 
 function browseEntry(
   overrides: Partial<MediaBrowseEntry> = {},
@@ -629,5 +635,133 @@ describe("Library media helpers", () => {
         api,
       ),
     ).resolves.toBeNull();
+  });
+});
+
+describe("Multi-disc folders", () => {
+  const folder = browseEntry({
+    mediaId: 72,
+    name: "Disc Saga",
+    path: "/roms/PSX/Disc Saga",
+    type: "directory",
+    systemId: "PSX",
+    multiDisc: true,
+  });
+
+  afterEach(() => {
+    useStatusStore.setState({ coreVersion: null });
+  });
+
+  it("names the folder with its launch disc for metadata on Core 2.22.0", () => {
+    useStatusStore.setState({ coreVersion: "2.22.0" });
+
+    expect(mediaMetaRefForEntry(folder, "PSX")).toEqual({
+      mediaId: 72,
+      system: "PSX",
+      path: "/roms/PSX/Disc Saga",
+    });
+    expect(mediaImageRefForEntry(folder, "PSX")).toEqual({
+      mediaId: 72,
+      system: "PSX",
+      path: "/roms/PSX/Disc Saga",
+    });
+  });
+
+  it("keeps metadata on the launch disc but art on the folder for older Cores", () => {
+    useStatusStore.setState({ coreVersion: "2.21.0" });
+
+    expect(mediaMetaRefForEntry(folder, "PSX")).toEqual({ mediaId: 72 });
+    expect(mediaImageRefForEntry(folder, "PSX")).toEqual({
+      system: "PSX",
+      path: "/roms/PSX/Disc Saga",
+    });
+  });
+
+  it("launches the disc Core resolves for the folder", async () => {
+    useStatusStore.setState({ coreVersion: "2.22.0" });
+    const api = {
+      mediaMeta: vi.fn().mockResolvedValue({
+        media: mediaMeta({
+          path: "/roms/PSX/Disc Saga/Disc Saga (Disc 2).chd",
+        }),
+      } satisfies MediaMetaResponse),
+      mediaBrowse: vi.fn(),
+    };
+
+    await expect(
+      resolveLibraryLaunchText(folder, "PSX", undefined, api),
+    ).resolves.toBe("/roms/PSX/Disc Saga/Disc Saga (Disc 2).chd");
+    expect(api.mediaMeta).toHaveBeenCalledWith(
+      { mediaId: 72, system: "PSX", path: "/roms/PSX/Disc Saga" },
+      undefined,
+    );
+    expect(api.mediaBrowse).not.toHaveBeenCalled();
+  });
+
+  it("finds the folder of a multi-disc search result", () => {
+    const entry = searchResultToBrowseEntry({
+      mediaId: 72,
+      system: { id: "PSX", name: "PlayStation" },
+      name: "Disc Saga",
+      path: "C:\\Games\\PSX\\Disc Saga\\Disc Saga (Disc 2).chd",
+      tags: [],
+      multiDisc: true,
+    });
+
+    expect(entry.multiDisc).toBe(true);
+    expect(multiDiscFolderPath(entry)).toBe("C:\\Games\\PSX\\Disc Saga");
+    expect(multiDiscFolderPath(browseEntry())).toBeNull();
+  });
+
+  it("lists one entry per disc when its track files share the number", () => {
+    const file = (name: string, number: string, mediaId: number) =>
+      browseEntry({
+        mediaId,
+        path: `/roms/PSX/Disc Saga/${name}`,
+        tags: [{ type: "disc", tag: number }],
+      });
+
+    const discs = multiDiscSetEntries(
+      browseResponse([
+        file("Disc Saga (Disc 1) (Track 1).bin", "1", 1),
+        file("Disc Saga (Disc 1).cue", "1", 2),
+        file("Disc Saga (Disc 1) (Track 2).bin", "1", 3),
+        file("Disc Saga (Disc 2) (Track 1).bin", "2", 4),
+        file("Disc Saga (Disc 2).cue", "2", 5),
+      ]),
+    );
+
+    expect(discs.map((disc) => [disc.number, disc.entry.mediaId])).toEqual([
+      ["1", 2],
+      ["2", 5],
+    ]);
+    expect(
+      multiDiscSetEntries(
+        browseResponse([
+          file("Disc Saga (Disc 1).cue", "1", 2),
+          file("Disc Saga (Disc 1) (Track 1).bin", "1", 1),
+        ]),
+        1,
+      ).map((disc) => disc.entry.mediaId),
+    ).toEqual([1]);
+  });
+
+  it("lists numbered discs in order and leaves out other files", () => {
+    const disc = (number: string) =>
+      browseEntry({
+        path: `/roms/PSX/Disc Saga/Disc Saga (Disc ${number}).chd`,
+        tags: [{ type: "disc", tag: number }],
+      });
+
+    expect(
+      multiDiscSetEntries(
+        browseResponse([
+          disc("10"),
+          browseEntry({ path: "/roms/PSX/Disc Saga/Disc Saga.m3u" }),
+          disc("2"),
+          disc("1"),
+        ]),
+      ).map((entry) => entry.number),
+    ).toEqual(["1", "2", "10"]);
   });
 });

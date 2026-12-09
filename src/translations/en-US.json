@@ -271,6 +271,11 @@
       "gameFamily": "Series",
       "arcadeBoard": "Arcade board",
       "details": "Details",
+      "discs": "Discs",
+      "discNumber": "Disc {{number}}",
+      "discDefault": "Disc {{number}}, launches by default",
+      "loadingDiscs": "Loading discs...",
+      "discsError": "Could not load discs",
       "technicalDetails": "Technical details",
       "path": "Path",
       "launcher": "Launcher",
@@ -1859,6 +1864,7 @@
       "profiles": "Profiles",
       "mediaRecents": "Recently played",
       "mediaHistoryDistinct": "Deduplicated play history",
+      "mediaFolderArt": "Multi-disc folder artwork",
       "launchers": "Launcher list"
     },
     "inbox": {
