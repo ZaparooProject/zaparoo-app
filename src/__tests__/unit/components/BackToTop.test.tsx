@@ -208,6 +208,25 @@ describe("BackToTop", () => {
     });
   });
 
+  it("should jump rather than smooth scroll from far down a long list", () => {
+    render(<TestWrapper />);
+
+    const container = screen.getByTestId("scroll-container");
+    Object.defineProperty(container, "clientHeight", { value: 400 });
+    Object.defineProperty(container, "scrollTop", {
+      value: 48000,
+      writable: true,
+    });
+    const scrollToSpy = vi.fn();
+    container.scrollTo = scrollToSpy;
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "backToTop", hidden: true }),
+    );
+
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: "auto" });
+  });
+
   it("should return keyboard focus to the page heading", () => {
     render(<TestWrapper />);
 

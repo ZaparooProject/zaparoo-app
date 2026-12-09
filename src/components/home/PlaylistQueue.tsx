@@ -97,11 +97,11 @@ export function PlaylistQueue({
       // Scrollable regions must be keyboard-focusable.
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={0}
-      className="border-border bg-background inset-shadow-material mt-3 max-h-44 overflow-y-auto rounded-lg border border-solid"
+      className="border-border bg-background inset-shadow-material relative mt-3 max-h-44 overflow-y-auto rounded-lg border border-solid"
     >
       <div
         ref={headerRef}
-        className="border-border bg-surface-inset sticky top-0 z-10 flex min-h-11 items-center justify-between gap-3 border-b border-solid px-3 py-2"
+        className="border-border bg-surface-inset sticky top-0 z-[1] flex min-h-11 items-center justify-between gap-3 border-b border-solid px-3 py-2"
       >
         <h3 id={headingId} className="min-w-0 truncate text-sm font-semibold">
           {playlist.name || playlist.id}

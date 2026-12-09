@@ -182,8 +182,14 @@ function copyLayout(layout: ZapLayout): ZapLayout {
   };
 }
 
-export function defaultZapLayout(): ZapLayout {
-  return copyLayout(DEFAULT_ZAP_LAYOUT);
+/**
+ * The built-in arrangement. A narrow screen puts scanning above Now playing,
+ * so a phone's editor starts from the order the page shows.
+ */
+export function defaultZapLayout(narrow = false): ZapLayout {
+  const layout = copyLayout(DEFAULT_ZAP_LAYOUT);
+  if (narrow) layout.places.main = ["scan", "nowPlaying"];
+  return layout;
 }
 
 /**
@@ -340,13 +346,15 @@ export function normaliseZapLayouts(value: unknown): Record<string, ZapLayout> {
   return layouts;
 }
 
-export function isDefaultZapLayout(layout: ZapLayout): boolean {
+/** Whether a layout matches the built-in one for this screen width. */
+export function isDefaultZapLayout(layout: ZapLayout, narrow = false): boolean {
+  const builtIn = defaultZapLayout(narrow);
   return (
     Object.keys(layout.buttons).length === 0 &&
     Object.keys(layout.collections).length === 0 &&
     ZAP_PLACES.every((place) => {
       const ids = layout.places[place];
-      const defaults = DEFAULT_ZAP_LAYOUT.places[place];
+      const defaults = builtIn.places[place];
       return (
         ids.length === defaults.length &&
         ids.every((id, index) => id === defaults[index])

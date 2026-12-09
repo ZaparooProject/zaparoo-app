@@ -432,6 +432,32 @@ function serializeAdvArgs(advArgs: ZapStep["advArgs"]): string {
 }
 
 /**
+ * Whether a step leaves a field its command needs empty, such as a random
+ * launch with no system. Core can only report such a script as failed.
+ * Scripts that can only be edited as text are left to Core.
+ */
+export function zapScriptMissingValue(text: string): boolean {
+  const parsed = parseZapScript(text);
+  if (!parsed.ok) return false;
+  return parsed.steps.some((step) => {
+    if (step.raw) return false;
+    const spec = zapCommand(step.name);
+    if (!spec) return false;
+    const argMissing = spec.args.some(
+      (arg, index) => arg.required && !(step.args[index] ?? "").trim(),
+    );
+    const advMissing = (spec.advArgs ?? []).some(
+      (adv) =>
+        adv.required &&
+        !step.advArgs.some(
+          ([name, value]) => name === adv.name && value.trim(),
+        ),
+    );
+    return argMissing || advMissing;
+  });
+}
+
+/**
  * A value as it must be written to sit in a command's argument list: quoted
  * when a comma, `?`, a leading quote or `||` would otherwise end or change it.
  */

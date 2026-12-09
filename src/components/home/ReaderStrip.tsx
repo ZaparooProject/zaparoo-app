@@ -38,7 +38,13 @@ export function ReaderStrip({ connected }: ReaderStripProps) {
                   key={reader.readerId ?? reader.id}
                   name={reader.info || reader.id}
                   connected={reader.connected}
-                  detail={reader.scanMode}
+                  detail={
+                    reader.scanMode === "tap"
+                      ? t("settings.tapMode")
+                      : reader.scanMode === "hold"
+                        ? t("settings.insertMode")
+                        : reader.scanMode
+                  }
                   holdingMedia={
                     holdOwnerReaderId !== undefined &&
                     holdOwnerReaderId === (reader.readerId ?? reader.id)

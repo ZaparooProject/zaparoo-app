@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { PlusIcon } from "lucide-react";
+import { platformDisplayName } from "@/lib/platformNames";
 import { DeviceSheet } from "@/components/home/DeviceSheet";
 import { useConnection } from "@/hooks/useConnection";
 import { useDeviceSheetController } from "@/hooks/useDeviceSheetController";
@@ -185,7 +186,9 @@ export function Devices() {
               entry={{
                 name:
                   record.name || address || t("settings.bluetoothScan.unnamed"),
-                ...(record.platform ? { detail: record.platform } : {}),
+                ...(record.platform
+                  ? { detail: platformDisplayName(record.platform) }
+                  : {}),
               }}
               isActive={isConnected && activeRecordId === record.recordId}
               // A record migrated from an older build still holds its pairing

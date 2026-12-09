@@ -205,6 +205,39 @@ describe("FavoriteButton", () => {
     expect(loggerError).not.toHaveBeenCalled();
   });
 
+  it("should say to wait when Core is busy updating the media database", async () => {
+    const send = vi.fn();
+    CoreAPI.setWsInstance({ isConnected: true, send });
+    const loggerError = vi.spyOn(logger, "error");
+    const user = userEvent.setup();
+
+    render(
+      <FavoriteButton
+        entry={mediaEntry({ mediaId: 1 })}
+        fallbackSystemId="SNES"
+        deviceKey="device-a"
+      />,
+    );
+    await user.click(
+      screen.getByRole("button", { name: "library.addFavorite" }),
+    );
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    const request = JSON.parse(send.mock.calls[0]![0] as string);
+    await CoreAPI.processReceived({
+      data: JSON.stringify({
+        jsonrpc: "2.0",
+        id: request.id,
+        error: { code: 1, message: "media indexing is in progress" },
+      }),
+    } as MessageEvent);
+
+    await waitFor(() =>
+      expect(mockErrorToast).toHaveBeenCalledWith("library.preferenceBusy"),
+    );
+    expect(mockErrorToast).not.toHaveBeenCalledWith("library.favoriteError");
+    expect(loggerError).not.toHaveBeenCalled();
+  });
+
   it("should render a compact accessible toggle when requested", () => {
     render(
       <FavoriteButton

@@ -7,6 +7,7 @@ interface StopConfirmModalProps {
   isOpen: boolean;
   onClose: () => void;
   onConfirm: () => void;
+  title?: string;
   description?: string;
 }
 
@@ -14,6 +15,7 @@ export function StopConfirmModal({
   isOpen,
   onClose,
   onConfirm,
+  title,
   description,
 }: StopConfirmModalProps) {
   const { t } = useTranslation();
@@ -22,7 +24,7 @@ export function StopConfirmModal({
     <SlideModal
       isOpen={isOpen}
       close={onClose}
-      title={t("create.nfc.confirm")}
+      title={title ?? t("scan.stopPlayingConfirmTitle")}
       footer={
         <ModalActionBar
           secondaryAction={
@@ -33,7 +35,11 @@ export function StopConfirmModal({
             />
           }
           primaryAction={
-            <Button label={t("yes")} intent="primary" onClick={onConfirm} />
+            <Button
+              label={t("scan.stopConfirm")}
+              intent="primary"
+              onClick={onConfirm}
+            />
           }
         />
       }

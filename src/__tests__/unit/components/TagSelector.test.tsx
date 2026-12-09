@@ -377,10 +377,41 @@ describe("TagSelector", () => {
 
       // Assert - should show filtered results (virtualized list mode)
       await waitFor(() => {
-        expect(screen.getByText("Action")).toBeInTheDocument();
+        // Known values show their display name.
+        expect(
+          screen.getByText("library.tagValues.genre.action"),
+        ).toBeInTheDocument();
         // Non-matching tags should not be visible in the virtualized list
         // Since we're mocking useVirtualizer, it will show all items
       });
+    });
+
+    it("should find a tag by the name it shows, not only its stored value", async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      vi.mocked(CoreAPI.mediaTags).mockResolvedValue({
+        tags: [
+          { tag: "jp", type: "region" },
+          { tag: "us", type: "region" },
+        ],
+      });
+
+      render(<TagSelector {...defaultProps} />);
+      const searchInput = await screen.findByPlaceholderText(
+        "tagSelector.searchPlaceholder",
+      );
+      await user.type(searchInput, "tagValues.region.jp");
+      await act(async () => {
+        vi.advanceTimersByTime(350);
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole("checkbox", { name: /tagValues\.region\.jp/ }),
+        ).toBeInTheDocument();
+      });
+      expect(
+        screen.queryByRole("checkbox", { name: /tagValues\.region\.us/ }),
+      ).not.toBeInTheDocument();
     });
 
     it("should virtualize search results against the modal's own scroller", async () => {

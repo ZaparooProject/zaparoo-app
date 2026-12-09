@@ -460,8 +460,11 @@ describe("useShakeDetection", () => {
   });
 
   describe("zapscript configuration", () => {
-    it("should not trigger when no zapscript configured", async () => {
-      usePreferencesStore.setState({ shakeZapscript: "" });
+    it("should not trigger when no custom zapscript configured", async () => {
+      usePreferencesStore.setState({
+        shakeMode: "custom",
+        shakeZapscript: "",
+      });
       renderHook(() => useShakeDetection(PROPS));
       await flushAsyncSetup();
 
@@ -469,6 +472,21 @@ describe("useShakeDetection", () => {
 
       expect(setRunQueue).not.toHaveBeenCalled();
       expect(useShakeSheetStore.getState().phase).toBe("idle");
+    });
+
+    it("should launch from all systems when random media has no system", async () => {
+      usePreferencesStore.setState({
+        shakeMode: "random",
+        shakeZapscript: "",
+      });
+      renderHook(() => useShakeDetection(PROPS));
+      await flushAsyncSetup();
+
+      await triggerConfirmedShake();
+
+      expect(setRunQueue).toHaveBeenCalledWith(
+        expect.objectContaining({ value: "**launch.random:all" }),
+      );
     });
   });
 

@@ -5,13 +5,15 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useAnnouncer } from "@/components/A11yAnnouncer";
 import { CreateIcon, NfcIcon } from "@/lib/images";
 import type { ReaderActivityState } from "@/components/ReaderActivityControl";
+import { holdTagLabelKey } from "@/lib/writeMethod";
+import type { WriteMethod } from "@/lib/writeNfcHook";
 
-function messageKey(state: ReaderActivityState) {
+function messageKey(state: ReaderActivityState, method: WriteMethod | null) {
   return state === "error"
     ? "spinner.verifyFailedRetry"
     : state === "attention"
       ? "spinner.retapTag"
-      : "spinner.holdTagReader";
+      : holdTagLabelKey(method);
 }
 
 /** Reader interaction sized and captioned like the other action-rail buttons. */
@@ -26,6 +28,7 @@ export function ReaderActivityAction({
   onStart,
   onCancel,
   onRetry,
+  writeMethod = null,
 }: {
   state: ReaderActivityState;
   label: string;
@@ -37,15 +40,18 @@ export function ReaderActivityAction({
   onStart: () => void;
   onCancel: () => void;
   onRetry: () => void;
+  /** Where the waiting write goes; decides whether to ask for the phone. */
+  writeMethod?: WriteMethod | null;
 }) {
   const { t } = useTranslation();
   const { announce } = useAnnouncer();
-  const previousState = useRef<ReaderActivityState>("idle");
+  const message = state === "idle" ? null : messageKey(state, writeMethod);
+  const previousMessage = useRef<string | null>(null);
   useEffect(() => {
-    if (previousState.current === state) return;
-    previousState.current = state;
-    if (state !== "idle") announce(t(messageKey(state)), "assertive");
-  }, [state, t, announce]);
+    if (previousMessage.current === message) return;
+    previousMessage.current = message;
+    if (message) announce(t(message), "assertive");
+  }, [message, t, announce]);
   const waiting = state === "waiting" || state === "attention";
 
   return (
@@ -104,7 +110,7 @@ export function ReaderActivityStatus({
             : "text-muted-foreground min-w-0 flex-1"
         }
       >
-        {t(messageKey(state))}
+        {t(messageKey(state, null))}
       </p>
       {state === "error" && (
         <Button label={t("nav.cancel")} variant="text" onClick={onCancel} />

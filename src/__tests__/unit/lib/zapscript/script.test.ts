@@ -6,6 +6,7 @@ import {
   serializeZapScript,
   writeZapStep,
   type ZapStep,
+  zapScriptMissingValue,
 } from "@/lib/zapscript/script";
 
 const parse = (text: string) => {
@@ -344,4 +345,24 @@ describe("quoteZapArgument", () => {
       expect(steps[0]?.args).toEqual([path]);
     },
   );
+});
+
+describe("zapScriptMissingValue", () => {
+  it.each([
+    "**launch.random:",
+    "**launch.random:  ",
+    "**launch.random:snes||**launch.random:",
+  ])("flags a command left without a required value: %s", (text) => {
+    expect(zapScriptMissingValue(text)).toBe(true);
+  });
+
+  it.each([
+    "",
+    "**launch.random:snes",
+    "**launch.last",
+    "/media/fat/games/SNES/Super Metroid.sfc",
+    "https://example.com/video.m3u8||#app",
+  ])("accepts a complete or text-only script: %s", (text) => {
+    expect(zapScriptMissingValue(text)).toBe(false);
+  });
 });

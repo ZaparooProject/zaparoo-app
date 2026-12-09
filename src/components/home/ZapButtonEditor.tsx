@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { zapScriptMissingValue } from "@/lib/zapscript/script";
 import { Button } from "@/components/wui/Button";
 import { Select } from "@/components/wui/Select";
 import { TextInput } from "@/components/wui/TextInput";
@@ -60,7 +61,9 @@ export function ZapButtonEditor({
     icon: iconChosen ? draft.icon : suggestion.icon,
   };
   const complete =
-    draft.script.trim() !== "" && (shown.label !== "" || shown.icon !== "");
+    draft.script.trim() !== "" &&
+    !zapScriptMissingValue(draft.script) &&
+    (shown.label !== "" || shown.icon !== "");
 
   return (
     <div

@@ -9,6 +9,7 @@ import { seedActiveDevice } from "@/test-utils/deviceRegistry";
 import { CoreAPI, CoreApiError } from "@/lib/coreApi";
 import { ConnectionState, useStatusStore } from "@/lib/store";
 import { usePreferencesStore } from "@/lib/preferencesStore";
+import { useLibrarySessionStore } from "@/lib/librarySessionStore";
 import type { Deck } from "@/lib/models";
 import { DeckDetails } from "@/routes/library.decks.$deckId";
 import { NewDeck } from "@/routes/library.decks.new";
@@ -162,6 +163,7 @@ describe("deck routes", () => {
   });
 
   it("returns from a deck without resetting Collections scroll", async () => {
+    useLibrarySessionStore.setState({ view: "systems" });
     render(<DeckDetails />);
     await screen.findByText("CARD0001");
     await userEvent
@@ -171,6 +173,8 @@ describe("deck routes", () => {
       to: "/library",
       resetScroll: false,
     });
+    // A deck's parent is Collections, whichever view was last open.
+    expect(useLibrarySessionStore.getState().view).toBe("collections");
   });
 
   it("returns from new deck without resetting Collections scroll", async () => {
@@ -1123,6 +1127,24 @@ describe("deck routes", () => {
       resetScroll: false,
       replace: true,
     });
+  });
+
+  it("holds Add item back while the ZapScript is missing a required value", async () => {
+    render(<AddDeckItem />);
+    const user = userEvent.setup();
+    await user.type(
+      await screen.findByRole("textbox", { name: "decks.itemName" }),
+      "Random game",
+    );
+    const script = await openScriptText(user);
+    await user.type(script, "**launch.random:");
+
+    expect(
+      screen.getByRole("button", { name: "decks.addItem" }),
+    ).toBeDisabled();
+
+    await user.type(script, "SNES");
+    expect(screen.getByRole("button", { name: "decks.addItem" })).toBeEnabled();
   });
 
   it("lets the full-page ZapScript editor open its own search modal", async () => {

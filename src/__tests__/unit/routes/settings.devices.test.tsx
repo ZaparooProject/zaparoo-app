@@ -249,9 +249,9 @@ describe("Settings Devices Route", () => {
 
     await waitFor(() => {
       expect(savedRowTexts()).toEqual([
-        "Living roommister",
+        "Living roomMiSTer",
         "No platform",
-        "nameless.locallinux",
+        "nameless.localLinux",
       ]);
     });
   });
@@ -286,7 +286,7 @@ describe("Settings Devices Route", () => {
       expect(savedRowTexts()).toEqual([
         "Wi-Fi Core",
         "Bluetooth Core",
-        "settings.bluetoothScan.unnamedmister",
+        "settings.bluetoothScan.unnamedMiSTer",
       ]);
     });
     expect(

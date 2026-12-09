@@ -351,6 +351,7 @@ export function MappingEditor({ id, prefill }: MappingEditorProps) {
                 label={t("create.mappings.editor.pattern")}
                 value={pattern}
                 setValue={setPattern}
+                literal
                 error={
                   regexInvalid
                     ? t("create.mappings.editor.matchRegexInvalid")

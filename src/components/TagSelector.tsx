@@ -8,6 +8,7 @@ import { CoreAPI } from "@/lib/coreApi";
 import { useActiveDeviceKey } from "@/hooks/useActiveDeviceKey";
 import { compareStrings } from "@/lib/utils";
 import { TagInfo } from "@/lib/models";
+import { libraryTagDisplayLabel } from "@/lib/libraryTagLabels";
 import { EmptyState } from "@/components/wui/EmptyState";
 import { Badge } from "@/components/wui/Badge";
 import { TextInput } from "@/components/wui/TextInput";
@@ -60,6 +61,7 @@ function TagSearchOption(props: {
   const typeLabel = t(`tagSelector.type.${props.tag.type}`, {
     defaultValue: props.tag.type,
   });
+  const label = libraryTagDisplayLabel(props.tag, t);
 
   return (
     <button
@@ -72,11 +74,11 @@ function TagSearchOption(props: {
       type="button"
       role="checkbox"
       aria-checked={props.selected}
-      aria-label={`${props.tag.tag}, ${typeLabel}`}
+      aria-label={`${label}, ${typeLabel}`}
     >
       <SelectionIndicator selected={props.selected} shape="checkbox" />
       <span className="flex min-w-0 flex-col" aria-hidden="true">
-        <span className="text-foreground font-medium">{props.tag.tag}</span>
+        <span className="text-foreground font-medium">{label}</span>
         <span className="text-muted-foreground text-xs">{typeLabel}</span>
       </span>
     </button>
@@ -167,10 +169,16 @@ export function TagSelector({
       filteredAllTags = [];
 
       Object.keys(grouped).forEach((type) => {
+        const typeLabel = t(`tagSelector.type.${type}`, {
+          defaultValue: type,
+        }).toLowerCase();
+        // What the list shows is searchable as well as what Core stores.
         const filteredTags = grouped[type]!.filter(
           (tag) =>
             tag.tag.toLowerCase().includes(query) ||
-            tag.type.toLowerCase().includes(query),
+            libraryTagDisplayLabel(tag, t).toLowerCase().includes(query) ||
+            tag.type.toLowerCase().includes(query) ||
+            typeLabel.includes(query),
         );
 
         if (filteredTags.length > 0) {
@@ -185,7 +193,7 @@ export function TagSelector({
       types: types.filter((type) => (filteredGrouped[type]?.length ?? 0) > 0),
       allTags: filteredAllTags,
     };
-  }, [tagsData, debouncedSearchQuery]);
+  }, [tagsData, debouncedSearchQuery, t]);
 
   // Handle tag selection
   const handleTagSelect = useCallback(
@@ -199,10 +207,11 @@ export function TagSelector({
       onSelect(newSelection);
 
       // Announce the state change
+      const name = libraryTagDisplayLabel(tag, t);
       if (wasSelected) {
-        announce(t("tagSelector.deselected", { name: tag.tag }));
+        announce(t("tagSelector.deselected", { name }));
       } else {
-        announce(t("tagSelector.selected", { name: tag.tag }));
+        announce(t("tagSelector.selected", { name }));
       }
     },
     [selectedTags, onSelect, announce, t],
@@ -462,7 +471,7 @@ export function TagSelector({
                           type="button"
                           role="checkbox"
                           aria-checked={isSelected}
-                          aria-label={tag.tag}
+                          aria-label={libraryTagDisplayLabel(tag, t)}
                         >
                           <SelectionIndicator
                             selected={isSelected}
@@ -472,7 +481,7 @@ export function TagSelector({
                             className="text-foreground min-w-0 text-sm font-medium"
                             aria-hidden="true"
                           >
-                            {tag.tag}
+                            {libraryTagDisplayLabel(tag, t)}
                           </span>
                         </button>
                       );

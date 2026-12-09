@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
+import { platformDisplayName } from "@/lib/platformNames";
 import {
   useConnection,
   useDeviceConnectionActions,
@@ -190,7 +191,7 @@ export function DeviceDetail() {
     const sameName = (otherNameCounts.get(name) ?? 0) > 1;
     const sameRow = (otherRowCounts.get(`${name}\n${distinction}`) ?? 0) > 1;
     return [
-      other.platform,
+      other.platform && platformDisplayName(other.platform),
       sameName && distinction !== name ? distinction : undefined,
       sameRow ? lastConnectedOf(other) : undefined,
     ]
@@ -333,7 +334,9 @@ export function DeviceDetail() {
           )}
           {record.platform && (
             <p>
-              {t("settings.deviceDetail.platform", { value: record.platform })}
+              {t("settings.deviceDetail.platform", {
+                value: platformDisplayName(record.platform),
+              })}
             </p>
           )}
           {record.version && (

@@ -115,4 +115,47 @@ describe("TextInput", () => {
       mockOnKeyUp.mock.calls[mockOnKeyUp.mock.calls.length - 1]![0];
     expect(lastCall.key).toBe("Enter");
   });
+  it("should keep focus in the field after clearing it", async () => {
+    const user = userEvent.setup();
+    render(
+      <TextInput
+        value="snes"
+        setValue={vi.fn()}
+        clearable
+        aria-label="Search"
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "clearSearch" }));
+
+    expect(screen.getByRole("textbox", { name: "Search" })).toHaveFocus();
+  });
+
+  it("should turn off capitals and corrections for literal values", () => {
+    render(<TextInput value="" literal aria-label="Pattern" />);
+
+    const input = screen.getByRole("textbox", { name: "Pattern" });
+    expect(input).toHaveAttribute("autocapitalize", "off");
+    expect(input).toHaveAttribute("autocorrect", "off");
+    expect(input).toHaveAttribute("spellcheck", "false");
+  });
+  it("should save with the keyboard's Enter key in a field that has Save", async () => {
+    const mockSaveValue = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <TextInput
+        label="Device name"
+        value="initial"
+        saveValue={mockSaveValue}
+      />,
+    );
+
+    const input = screen.getByRole("textbox", { name: "Device name" });
+    await user.keyboard("{Enter}");
+    await user.clear(input);
+    await user.type(input, "MiSTer{Enter}");
+
+    expect(mockSaveValue).toHaveBeenCalledExactlyOnceWith("MiSTer");
+    expect(screen.getByRole("button", { name: "save" })).toBeDisabled();
+  });
 });

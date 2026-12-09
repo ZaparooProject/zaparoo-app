@@ -1,5 +1,11 @@
 /* eslint-disable react-hooks/refs -- False positive: linter incorrectly flags all props as refs when component has a ref prop */
-import React, { KeyboardEventHandler, useEffect, useState, useId } from "react";
+import React, {
+  KeyboardEventHandler,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import classNames from "classnames";
 import { useTranslation } from "react-i18next";
 import { useHaptics } from "@/hooks/useHaptics";
@@ -40,6 +46,11 @@ export function TextInput(props: {
   /** Error message to display below the input */
   error?: string;
   autoComplete?: string;
+  /**
+   * For values that are typed exactly (IDs, paths, patterns, addresses): no
+   * automatic capitals, corrections or spell check from the phone keyboard.
+   */
+  literal?: boolean;
 }) {
   const { t } = useTranslation();
   const inputId = useId();
@@ -47,11 +58,29 @@ export function TextInput(props: {
   const [value, setValue] = useState(props.value);
   const [modified, setModified] = useState(false);
   const { impact } = useHaptics();
+  const localInputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = props.ref ?? localInputRef;
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Keep the editable value synchronized with controlled prop updates.
     setValue(props.value);
   }, [props.value]);
+
+  const save = () => {
+    if (
+      !modified ||
+      props.disabled ||
+      props.readOnly ||
+      props.saveDisabled ||
+      value === undefined ||
+      props.saveValue === undefined
+    ) {
+      return;
+    }
+
+    props.saveValue(value);
+    setModified(false);
+  };
 
   let type = props.type;
   if (!type) {
@@ -71,7 +100,7 @@ export function TextInput(props: {
         <div className="relative min-w-0 flex-1">
           <input
             id={inputId}
-            ref={props.ref}
+            ref={inputRef}
             type={type}
             inputMode={props.inputMode}
             maxLength={props.maxLength}
@@ -105,6 +134,9 @@ export function TextInput(props: {
             placeholder={props.placeholder}
             value={value}
             autoComplete={props.autoComplete}
+            autoCapitalize={props.literal ? "off" : undefined}
+            autoCorrect={props.literal ? "off" : undefined}
+            spellCheck={props.literal ? false : undefined}
             onChange={(e) => {
               setValue(e.target.value);
               setModified(true);
@@ -113,7 +145,20 @@ export function TextInput(props: {
                 props.setValue(e.target.value);
               }
             }}
-            onKeyDown={props.onKeyDown}
+            enterKeyHint={hasSaveAction ? "done" : undefined}
+            onKeyDown={(event) => {
+              props.onKeyDown?.(event);
+              // The keyboard's Enter saves a field that has its own Save.
+              if (
+                hasSaveAction &&
+                event.key === "Enter" &&
+                !event.nativeEvent.isComposing &&
+                !event.defaultPrevented
+              ) {
+                event.preventDefault();
+                save();
+              }
+            }}
             onKeyUp={props.onKeyUp}
           />
           {props.clearable &&
@@ -133,6 +178,9 @@ export function TextInput(props: {
                   if (props.setValue) {
                     props.setValue("");
                   }
+                  // The button unmounts once the value is empty; keep the
+                  // caret (and the phone keyboard) in the field.
+                  inputRef.current?.focus();
                 }}
                 aria-label={t("clearSearch")}
               >
@@ -147,20 +195,7 @@ export function TextInput(props: {
             aria-label={t("save")}
             shape="square"
             className="size-12"
-            onClick={() => {
-              if (
-                props.disabled ||
-                props.readOnly ||
-                props.saveDisabled ||
-                value === undefined ||
-                props.saveValue === undefined
-              ) {
-                return;
-              }
-
-              props.saveValue(value);
-              setModified(false);
-            }}
+            onClick={save}
           />
         )}
       </div>

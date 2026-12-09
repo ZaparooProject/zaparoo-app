@@ -15,6 +15,7 @@ import {
   serializeZapScript,
   type ZapParseResult,
   type ZapStep,
+  zapScriptMissingValue,
 } from "@/lib/zapscript/script";
 import { Button } from "@/components/wui/Button.tsx";
 import { EmptyState } from "@/components/wui/EmptyState";
@@ -229,6 +230,8 @@ export function ZapScriptInput(props: {
             value={props.value}
             autoCapitalize="off"
             autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
             disabled={disabled}
             onChange={(e) => {
               props.setValue(e.target.value);
@@ -323,7 +326,11 @@ export function ZapScriptInput(props: {
                 });
               }}
               variant="outline"
-              disabled={props.value === "" || (!connected && !runsLocally)}
+              disabled={
+                props.value === "" ||
+                zapScriptMissingValue(props.value) ||
+                (!connected && !runsLocally)
+              }
               aria-label={t("create.custom.runZapScript")}
               label={t("create.custom.run")}
             />

@@ -20,7 +20,7 @@ describe("StopConfirmModal", () => {
       render(<StopConfirmModal {...defaultProps} isOpen={true} />);
 
       // Assert - SlideModal renders title twice (mobile + desktop)
-      const titles = screen.getAllByText("create.nfc.confirm");
+      const titles = screen.getAllByText("scan.stopPlayingConfirmTitle");
       expect(titles.length).toBeGreaterThan(0);
     });
 
@@ -49,7 +49,9 @@ describe("StopConfirmModal", () => {
       expect(
         screen.getByRole("button", { name: "nav.cancel" }),
       ).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "yes" })).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "scan.stopConfirm" }),
+      ).toBeInTheDocument();
     });
   });
 
@@ -67,14 +69,16 @@ describe("StopConfirmModal", () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
 
-    it("should call onConfirm when yes button clicked", async () => {
+    it("should call onConfirm when the stop button is clicked", async () => {
       // Arrange
       const user = userEvent.setup();
       const onConfirm = vi.fn();
       render(<StopConfirmModal {...defaultProps} onConfirm={onConfirm} />);
 
       // Act
-      await user.click(screen.getByRole("button", { name: "yes" }));
+      await user.click(
+        screen.getByRole("button", { name: "scan.stopConfirm" }),
+      );
 
       // Assert
       expect(onConfirm).toHaveBeenCalledTimes(1);

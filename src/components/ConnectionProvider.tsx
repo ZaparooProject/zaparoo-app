@@ -800,6 +800,42 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
             break;
           }
 
+          case Notification.MediaPlayback: {
+            // Play, pause and progress of audio Core plays itself, for the
+            // media already shown in that slot.
+            const params = notification.params;
+            if (!isNotificationParams(params)) break;
+            const slot = getMediaSlot(params.slot);
+            if (!slot) break;
+            const state = useStatusStore.getState();
+            const current =
+              slot === "primary" ? state.playing : state.backgroundPlaying;
+            if (!current.mediaPath || params.mediaPath !== current.mediaPath) {
+              break;
+            }
+            const next = { ...current };
+            if (
+              params.playbackState === "playing" ||
+              params.playbackState === "paused" ||
+              params.playbackState === "stopped"
+            ) {
+              next.playbackState = params.playbackState;
+            }
+            for (const key of ["positionMs", "durationMs"] as const) {
+              const value = params[key];
+              if (
+                typeof value === "number" &&
+                Number.isFinite(value) &&
+                value >= 0
+              ) {
+                next[key] = value;
+              }
+            }
+            if (slot === "primary") setPlaying(next);
+            else setBackgroundPlaying(next);
+            break;
+          }
+
           case Notification.PlaylistsChanged: {
             const playlists = parsePlaylistsChanged(notification.params);
             if (!playlists) {
@@ -869,7 +905,30 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
               break;
             }
 
-            applyGamesIndexState(params);
+            // Core announces an index pausing or slowing for gameplay with only
+            // those flags set. Read as is, its unset `exists` would hide the
+            // media database until the next full status arrives.
+            const current = useStatusStore.getState().gamesIndex;
+            const pauseUpdateOnly =
+              params.indexing &&
+              !params.exists &&
+              params.totalSteps === undefined &&
+              params.currentStep === undefined &&
+              params.currentStepDisplay === undefined &&
+              params.totalFiles === undefined &&
+              params.totalMedia === undefined &&
+              params.systemsCompleted === undefined &&
+              params.systemsTotal === undefined;
+            applyGamesIndexState(
+              pauseUpdateOnly
+                ? {
+                    ...current,
+                    indexing: true,
+                    paused: params.paused,
+                    throttled: params.throttled,
+                  }
+                : params,
+            );
             if (params.indexing) {
               cancelMediaIndexReconciliation();
               scheduleMediaIndexReconciliation();
@@ -1114,6 +1173,8 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
       refreshMediaState,
       applyGamesIndexState,
       cancelMediaIndexReconciliation,
+      setPlaying,
+      setBackgroundPlaying,
       cancelPlaylistSettle,
       cancelSlotReconciliation,
       scheduleMediaIndexReconciliation,

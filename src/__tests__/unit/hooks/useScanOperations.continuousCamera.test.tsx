@@ -50,6 +50,7 @@ describe("useScanOperations continuous camera", () => {
     verifyError: null,
     getVerifyError: vi.fn(() => null),
     retapRequired: false,
+    method: null,
   };
 
   const props = {

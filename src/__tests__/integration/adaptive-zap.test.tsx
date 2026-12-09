@@ -593,8 +593,10 @@ describe("Adaptive Zap", () => {
     );
     await user.click(
       within(
-        await screen.findByRole("dialog", { name: "create.nfc.confirm" }),
-      ).getByRole("button", { name: "yes" }),
+        await screen.findByRole("dialog", {
+          name: "scan.stopBackgroundConfirmTitle",
+        }),
+      ).getByRole("button", { name: "scan.stopConfirm" }),
     );
     await waitFor(() =>
       expect(CoreAPI.mediaControl).toHaveBeenCalledWith({
@@ -821,6 +823,20 @@ describe("Adaptive Zap", () => {
       ).toBeInTheDocument();
     });
 
+    it("should keep the built-in phone order when the editor is closed unchanged", async () => {
+      responsiveWindow(390);
+      const user = userEvent.setup();
+      await renderZap();
+      await user.click(
+        screen.getByRole("button", { name: "zapLayout.customise" }),
+      );
+      await user.click(screen.getByRole("button", { name: "zapLayout.done" }));
+
+      expect(
+        usePreferencesStore.getState().zapLayouts[activeKey()],
+      ).toBeUndefined();
+    });
+
     it("should move a widget with its arrows, across places at the ends", async () => {
       responsiveWindow(390);
       const user = userEvent.setup();
@@ -829,13 +845,13 @@ describe("Adaptive Zap", () => {
         screen.getByRole("button", { name: "zapLayout.customise" }),
       );
 
-      for (let step = 0; step < 2; step += 1) {
-        await user.click(
-          within(frameOf("nowPlaying")).getByRole("button", {
-            name: "zapLayout.moveDown",
-          }),
-        );
-      }
+      // A phone's editor starts from the order the page shows: scan first, so
+      // Now playing is already last in its column.
+      await user.click(
+        within(frameOf("nowPlaying")).getByRole("button", {
+          name: "zapLayout.moveDown",
+        }),
+      );
       await user.click(screen.getByRole("button", { name: "zapLayout.done" }));
 
       expect(
@@ -1408,12 +1424,12 @@ describe("Adaptive Zap", () => {
     await user.click(
       screen.getByRole("button", { name: "scan.stopPlayingButton" }),
     );
-    await screen.findByRole("dialog", { name: "create.nfc.confirm" });
+    await screen.findByRole("dialog", { name: "scan.stopPlayingConfirmTitle" });
     await act(async () => {
       await seedActiveDevice({ address: "192.168.1.101" });
     });
     expect(
-      screen.queryByRole("dialog", { name: "create.nfc.confirm" }),
+      screen.queryByRole("dialog", { name: "scan.stopPlayingConfirmTitle" }),
     ).not.toBeInTheDocument();
     expect(CoreAPI.run).not.toHaveBeenCalled();
   });

@@ -584,7 +584,7 @@ describe("Settings Device Detail Route", () => {
           .getAllByRole("button")
           .map((row) => row.textContent)
           .filter((text) => text !== ""),
-      ).toEqual(["10.0.0.3mister", "Older", "settings.bluetoothScan.unnamed"]);
+      ).toEqual(["10.0.0.3MiSTer", "Older", "settings.bluetoothScan.unnamed"]);
       expect(
         screen.queryByRole("button", {
           name: "settings.deviceCombine.confirm",
@@ -631,7 +631,7 @@ describe("Settings Device Detail Route", () => {
           .map((row) => row.textContent)
           .filter((text) => text !== ""),
       ).toEqual([
-        "MiSTermister · 10.0.0.2",
+        "MiSTerMiSTer · 10.0.0.2",
         "MiSTersettings.bluetoothScan.viaBluetooth",
         "Deck",
       ]);

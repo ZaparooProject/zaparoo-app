@@ -10,6 +10,7 @@ import { useHaptics } from "@/hooks/useHaptics";
 import { SlideModalContext } from "@/hooks/useSlideModalManager";
 import {
   isRandomLaunchScript,
+  shakeLaunchScript,
   useShakeSheetStore,
 } from "@/lib/shakeSheetStore";
 
@@ -118,7 +119,9 @@ export function useShakeDetection({
               return;
             }
 
-            const zapscript = usePreferencesStore.getState().shakeZapscript;
+            const { shakeMode, shakeZapscript } =
+              usePreferencesStore.getState();
+            const zapscript = shakeLaunchScript(shakeMode, shakeZapscript);
             if (!zapscript) {
               logger.log("Shake detected, but no zapscript configured");
               return;

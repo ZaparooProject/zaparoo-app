@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@tanstack/react-router";
 import { KeyRoundIcon, RefreshCwIcon } from "lucide-react";
+import { platformDisplayName } from "@/lib/platformNames";
 import { DeviceRow } from "@/components/DeviceRow";
 import { ActiveDeviceStatus } from "@/components/home/ActiveDeviceStatus";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
@@ -347,7 +348,7 @@ export function useDeviceConnectionFlow({
       entry: row.entry,
       name: row.name,
       detail: [
-        row.platform,
+        row.platform && platformDisplayName(row.platform),
         (nameCounts.get(row.name) ?? 0) > 1 && row.distinction !== row.name
           ? row.distinction
           : undefined,
@@ -581,6 +582,7 @@ export function useDeviceConnectionFlow({
             }}
             inputMode="url"
             autoComplete="off"
+            literal
             error={addressError}
             // Escape leaves the address entry first; a sheet around it stays
             // open for the next Escape.

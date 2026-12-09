@@ -11,12 +11,14 @@ import { useTranslation } from "react-i18next";
 import { GamepadDirectionalIcon, PencilIcon } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { Nfc } from "@capawesome-team/capacitor-nfc";
+import { scanHistory } from "@/lib/scanHistory";
 import { logger } from "@/lib/logger";
 import {
   isReaderActivityOpen,
   useNfcWriter,
   WriteMethod,
 } from "@/lib/writeNfcHook.tsx";
+import { holdTagLabelKey } from "@/lib/writeMethod";
 import { useProPurchase } from "@/components/ProPurchase.tsx";
 import { ReaderActivityControl } from "@/components/ReaderActivityControl";
 import { useAnnouncer } from "@/components/A11yAnnouncer";
@@ -207,7 +209,7 @@ export function Index({
 
   const history = useQuery({
     queryKey: ["history", deviceKey],
-    queryFn: () => CoreAPI.history(),
+    queryFn: async () => scanHistory(await CoreAPI.history()),
     enabled: historyOpen && connected && Boolean(deviceKey),
     // Reopening the enabled query refreshes scans without an effect refetch loop.
     staleTime: 0,
@@ -332,9 +334,9 @@ export function Index({
       deviceKey,
       layout:
         usePreferencesStore.getState().zapLayouts[deviceKey] ??
-        defaultZapLayout(),
+        defaultZapLayout(!wide),
     });
-  }, [deviceKey]);
+  }, [deviceKey, wide]);
   // A request to open the editor is taken once, after saved preferences and the
   // active device are known so the draft starts from the saved arrangement.
   const preferencesHydrated = usePreferencesStore(
@@ -355,7 +357,7 @@ export function Index({
   }, [arrivalHandled, onCustomiseHandled]);
   const finishCustomising = () => {
     if (draft) {
-      setZapLayout(deviceKey, isDefaultZapLayout(draft) ? null : draft);
+      setZapLayout(deviceKey, isDefaultZapLayout(draft, !wide) ? null : draft);
     }
     setDraft(null);
   };
@@ -416,7 +418,7 @@ export function Index({
               activeLabel={
                 nfcWriter.retapRequired
                   ? t("spinner.retapTag")
-                  : t("spinner.holdTagReader")
+                  : t(holdTagLabelKey(nfcWriter.method))
               }
               errorMessage={
                 nfcWriter.verifyError
@@ -555,9 +557,7 @@ export function Index({
       : ids.map(renderWidget);
   const mainIds: ZapWidgetId[] = customLayout
     ? layout.places.main
-    : wide
-      ? ["nowPlaying", "scan"]
-      : ["scan", "nowPlaying"];
+    : defaultZapLayout(!wide).places.main;
 
   // Why a widget would show nothing right now, so an empty frame in the
   // editor is not mistaken for a broken one.
@@ -608,7 +608,7 @@ export function Index({
           <ZapLayoutEditor
             layout={draft}
             onChange={setDraft}
-            onReset={() => setDraft(defaultZapLayout())}
+            onReset={() => setDraft(defaultZapLayout(!wide))}
             onCancel={() => setDraft(null)}
             onDone={finishCustomising}
             notes={widgetNotes}
@@ -697,6 +697,11 @@ export function Index({
         isOpen={stopping !== null}
         onClose={() => stopping?.cancelStop()}
         onConfirm={() => stopping?.confirmStop()}
+        title={
+          background.stopPending
+            ? t("scan.stopBackgroundConfirmTitle")
+            : undefined
+        }
         description={
           background.stopPending ? t("stopBackgroundMedia") : undefined
         }
