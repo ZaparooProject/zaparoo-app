@@ -113,6 +113,67 @@ describe("Library image scheduler", () => {
     }
   });
 
+  it.each(["2.17.0", "2.25.0", "4f78be36a-dev"])(
+    "should not space thumbnail starts on Core %s",
+    async (coreVersion) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(1000);
+      useStatusStore.setState({ coreVersion });
+      const imageSpy = vi
+        .spyOn(CoreAPI, "mediaImage")
+        .mockResolvedValue(IMAGE_RESPONSE);
+
+      try {
+        const first = requestLibraryImage(entry(1), "SNES", {
+          maxSize: 128,
+          priority: "thumbnail",
+        });
+        const second = requestLibraryImage(entry(2), "SNES", {
+          maxSize: 128,
+          priority: "thumbnail",
+        });
+
+        await vi.advanceTimersByTimeAsync(0);
+        expect(imageSpy).toHaveBeenCalledTimes(2);
+        await Promise.all([first, second]);
+      } finally {
+        useStatusStore.setState({ coreVersion: null });
+        clearQueuedLibraryImages();
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("should space thumbnail starts on Core before 2.17.0", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    useStatusStore.setState({ coreVersion: "2.16.0" });
+    const imageSpy = vi
+      .spyOn(CoreAPI, "mediaImage")
+      .mockResolvedValue(IMAGE_RESPONSE);
+
+    try {
+      const first = requestLibraryImage(entry(1), "SNES", {
+        maxSize: 128,
+        priority: "thumbnail",
+      });
+      const second = requestLibraryImage(entry(2), "SNES", {
+        maxSize: 128,
+        priority: "thumbnail",
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(imageSpy).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(800);
+      expect(imageSpy).toHaveBeenCalledTimes(2);
+      await Promise.all([first, second]);
+    } finally {
+      useStatusStore.setState({ coreVersion: null });
+      clearQueuedLibraryImages();
+      vi.useRealTimers();
+    }
+  });
+
   it("should let detail images bypass thumbnail pacing", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(1000);
