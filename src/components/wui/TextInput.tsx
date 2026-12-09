@@ -66,6 +66,22 @@ export function TextInput(props: {
     setValue(props.value);
   }, [props.value]);
 
+  const save = () => {
+    if (
+      !modified ||
+      props.disabled ||
+      props.readOnly ||
+      props.saveDisabled ||
+      value === undefined ||
+      props.saveValue === undefined
+    ) {
+      return;
+    }
+
+    props.saveValue(value);
+    setModified(false);
+  };
+
   let type = props.type;
   if (!type) {
     type = "text";
@@ -129,7 +145,20 @@ export function TextInput(props: {
                 props.setValue(e.target.value);
               }
             }}
-            onKeyDown={props.onKeyDown}
+            enterKeyHint={hasSaveAction ? "done" : undefined}
+            onKeyDown={(event) => {
+              props.onKeyDown?.(event);
+              // The keyboard's Enter saves a field that has its own Save.
+              if (
+                hasSaveAction &&
+                event.key === "Enter" &&
+                !event.nativeEvent.isComposing &&
+                !event.defaultPrevented
+              ) {
+                event.preventDefault();
+                save();
+              }
+            }}
             onKeyUp={props.onKeyUp}
           />
           {props.clearable &&
@@ -166,20 +195,7 @@ export function TextInput(props: {
             aria-label={t("save")}
             shape="square"
             className="size-12"
-            onClick={() => {
-              if (
-                props.disabled ||
-                props.readOnly ||
-                props.saveDisabled ||
-                value === undefined ||
-                props.saveValue === undefined
-              ) {
-                return;
-              }
-
-              props.saveValue(value);
-              setModified(false);
-            }}
+            onClick={save}
           />
         )}
       </div>

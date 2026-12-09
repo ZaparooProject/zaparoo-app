@@ -139,4 +139,23 @@ describe("TextInput", () => {
     expect(input).toHaveAttribute("autocorrect", "off");
     expect(input).toHaveAttribute("spellcheck", "false");
   });
+  it("should save with the keyboard's Enter key in a field that has Save", async () => {
+    const mockSaveValue = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <TextInput
+        label="Device name"
+        value="initial"
+        saveValue={mockSaveValue}
+      />,
+    );
+
+    const input = screen.getByRole("textbox", { name: "Device name" });
+    await user.keyboard("{Enter}");
+    await user.clear(input);
+    await user.type(input, "MiSTer{Enter}");
+
+    expect(mockSaveValue).toHaveBeenCalledExactlyOnceWith("MiSTer");
+    expect(screen.getByRole("button", { name: "save" })).toBeDisabled();
+  });
 });
