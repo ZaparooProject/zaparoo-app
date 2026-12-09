@@ -561,11 +561,13 @@ describe("Library system browser", () => {
     render(<LibrarySystem />);
 
     expect(
-      await screen.findByRole("heading", { name: "SNES Games" }),
-    ).toBeInTheDocument();
-    expect(
       await screen.findByRole("button", { name: /Super Game/ }),
     ).toBeInTheDocument();
+    // The opened root stands for the system, so it keeps the system's name.
+    expect(screen.getByRole("heading", { name: "SNES" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "SNES Games" }),
+    ).not.toBeInTheDocument();
   });
 
   it("should show normalized MiSTer folder names", async () => {
@@ -576,17 +578,23 @@ describe("Library system browser", () => {
       path: "/media/fat/_Arcade.zip",
       type: "root",
     });
+    const otherRoot = mediaEntry({
+      mediaId: undefined,
+      name: "games",
+      path: "/media/usb0/games",
+      type: "root",
+    });
     vi.spyOn(CoreAPI, "mediaBrowse").mockImplementation(
       async (params: MediaBrowseParams) =>
         params.path
           ? browseResult(params.path, [mediaEntry()])
-          : browseResult("", [root]),
+          : browseResult("", [root, otherRoot]),
     );
 
     render(<LibrarySystem />);
 
     expect(
-      await screen.findByRole("heading", { name: "Arcade" }),
+      await screen.findByRole("button", { name: /^Arcade/ }),
     ).toBeInTheDocument();
   });
 
@@ -668,7 +676,7 @@ describe("Library system browser", () => {
     render(<LibrarySystem />);
 
     expect(
-      await screen.findByRole("heading", { name: "CPS2" }),
+      await screen.findByRole("heading", { name: "SNES" }),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(browseSpy).toHaveBeenCalledWith(
@@ -707,7 +715,7 @@ describe("Library system browser", () => {
 
     render(<LibrarySystem />);
     expect(
-      await screen.findByRole("heading", { name: "Games" }),
+      await screen.findByRole("button", { name: /Super Game/ }),
     ).toBeInTheDocument();
     const scrollContainer = document.querySelector(
       '[data-scroll-restoration-id="page-scroll"]',
@@ -740,7 +748,7 @@ describe("Library system browser", () => {
     await user.click(screen.getByRole("button", { name: "nav.back" }));
 
     expect(
-      await screen.findByRole("heading", { name: "Games" }),
+      await screen.findByRole("heading", { name: "SNES" }),
     ).toBeInTheDocument();
     expect(
       document.querySelector('[data-scroll-restoration-id="page-scroll"]'),
@@ -789,7 +797,7 @@ describe("Library system browser", () => {
     const user = userEvent.setup();
 
     render(<LibrarySystem />);
-    await screen.findByRole("heading", { name: "Games" });
+    await screen.findByRole("button", { name: /Super Game/ });
     await user.click(
       screen.getByRole("button", { name: "library.optionsTitle" }),
     );
@@ -814,7 +822,7 @@ describe("Library system browser", () => {
         expect.any(AbortSignal),
       ),
     );
-    expect(screen.getByRole("heading", { name: "Games" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "SNES" })).toBeInTheDocument();
     expect(screen.getByLabelText("library.activeOptions")).toHaveTextContent(
       "library.sortFilenameDesc",
     );

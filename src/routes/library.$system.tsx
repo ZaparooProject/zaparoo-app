@@ -201,7 +201,11 @@ export function LibrarySystem() {
     LOCAL_SYSTEMS[systemId as LocalSystemId]?.name ??
     systemId;
   const systemName = useSystemName(systemId, coreSystemName);
-  const heading = levels.at(-1)?.name ?? systemName;
+  // A root folder opened on the user's behalf stands for the system, so it
+  // carries the system's name rather than the folder's.
+  const levelName = (index: number) =>
+    index === 0 && autoEnteredRoot ? systemName : levels[index]!.name;
+  const heading = levels.length > 0 ? levelName(levels.length - 1) : systemName;
   const pageHeading = searchOpen ? t("library.searchTitle") : heading;
   const headingRef = usePageHeadingFocus<HTMLHeadingElement>(pageHeading);
   const browse = useLibraryBrowse({
@@ -492,8 +496,8 @@ export function LibrarySystem() {
             : []),
           ...levels
             .slice(0, searchOpen ? undefined : -1)
-            .map((level, index) => ({
-              label: level.name,
+            .map((_level, index) => ({
+              label: levelName(index),
               onClick: () => {
                 clearBrowseActions();
                 if (searchOpen) closeSearch();
