@@ -23,6 +23,7 @@ import { usePreferencesStore } from "@/lib/preferencesStore";
 import { useShakeDetection } from "@/hooks/useShakeDetection";
 import { ShakeSheet } from "@/components/ShakeSheet";
 import { useLaunchFeedbackHaptics } from "@/hooks/useLaunchFeedbackHaptics";
+import { useSoftKeyboardOpen } from "@/hooks/useSoftKeyboardOpen";
 import {
   appBackDestination,
   appBackNavigationOptions,
@@ -92,7 +93,12 @@ function AdaptiveRootLayout() {
   const statusRef = useRef<HTMLDivElement>(null);
   // Phone: the whole footer (status strip plus dock, including the bottom
   // inset). Wider layouts have no dock, so only the status strip remains.
-  const [footerHeight, setFooterHeight] = useState(64);
+  const [measuredFooterHeight, setFooterHeight] = useState(64);
+  // On a phone the dock would ride up on top of the on-screen keyboard and
+  // crowd the field being typed in, so it steps aside while typing.
+  const keyboardOpen = useSoftKeyboardOpen();
+  const footerHidden = keyboardOpen && !wide;
+  const footerHeight = footerHidden ? 0 : measuredFooterHeight;
 
   useLayoutEffect(() => {
     const footer = footerRef.current;
@@ -181,6 +187,7 @@ function AdaptiveRootLayout() {
       <footer
         ref={footerRef}
         className="app-primary-chrome pointer-events-none fixed inset-x-0 bottom-0 z-30"
+        hidden={footerHidden}
       >
         <div ref={statusRef} className="app-connection-status">
           <ConnectionStatusBar />
