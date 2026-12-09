@@ -191,7 +191,8 @@ const MEDIA_TRANSITION_GRACE_MS = 250;
 const MEDIA_INDEX_RECONCILE_MS = 2000;
 // Core ends a playlist when something outside it launches, but only once the
 // launch lands, which on MiSTer is about 2s after media.started. Core before
-// 2.22 sends no notification for that, so the playlist is read again later.
+// 2.22 sends no notification for that, so after media.started or
+// media.stopped in a slot with a playlist, the playlist is read again later.
 const PLAYLIST_SETTLE_MS = 4000;
 const LEGACY_CLIENT_ACCESS = {
   paired: false,
@@ -250,8 +251,8 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
   const playlistSettleTimers = useRef<
     Record<MediaSlot, ReturnType<typeof setTimeout> | null>
   >({ primary: null, background: null });
-  // Set once the connected Core sends playlists.changed (2.22+), which makes
-  // the delayed playlist read unnecessary.
+  // Set once the connected Core sends a valid playlists.changed (2.22+),
+  // which makes the delayed playlist read unnecessary.
   const playlistsChangedSeen = useRef(false);
   const mediaIndexReconcileTimer = useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -505,11 +506,15 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
   );
 
   const applyMediaState = useCallback(
-    (response: MediaResponse) => {
+    (response: MediaResponse, readPlaylistsRevision: number) => {
       setPlaying(getPlayingForSlot(response, "primary") ?? emptyPlaying());
       setBackgroundPlaying(
         getPlayingForSlot(response, "background") ?? emptyPlaying(),
       );
+      // A read that started before newer playlist news may describe playlists
+      // Core has since changed.
+      if (readPlaylistsRevision !== useStatusStore.getState().playlistsRevision)
+        return;
       setPlaylist(
         "primary",
         findPlaylistForSlot(response.playlists, "primary"),
@@ -525,6 +530,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
   const refreshMediaState = useCallback(
     (stoppedSlot?: MediaSlot) => {
       const requestToken = ++mediaStateRequestToken.current;
+      const readPlaylistsRevision = useStatusStore.getState().playlistsRevision;
       void CoreAPI.media()
         .then((response) => {
           if (
@@ -533,7 +539,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
           ) {
             return;
           }
-          applyMediaState(response);
+          applyMediaState(response, readPlaylistsRevision);
         })
         .catch((error) => {
           if (requestToken !== mediaStateRequestToken.current) {
@@ -802,6 +808,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
               break;
             }
             playlistsChangedSeen.current = true;
+            useStatusStore.getState().markPlaylistsChanged();
             cancelPlaylistSettle("primary");
             cancelPlaylistSettle("background");
             setPlaylist("primary", findPlaylistForSlot(playlists, "primary"));
@@ -1301,6 +1308,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     const fetchMediaState = (retryDelayMs: number) => {
       const scheduledFor = currentConnectionId.current;
       const requestToken = ++mediaStateRequestToken.current;
+      const readPlaylistsRevision = useStatusStore.getState().playlistsRevision;
       CoreAPI.media()
         .then((v) => {
           if (requestToken !== mediaStateRequestToken.current) {
@@ -1333,7 +1341,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
             } else {
               cancelMediaIndexReconciliation();
             }
-            applyMediaState(v);
+            applyMediaState(v, readPlaylistsRevision);
           } catch (e) {
             logger.error("Error processing media data:", e);
             toast.error(t("error", { msg: "Failed to process media data" }));

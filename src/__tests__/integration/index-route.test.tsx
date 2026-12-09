@@ -1323,6 +1323,48 @@ describe("Index Route Integration", () => {
       expect(mockShowRateLimitedErrorToast).not.toHaveBeenCalled();
     });
 
+    it("should keep a playlist update Core sent while its re-read was in flight", async () => {
+      const user = userEvent.setup();
+      seedPrimaryPlaylist();
+      const staleRead = {
+        database: { exists: true, indexing: false },
+        active: [],
+        playlists: [useStatusStore.getState().playlists.primary!],
+      };
+      let resolveMedia!: (value: typeof staleRead) => void;
+      vi.mocked(CoreAPI.run).mockRejectedValueOnce(new Error("run failed"));
+      vi.mocked(CoreAPI.media).mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveMedia = resolve;
+        }),
+      );
+
+      render(
+        <TestWrapper>
+          <Index />
+        </TestWrapper>,
+      );
+      await user.click(
+        screen.getByRole("button", { name: "scan.playlistNext" }),
+      );
+      await waitFor(() => {
+        expect(CoreAPI.media).toHaveBeenCalled();
+      });
+
+      // playlists.changed reports the playlist ended before the read lands.
+      act(() => {
+        const state = useStatusStore.getState();
+        state.markPlaylistsChanged();
+        state.setPlaylist("primary", null);
+      });
+      await act(async () => {
+        resolveMedia(staleRead);
+      });
+
+      expect(useStatusStore.getState().playlists.primary).toBeNull();
+      expect(mockShowRateLimitedErrorToast).not.toHaveBeenCalled();
+    });
+
     it("should report the failure when the playlist state cannot be re-read", async () => {
       const user = userEvent.setup();
       seedPrimaryPlaylist();

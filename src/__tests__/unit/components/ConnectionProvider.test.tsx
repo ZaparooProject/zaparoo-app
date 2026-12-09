@@ -44,7 +44,12 @@ import {
 import { ConnectionState, useStatusStore } from "@/lib/store";
 import type { TransportState } from "../../../lib/transport/types";
 import type { NotificationRequest } from "@/lib/coreApi";
-import { ClientCapability, InboxSeverity, Notification } from "@/lib/models";
+import {
+  ClientCapability,
+  InboxSeverity,
+  Notification,
+  type MediaResponse,
+} from "@/lib/models";
 import { logger } from "@/lib/logger";
 import { resetToastRateLimiter } from "@/lib/toastUtils";
 import { invalidateLibraryImageCache } from "@/lib/libraryImageCache";
@@ -1894,6 +1899,45 @@ describe("notification processing", () => {
         view.unmount();
         vi.useRealTimers();
       }
+    });
+
+    it("should not restore an ended playlist from a media read that started before playlists.changed", async () => {
+      useStatusStore.setState({
+        playlists: { primary: deckPlaylist, background: null },
+      });
+      let resolveMedia!: (value: MediaResponse) => void;
+      vi.mocked(CoreAPI.media).mockReturnValueOnce(
+        new Promise<MediaResponse>((resolve) => {
+          resolveMedia = resolve;
+        }),
+      );
+      vi.mocked(CoreAPI.processReceived)
+        .mockResolvedValueOnce({
+          method: Notification.MediaStarted,
+          params: outsideLaunch,
+        })
+        .mockResolvedValueOnce({
+          method: Notification.PlaylistsChanged,
+          params: { playlists: [] },
+        });
+
+      renderProvider();
+      await capturedEventHandlers.onMessage!("test-device", {});
+      await capturedEventHandlers.onMessage!("test-device", {});
+      await waitFor(() => {
+        expect(useStatusStore.getState().playlists.primary).toBeNull();
+      });
+
+      await act(async () => {
+        resolveMedia({
+          database: { exists: true, indexing: false },
+          active: [outsideLaunch],
+          playlists: [deckPlaylist],
+        });
+      });
+
+      expect(useStatusStore.getState().playing).toEqual(outsideLaunch);
+      expect(useStatusStore.getState().playlists.primary).toBeNull();
     });
 
     it("should rely on playlists.changed once Core sends it", async () => {

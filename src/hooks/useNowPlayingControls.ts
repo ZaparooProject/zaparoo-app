@@ -82,7 +82,8 @@ export function useNowPlayingControls(
    * Core ends a playlist on its own, for example when something outside it
    * launches, and older Core does not say so. A playlist command that fails
    * is checked against Core's current playlists: if the playlist it was sent
-   * to has ended, the app shows that instead of an error.
+   * to is no longer open, because it ended or another playlist replaced it,
+   * the app shows Core's current playlist state instead of an error.
    */
   const reportPlaylistFailure = (
     target: LiveCoreTarget,
@@ -92,15 +93,23 @@ export function useNowPlayingControls(
     const report = reportFailure(target, action, "scan.playlistControlError");
     return (error: unknown) => {
       if (!controls.isCurrentTarget(target)) return;
+      const readRevision = useStatusStore.getState().playlistsRevision;
       void CoreAPI.media()
         .then((response) => {
           if (!controls.isCurrentTarget(target)) return true;
+          const state = useStatusStore.getState();
+          if (state.playlistsRevision !== readRevision) {
+            // Core reported its playlists while this read was in flight;
+            // that report is newer than this read.
+            return state.playlists[slot]?.id !== playlistID;
+          }
           if (isCancelled(response) || response.playlists === undefined) {
             return false;
           }
           const fresh = findPlaylistForSlot(response.playlists, slot);
           if (!playlistID || fresh?.id === playlistID) return false;
-          if (useStatusStore.getState().playlists[slot]?.id === playlistID) {
+          state.markPlaylistsChanged();
+          if (state.playlists[slot]?.id === playlistID) {
             setPlaylist(slot, fresh);
           }
           logger.log(`Playlist already ended before ${action}`, error);
