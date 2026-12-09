@@ -1472,6 +1472,48 @@ describe("LibraryMediaDetailsModal", () => {
       expect(props.close).not.toHaveBeenCalled();
     });
 
+    it("keeps discs closed while the game is launching", async () => {
+      const user = userEvent.setup();
+      let resolveRun: (() => void) | undefined;
+      vi.spyOn(CoreAPI, "run").mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveRun = resolve;
+          }),
+      );
+      renderModal({ entry: FOLDER, systemId: "PSX" });
+
+      const defaultDisc = await screen.findByRole("button", {
+        name: "library.discDefault",
+      });
+      await user.click(screen.getByRole("button", { name: "library.launch" }));
+
+      await screen.findByRole("button", { name: "library.launching" });
+      expect(defaultDisc).toBeDisabled();
+
+      await act(async () => resolveRun?.());
+      expect(defaultDisc).toBeEnabled();
+    });
+
+    it("offers a retry when the discs cannot be listed", async () => {
+      const user = userEvent.setup();
+      vi.mocked(CoreAPI.mediaBrowse).mockRejectedValueOnce(
+        new Error("browse failed"),
+      );
+      renderModal({ entry: FOLDER, systemId: "PSX" });
+
+      expect(await screen.findByText("library.discsError")).toBeInTheDocument();
+      const retries = screen.getAllByRole("button", {
+        name: "library.tryAgain",
+      });
+      await user.click(retries[retries.length - 1]!);
+
+      expect(
+        await screen.findByRole("heading", { name: "library.discs" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("library.discsError")).not.toBeInTheDocument();
+    });
+
     it("hides the section for media that is not a disc set", async () => {
       renderModal();
 

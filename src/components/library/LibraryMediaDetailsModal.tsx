@@ -513,6 +513,12 @@ export function LibraryMediaDetailsModal(props: {
                             : undefined
                         }
                         variant={launchesByDefault ? "secondary" : "outline"}
+                        // Opening a disc hides this sheet, so wait for its
+                        // launch or write to finish first.
+                        disabled={
+                          launching || preparingWrite || writeActivity.active
+                        }
+                        disabledAppearance="busy"
                         onClick={() => setActiveDisc(disc.entry)}
                       />
                     );
