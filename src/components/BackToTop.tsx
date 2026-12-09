@@ -137,9 +137,13 @@ export function BackToTop({
     const reduceMotion = window.matchMedia?.(
       "(prefers-reduced-motion: reduce)",
     ).matches;
+    // A virtual list corrects its scroll offset as rows it skipped are
+    // measured, and each correction cancels a smooth scroll part way. From
+    // far down the list, jump instead.
+    const far = container.scrollTop > container.clientHeight * 3;
     container.scrollTo({
       top: 0,
-      behavior: reduceMotion ? "auto" : "smooth",
+      behavior: reduceMotion || far ? "auto" : "smooth",
     });
 
     // Pointer users retain their current focus. Keyboard activation moves focus
