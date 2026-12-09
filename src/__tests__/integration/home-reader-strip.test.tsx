@@ -53,6 +53,27 @@ describe("Home reader strip", () => {
     expect(await readerRegion().findByText("PN532 on USB")).toBeVisible();
   });
 
+  it("names the scan mode the way Reader settings does", async () => {
+    vi.spyOn(CoreAPI, "readers").mockResolvedValue({
+      readers: [
+        mockReaderInfo({
+          id: "pn532:/dev/ttyUSB0",
+          readerId: "pn532:/dev/ttyUSB0",
+          info: "PN532 on USB",
+          connected: true,
+          scanMode: "hold",
+        }),
+      ],
+    });
+
+    render(<ReaderStrip connected />);
+
+    expect(
+      await readerRegion().findByText("settings.insertMode"),
+    ).toBeVisible();
+    expect(readerRegion().queryByText("hold")).not.toBeInTheDocument();
+  });
+
   it("marks the reader holding the running media", async () => {
     vi.spyOn(CoreAPI, "readers").mockResolvedValue({
       readers: [
