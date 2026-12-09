@@ -333,9 +333,9 @@ export function Index({
       deviceKey,
       layout:
         usePreferencesStore.getState().zapLayouts[deviceKey] ??
-        defaultZapLayout(),
+        defaultZapLayout(!wide),
     });
-  }, [deviceKey]);
+  }, [deviceKey, wide]);
   // A request to open the editor is taken once, after saved preferences and the
   // active device are known so the draft starts from the saved arrangement.
   const preferencesHydrated = usePreferencesStore(
@@ -356,7 +356,7 @@ export function Index({
   }, [arrivalHandled, onCustomiseHandled]);
   const finishCustomising = () => {
     if (draft) {
-      setZapLayout(deviceKey, isDefaultZapLayout(draft) ? null : draft);
+      setZapLayout(deviceKey, isDefaultZapLayout(draft, !wide) ? null : draft);
     }
     setDraft(null);
   };
@@ -556,9 +556,7 @@ export function Index({
       : ids.map(renderWidget);
   const mainIds: ZapWidgetId[] = customLayout
     ? layout.places.main
-    : wide
-      ? ["nowPlaying", "scan"]
-      : ["scan", "nowPlaying"];
+    : defaultZapLayout(!wide).places.main;
 
   // Why a widget would show nothing right now, so an empty frame in the
   // editor is not mistaken for a broken one.
@@ -609,7 +607,7 @@ export function Index({
           <ZapLayoutEditor
             layout={draft}
             onChange={setDraft}
-            onReset={() => setDraft(defaultZapLayout())}
+            onReset={() => setDraft(defaultZapLayout(!wide))}
             onCancel={() => setDraft(null)}
             onDone={finishCustomising}
             notes={widgetNotes}

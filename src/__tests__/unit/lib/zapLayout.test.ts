@@ -373,3 +373,16 @@ describe("zapLayout", () => {
     expect(zapButtonOf(layout as ZapLayout, "button:toString")).toBeNull();
   });
 });
+
+describe("built-in layout by screen width", () => {
+  it("puts scanning above Now playing on a narrow screen", () => {
+    expect(defaultZapLayout(true).places.main).toEqual(["scan", "nowPlaying"]);
+    expect(defaultZapLayout().places.main).toEqual(["nowPlaying", "scan"]);
+  });
+
+  it("treats the narrow order as the built-in layout only on a narrow screen", () => {
+    expect(isDefaultZapLayout(defaultZapLayout(true), true)).toBe(true);
+    expect(isDefaultZapLayout(defaultZapLayout(true))).toBe(false);
+    expect(isDefaultZapLayout(defaultZapLayout())).toBe(true);
+  });
+});
