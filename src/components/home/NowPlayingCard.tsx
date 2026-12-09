@@ -10,7 +10,7 @@ import { useCoreFeature } from "@/hooks/useCoreFeature";
 import { useHapticPress } from "@/hooks/useHapticPress";
 import { useNowPlayingArtwork } from "@/hooks/useNowPlayingArtwork";
 import { useSystemName } from "@/hooks/useSystemName";
-import { CoreAPI } from "@/lib/coreApi";
+import { CoreAPI, isUnindexedMediaError } from "@/lib/coreApi";
 import { LIBRARY_QUERY_KEYS } from "@/lib/libraryMedia";
 import { filenameFromPath } from "@/lib/path";
 import { usePreferencesStore } from "@/lib/preferencesStore";
@@ -113,6 +113,11 @@ export function NowPlayingCard({
     retry: false,
   });
   const hasDetails = metadataQuery.isSuccess && canLoadMetadata;
+  // Core keeps preferences only for indexed media, so there is nothing to
+  // offer for media it can't find in the media database.
+  const showPreferences =
+    canLoadMetadata &&
+    !(metadataQuery.isError && isUnindexedMediaError(metadataQuery.error));
   const isIdle = displayName === "";
   const sectionLabel = headingLabel ?? t("scan.nowPlayingHeading");
   const isPlaying =
@@ -184,7 +189,7 @@ export function NowPlayingCard({
                   {displaySystemName}
                 </p>
               )}
-              {canLoadMetadata && (
+              {showPreferences && (
                 <NowPlayingPreferences
                   key={`${deviceKey}:${media.systemId}:${media.mediaPath}`}
                   deviceKey={deviceKey}
