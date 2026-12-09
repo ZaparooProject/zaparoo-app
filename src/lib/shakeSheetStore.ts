@@ -82,3 +82,12 @@ export function isRandomLaunchScript(zapscript: string): boolean {
     )
   );
 }
+
+/** What a shake runs. Random media with no system picked covers all systems. */
+export function shakeLaunchScript(
+  mode: "random" | "custom",
+  zapscript: string,
+): string {
+  if (zapscript) return zapscript;
+  return mode === "random" ? "**launch.random:all" : "";
+}

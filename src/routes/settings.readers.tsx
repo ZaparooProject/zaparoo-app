@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { HeaderButton } from "@/components/wui/HeaderButton";
 import { ReaderStatusRow } from "@/components/ReaderStatusRow";
 import { SystemSelector } from "@/components/SystemSelector";
+import { useSystemName } from "@/hooks/useSystemName";
 import { Button } from "@/components/wui/Button";
 import { EmptyState } from "@/components/wui/EmptyState";
 import { useProPurchase } from "@/components/ProPurchase";
@@ -136,6 +137,7 @@ export function ReadersSettings() {
   };
 
   const shakeSystem = getSystemFromZapscript();
+  const shakeSystemName = useSystemName(shakeSystem, shakeSystem);
 
   const { purchaseModal, setProPurchaseModalOpen } = useProPurchase();
 
@@ -365,11 +367,9 @@ export function ReadersSettings() {
               {shakeMode === "random" && (
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-foreground">
-                    {!shakeSystem
-                      ? "-"
-                      : shakeSystem === "all"
-                        ? t("systemSelector.allSystems")
-                        : shakeSystem}
+                    {!shakeSystem || shakeSystem === "all"
+                      ? t("systemSelector.allSystems")
+                      : shakeSystemName}
                   </span>
                   <Button
                     label={t("settings.app.shakeSelectSystem")}
@@ -432,7 +432,10 @@ export function ReadersSettings() {
           const selectedSystem = systems.length === 0 ? "all" : systems[0];
           setShakeZapscript(`**launch.random:${selectedSystem}`);
         }}
-        selectedSystems={shakeSystem ? [shakeSystem] : []}
+        selectedSystems={
+          shakeSystem && shakeSystem !== "all" ? [shakeSystem] : []
+        }
+        defaultSelection="all"
         mode="single"
         title={t("settings.app.shakeSelectSystem")}
         includeAllOption={true}
