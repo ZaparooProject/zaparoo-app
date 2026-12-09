@@ -10,5 +10,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ShakeDetectorPlugin.class);
         registerPlugin(LocalMediaPlugin.class);
         super.onCreate(savedInstanceState);
+        // The WebView vibrates on every long press, even one that turns into a
+        // scroll. The app plays its own haptics when a press completes.
+        getBridge().getWebView().setHapticFeedbackEnabled(false);
     }
 }
