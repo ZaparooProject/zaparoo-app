@@ -4,9 +4,10 @@ import {
   useLiveCoreControls,
   type LiveCoreTarget,
 } from "@/hooks/useLiveCoreControls";
-import { CoreAPI } from "@/lib/coreApi";
+import { CoreAPI, isCancelled } from "@/lib/coreApi";
 import { entrySystemId, resolveLibraryLaunchText } from "@/lib/libraryMedia";
 import { logger } from "@/lib/logger";
+import { findPlaylistForSlot } from "@/lib/mediaSlots";
 import type {
   MediaBrowseEntry,
   MediaControlAction,
@@ -77,6 +78,50 @@ export function useNowPlayingControls(
     };
   };
 
+  /**
+   * Core ends a playlist on its own, for example when something outside it
+   * launches, and older Core does not say so. A playlist command that fails
+   * is checked against Core's current playlists: if the playlist it was sent
+   * to is no longer open, because it ended or another playlist replaced it,
+   * the app shows Core's current playlist state instead of an error.
+   */
+  const reportPlaylistFailure = (
+    target: LiveCoreTarget,
+    action: string,
+    playlistID: string | undefined,
+  ) => {
+    const report = reportFailure(target, action, "scan.playlistControlError");
+    return (error: unknown) => {
+      if (!controls.isCurrentTarget(target)) return;
+      const readRevision = useStatusStore.getState().playlistsRevision;
+      void CoreAPI.media()
+        .then((response) => {
+          if (!controls.isCurrentTarget(target)) return true;
+          const state = useStatusStore.getState();
+          if (state.playlistsRevision !== readRevision) {
+            // Core reported its playlists while this read was in flight;
+            // that report is newer than this read.
+            return state.playlists[slot]?.id !== playlistID;
+          }
+          if (isCancelled(response) || response.playlists === undefined) {
+            return false;
+          }
+          const fresh = findPlaylistForSlot(response.playlists, slot);
+          if (!playlistID || fresh?.id === playlistID) return false;
+          state.markPlaylistsChanged();
+          if (state.playlists[slot]?.id === playlistID) {
+            setPlaylist(slot, fresh);
+          }
+          logger.log(`Playlist already ended before ${action}`, error);
+          return true;
+        })
+        .catch(() => false)
+        .then((handled) => {
+          if (!handled) report(error);
+        });
+    };
+  };
+
   const runPlaylistCommand = (
     target: LiveCoreTarget,
     command: PlaylistCommand,
@@ -99,13 +144,7 @@ export function useNowPlayingControls(
           setPlaylist(slot, { ...current, playing });
         }
       })
-      .catch(
-        reportFailure(
-          target,
-          "runPlaylistControl",
-          "scan.playlistControlError",
-        ),
-      );
+      .catch(reportPlaylistFailure(target, "runPlaylistControl", playlistID));
   };
 
   const runMediaControl = (
@@ -161,13 +200,7 @@ export function useNowPlayingControls(
           setPlaylist(slot, { ...current, index, playing: true });
         }
       })
-      .catch(
-        reportFailure(
-          target,
-          "selectPlaylistItem",
-          "scan.playlistControlError",
-        ),
-      );
+      .catch(reportPlaylistFailure(target, "selectPlaylistItem", playlistID));
   };
 
   const requestStop = () => {
@@ -188,13 +221,10 @@ export function useNowPlayingControls(
     setStopPending(false);
     if (!session || !controls.isCurrentTarget(session)) return;
 
-    if (useStatusStore.getState().playlists[slot]) {
+    const playlistID = useStatusStore.getState().playlists[slot]?.id;
+    if (playlistID) {
       void CoreAPI.run({ text: `**playlist.stop?slot=${slot}` }).catch(
-        reportFailure(
-          session,
-          "runPlaylistControl",
-          "scan.playlistControlError",
-        ),
+        reportPlaylistFailure(session, "runPlaylistControl", playlistID),
       );
       return;
     }

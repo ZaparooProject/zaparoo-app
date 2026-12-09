@@ -227,9 +227,11 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
 // Mock CoreAPI
 vi.mock("@/lib/coreApi", () => ({
   isUnindexedMediaError: vi.fn(() => false),
+  isCancelled: vi.fn(() => false),
   CoreAPI: {
     isConnected: vi.fn(() => true),
     history: vi.fn(),
+    media: vi.fn(),
     run: vi.fn().mockResolvedValue(undefined),
     mediaControl: vi.fn().mockResolvedValue(undefined),
     mediaMeta: vi.fn(),
@@ -420,6 +422,7 @@ describe("Index Route Integration", () => {
     mockScanOperationsState.handleStopConfirm.mockClear();
     vi.mocked(CoreAPI.run).mockReset().mockResolvedValue(undefined);
     vi.mocked(CoreAPI.mediaControl).mockReset().mockResolvedValue(undefined);
+    vi.mocked(CoreAPI.media).mockReset();
     mockShowRateLimitedErrorToast.mockClear();
 
     mockNfcWriterState.status = null;
@@ -1238,6 +1241,11 @@ describe("Index Route Integration", () => {
       const user = userEvent.setup();
       seedBackgroundPlaylist();
       vi.mocked(CoreAPI.run).mockRejectedValueOnce(new Error("run failed"));
+      vi.mocked(CoreAPI.media).mockResolvedValueOnce({
+        database: { exists: true, indexing: false },
+        active: [],
+        playlists: [useStatusStore.getState().playlists.background!],
+      });
 
       render(
         <TestWrapper>
@@ -1256,6 +1264,128 @@ describe("Index Route Integration", () => {
           "scan.playlistControlError",
         );
       });
+    });
+  });
+
+  describe("Playlist ended by Core", () => {
+    const noPlaylists = {
+      database: { exists: true, indexing: false },
+      active: [],
+      playlists: [],
+    };
+
+    it("should drop playlist controls instead of an error when Core already ended the playlist", async () => {
+      const user = userEvent.setup();
+      seedPrimaryPlaylist();
+      vi.mocked(CoreAPI.run).mockRejectedValueOnce(new Error("run failed"));
+      vi.mocked(CoreAPI.media).mockResolvedValueOnce(noPlaylists);
+
+      render(
+        <TestWrapper>
+          <Index />
+        </TestWrapper>,
+      );
+      await user.click(
+        screen.getByRole("button", { name: "scan.playlistNext" }),
+      );
+
+      await waitFor(() => {
+        expect(useStatusStore.getState().playlists.primary).toBeNull();
+      });
+      expect(
+        screen.queryByRole("button", { name: "F-Zero" }),
+      ).not.toBeInTheDocument();
+      expect(mockShowRateLimitedErrorToast).not.toHaveBeenCalled();
+    });
+
+    it("should treat stopping a playlist Core already ended as stopped", async () => {
+      const user = userEvent.setup();
+      seedPrimaryPlaylist();
+      vi.mocked(CoreAPI.run).mockRejectedValueOnce(new Error("run failed"));
+      vi.mocked(CoreAPI.media).mockResolvedValueOnce(noPlaylists);
+
+      render(
+        <TestWrapper>
+          <Index />
+        </TestWrapper>,
+      );
+      await user.click(
+        screen.getByRole("button", { name: "scan.stopPlayingButton" }),
+      );
+      await user.click(screen.getByRole("button", { name: /yes/i }));
+
+      await waitFor(() => {
+        expect(useStatusStore.getState().playlists.primary).toBeNull();
+      });
+      expect(CoreAPI.run).toHaveBeenCalledWith({
+        text: "**playlist.stop?slot=primary",
+      });
+      expect(mockShowRateLimitedErrorToast).not.toHaveBeenCalled();
+    });
+
+    it("should keep a playlist update Core sent while its re-read was in flight", async () => {
+      const user = userEvent.setup();
+      seedPrimaryPlaylist();
+      const staleRead = {
+        database: { exists: true, indexing: false },
+        active: [],
+        playlists: [useStatusStore.getState().playlists.primary!],
+      };
+      let resolveMedia!: (value: typeof staleRead) => void;
+      vi.mocked(CoreAPI.run).mockRejectedValueOnce(new Error("run failed"));
+      vi.mocked(CoreAPI.media).mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveMedia = resolve;
+        }),
+      );
+
+      render(
+        <TestWrapper>
+          <Index />
+        </TestWrapper>,
+      );
+      await user.click(
+        screen.getByRole("button", { name: "scan.playlistNext" }),
+      );
+      await waitFor(() => {
+        expect(CoreAPI.media).toHaveBeenCalled();
+      });
+
+      // playlists.changed reports the playlist ended before the read lands.
+      act(() => {
+        const state = useStatusStore.getState();
+        state.markPlaylistsChanged();
+        state.setPlaylist("primary", null);
+      });
+      await act(async () => {
+        resolveMedia(staleRead);
+      });
+
+      expect(useStatusStore.getState().playlists.primary).toBeNull();
+      expect(mockShowRateLimitedErrorToast).not.toHaveBeenCalled();
+    });
+
+    it("should report the failure when the playlist state cannot be re-read", async () => {
+      const user = userEvent.setup();
+      seedPrimaryPlaylist();
+      vi.mocked(CoreAPI.run).mockRejectedValueOnce(new Error("run failed"));
+      vi.mocked(CoreAPI.media).mockRejectedValueOnce(new Error("offline"));
+
+      render(
+        <TestWrapper>
+          <Index />
+        </TestWrapper>,
+      );
+      await user.click(
+        screen.getByRole("button", { name: "scan.playlistNext" }),
+      );
+
+      await waitFor(() => {
+        expect(mockShowRateLimitedErrorToast).toHaveBeenCalledWith(
+          "scan.playlistControlError",
+        );
+      });
+      expect(useStatusStore.getState().playlists.primary?.id).toBe("favorites");
     });
   });
 

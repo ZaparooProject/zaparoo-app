@@ -82,6 +82,7 @@ export enum Notification {
   TokensStagedReady = "tokens.staged.ready",
   MediaStarted = "media.started",
   MediaStopped = "media.stopped",
+  PlaylistsChanged = "playlists.changed",
   MediaIndexing = "media.indexing",
   DecksChanged = "decks.changed",
   PlaytimeLimitWarning = "playtime.limit.warning",

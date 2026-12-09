@@ -89,6 +89,14 @@ interface StatusState {
 
   playlists: Record<MediaSlot, PlaylistState | null>;
   setPlaylist: (slot: MediaSlot, playlist: PlaylistState | null) => void;
+  /**
+   * Bumped whenever the app learns Core's playlists from something newer
+   * than a media read, such as playlists.changed. A media read that started
+   * before the bump must not apply its playlists. Never reset, so a read from
+   * an earlier connection cannot match.
+   */
+  playlistsRevision: number;
+  markPlaylistsChanged: () => void;
 
   cameraOpen: boolean;
   setCameraOpen: (cameraOpen: boolean) => void;
@@ -241,6 +249,9 @@ export const useStatusStore = create<StatusState>()((set) => ({
         [slot]: playlist,
       },
     })),
+  playlistsRevision: 0,
+  markPlaylistsChanged: () =>
+    set((state) => ({ playlistsRevision: state.playlistsRevision + 1 })),
 
   cameraOpen: false,
   setCameraOpen: (cameraOpen) => set({ cameraOpen: cameraOpen }),
