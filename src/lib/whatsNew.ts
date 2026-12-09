@@ -31,6 +31,13 @@ export const WHATS_NEW_ANNOUNCEMENTS: WhatsNewAnnouncement[] = [
     items: [
       "Connect to a Zaparoo device over Bluetooth, no Wi-Fi network needed. Needs Zaparoo Core 2.23 or newer.",
       "Play audio, video and image tokens in the App itself. Add folders and choose where media plays in Settings > Local media. Add #app or #device to a token to choose for that token.",
+      "Media in those folders shows in the Library under Audio, Video and Image, and plays in the App when no Zaparoo device is connected.",
+      "Buttons on the Controls remote can be held down, several at once. Needs Zaparoo Core 2.17 or newer.",
+      "Games on more than one disc have a Discs section in their details to pick which disc to play. Needs Zaparoo Core 2.20 or newer.",
+      "Decks saved from another account show who made them, with a View original button. Needs Zaparoo Core 2.22 or newer.",
+      "Zaparoo Online settings show whether your cloud backups are protected, and the last backup that failed or was skipped.",
+      "Shake to launch with Random media and no system picked now launches from all systems.",
+      "Fixed the Now Playing card collapsing while Core updates its media database, playlist controls staying after a playlist ends, and Back to top in long lists.",
     ],
   },
   {
