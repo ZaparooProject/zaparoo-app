@@ -800,6 +800,42 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
             break;
           }
 
+          case Notification.MediaPlayback: {
+            // Play, pause and progress of audio Core plays itself, for the
+            // media already shown in that slot.
+            const params = notification.params;
+            if (!isNotificationParams(params)) break;
+            const slot = getMediaSlot(params.slot);
+            if (!slot) break;
+            const state = useStatusStore.getState();
+            const current =
+              slot === "primary" ? state.playing : state.backgroundPlaying;
+            if (!current.mediaPath || params.mediaPath !== current.mediaPath) {
+              break;
+            }
+            const next = { ...current };
+            if (
+              params.playbackState === "playing" ||
+              params.playbackState === "paused" ||
+              params.playbackState === "stopped"
+            ) {
+              next.playbackState = params.playbackState;
+            }
+            for (const key of ["positionMs", "durationMs"] as const) {
+              const value = params[key];
+              if (
+                typeof value === "number" &&
+                Number.isFinite(value) &&
+                value >= 0
+              ) {
+                next[key] = value;
+              }
+            }
+            if (slot === "primary") setPlaying(next);
+            else setBackgroundPlaying(next);
+            break;
+          }
+
           case Notification.PlaylistsChanged: {
             const playlists = parsePlaylistsChanged(notification.params);
             if (!playlists) {
@@ -1137,6 +1173,8 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
       refreshMediaState,
       applyGamesIndexState,
       cancelMediaIndexReconciliation,
+      setPlaying,
+      setBackgroundPlaying,
       cancelPlaylistSettle,
       cancelSlotReconciliation,
       scheduleMediaIndexReconciliation,
