@@ -1323,21 +1323,25 @@ describe("nfc", () => {
 
       /**
        * Wait until the write happened and the verifier is waiting on the next
-       * scan event, then deliver it.
+       * scan event, then deliver it. The longer wait covers slow CI runs with
+       * coverage, where reaching the verifier can take over a second.
        */
       async function fireVerificationScan(
         event: NfcTagScannedEvent,
         timeoutMs = IOS_OPTIONS.verifyTimeoutMs,
       ) {
-        await vi.waitFor(() => {
-          expect(mockWrite).toHaveBeenCalled();
-          expect(mockSetAlertMessage).toHaveBeenCalled();
-          expect(
-            setTimeoutSpy.mock.calls.some(
-              (call: unknown[]) => call[1] === timeoutMs,
-            ),
-          ).toBe(true);
-        });
+        await vi.waitFor(
+          () => {
+            expect(mockWrite).toHaveBeenCalled();
+            expect(mockSetAlertMessage).toHaveBeenCalled();
+            expect(
+              setTimeoutSpy.mock.calls.some(
+                (call: unknown[]) => call[1] === timeoutMs,
+              ),
+            ).toBe(true);
+          },
+          { timeout: 4000 },
+        );
         mockState.nfcTagScannedCallback?.(event);
       }
 
