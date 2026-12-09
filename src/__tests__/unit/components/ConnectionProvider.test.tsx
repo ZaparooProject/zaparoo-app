@@ -2456,6 +2456,44 @@ describe("notification processing", () => {
       removeSpy.mockRestore();
     });
 
+    it("should keep the database state when indexing only pauses or slows", async () => {
+      useStatusStore.setState({
+        gamesIndex: {
+          exists: true,
+          indexing: true,
+          totalSteps: 168,
+          currentStep: 92,
+          currentStepDisplay: "NES",
+        },
+      });
+      vi.mocked(CoreAPI.processReceived).mockResolvedValueOnce({
+        method: Notification.MediaIndexing,
+        params: {
+          exists: false,
+          indexing: true,
+          optimizing: false,
+          paused: false,
+          throttled: true,
+        },
+      });
+
+      render(
+        <ConnectionProvider>
+          <div>Test</div>
+        </ConnectionProvider>,
+      );
+      await capturedEventHandlers.onMessage!("test-device", {});
+
+      await waitFor(() => {
+        expect(useStatusStore.getState().gamesIndex).toMatchObject({
+          exists: true,
+          indexing: true,
+          throttled: true,
+          currentStep: 92,
+        });
+      });
+    });
+
     it("should update games index state", async () => {
       const mediaIndexingNotification: NotificationRequest = {
         method: Notification.MediaIndexing,

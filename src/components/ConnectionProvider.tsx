@@ -869,7 +869,30 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
               break;
             }
 
-            applyGamesIndexState(params);
+            // Core announces an index pausing or slowing for gameplay with only
+            // those flags set. Read as is, its unset `exists` would hide the
+            // media database until the next full status arrives.
+            const current = useStatusStore.getState().gamesIndex;
+            const pauseUpdateOnly =
+              params.indexing &&
+              !params.exists &&
+              params.totalSteps === undefined &&
+              params.currentStep === undefined &&
+              params.currentStepDisplay === undefined &&
+              params.totalFiles === undefined &&
+              params.totalMedia === undefined &&
+              params.systemsCompleted === undefined &&
+              params.systemsTotal === undefined;
+            applyGamesIndexState(
+              pauseUpdateOnly
+                ? {
+                    ...current,
+                    indexing: true,
+                    paused: params.paused,
+                    throttled: params.throttled,
+                  }
+                : params,
+            );
             if (params.indexing) {
               cancelMediaIndexReconciliation();
               scheduleMediaIndexReconciliation();
