@@ -74,7 +74,7 @@ describe("Shared device discovery flow", () => {
     );
     const mister = await sheet.findByRole("button", { name: /MiSTer/ });
     expect(mister).toBeVisible();
-    expect(mister).toHaveTextContent(/^MiSTermister$/);
+    expect(mister).toHaveTextContent(/^MiSTerMiSTer$/);
     expect(sheet.getByRole("button", { name: /Office PC/ })).toHaveTextContent(
       /^Office PC$/,
     );
@@ -114,7 +114,7 @@ describe("Shared device discovery flow", () => {
           .getAllByRole("button", { name: /MiSTer/ })
           .map((row) => row.textContent)
           .sort(),
-      ).toEqual(["MiSTerbedroom.local:9000", "MiSTermister · mister.local"]),
+      ).toEqual(["MiSTerMiSTer · mister.local", "MiSTerbedroom.local:9000"]),
     );
     await user.click(sheet.getByRole("button", { name: /bedroom\.local/ }));
     await waitFor(() =>
@@ -177,8 +177,9 @@ describe("Shared device discovery flow", () => {
         .getAllByRole("button")
         .filter((button) => button.textContent?.includes("Living room")),
     ).toHaveLength(1);
+    // The saved row now names the platform too, so match the device name.
     expect(
-      list.queryByRole("button", { name: /MiSTer/ }),
+      list.queryByRole("button", { name: /^MiSTer/ }),
     ).not.toBeInTheDocument();
     await user.click(list.getByRole("button", { name: /Living room/ }));
     await waitFor(() =>

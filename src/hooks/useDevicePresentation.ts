@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { platformDisplayName } from "@/lib/platformNames";
 import { useConnection } from "@/hooks/useConnection";
 import { useConnectionPresentation } from "@/hooks/useConnectionPresentation";
 import { satisfies as versionSatisfies } from "@/lib/coreVersion";
@@ -168,7 +169,7 @@ export function useActiveDeviceSummary(): ActiveDeviceSummary {
       : undefined;
   const deviceDetails = versionLabel
     ? corePlatform
-      ? `${corePlatform} (${versionLabel})`
+      ? `${platformDisplayName(corePlatform)} (${versionLabel})`
       : versionLabel
     : undefined;
   const clientRole =

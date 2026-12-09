@@ -383,10 +383,10 @@ describe("DeviceSheet nearby Bluetooth devices", () => {
     renderSheet();
 
     expect(rowTexts()).toEqual([
-      "Twin Corelinux · other-twin.local",
+      "Twin CoreLinux · other-twin.local",
       "Twin Coresettings.bluetoothScan.viaBluetooth",
-      "Twin Coremister · twin.local",
-      "solo Corebatocera",
+      "Twin CoreMiSTer · twin.local",
+      "solo CoreBatocera",
     ]);
   });
 
