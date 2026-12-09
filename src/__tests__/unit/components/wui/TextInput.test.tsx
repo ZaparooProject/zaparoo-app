@@ -115,4 +115,28 @@ describe("TextInput", () => {
       mockOnKeyUp.mock.calls[mockOnKeyUp.mock.calls.length - 1]![0];
     expect(lastCall.key).toBe("Enter");
   });
+  it("should keep focus in the field after clearing it", async () => {
+    const user = userEvent.setup();
+    render(
+      <TextInput
+        value="snes"
+        setValue={vi.fn()}
+        clearable
+        aria-label="Search"
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "clearSearch" }));
+
+    expect(screen.getByRole("textbox", { name: "Search" })).toHaveFocus();
+  });
+
+  it("should turn off capitals and corrections for literal values", () => {
+    render(<TextInput value="" literal aria-label="Pattern" />);
+
+    const input = screen.getByRole("textbox", { name: "Pattern" });
+    expect(input).toHaveAttribute("autocapitalize", "off");
+    expect(input).toHaveAttribute("autocorrect", "off");
+    expect(input).toHaveAttribute("spellcheck", "false");
+  });
 });

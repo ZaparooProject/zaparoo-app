@@ -581,6 +581,7 @@ export function useDeviceConnectionFlow({
             }}
             inputMode="url"
             autoComplete="off"
+            literal
             error={addressError}
             // Escape leaves the address entry first; a sheet around it stays
             // open for the next Escape.

@@ -122,6 +122,7 @@ function ValueField({
       disabled={disabled}
       inputMode={spec.kind === "number" ? "numeric" : undefined}
       required={spec.required}
+      literal
     />
   );
   const kind = spec.kind;
