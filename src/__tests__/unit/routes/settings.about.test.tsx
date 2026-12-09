@@ -153,7 +153,6 @@ describe("Settings About Route", () => {
         "Shijuro",
         "TheJesusFish",
         "disctoad",
-        "Mark Dodsworth",
         "ayoub",
         "Michael Quinn",
         "Lina Blue",
@@ -161,14 +160,23 @@ describe("Settings About Route", () => {
         "Not Work",
         "angel rooney",
         "Danny Garfield",
-        "pxa",
         "Antony Boudreau",
+        "Diego",
+        "Rick Rambo",
+        "Phil Flanagan",
+        "Roger Moseley",
+        "Bryan Adams",
+        "Drakonas",
+        "Jedidiah Foster",
+        "Paul Levering",
+        "David Moore",
       ]) {
         expect(screen.getByText(patron)).toBeInTheDocument();
       }
 
-      expect(screen.queryByText("Jose BG")).not.toBeInTheDocument();
-      expect(screen.queryByText("Glenn")).not.toBeInTheDocument();
+      for (const former of ["Jose BG", "Glenn", "Mark Dodsworth", "pxa"]) {
+        expect(screen.queryByText(former)).not.toBeInTheDocument();
+      }
 
       for (const sponsor of ["Biddle", "TheJesusFish", "Filip Kindt"]) {
         expect(screen.getByText(sponsor)).toBeVisible();
