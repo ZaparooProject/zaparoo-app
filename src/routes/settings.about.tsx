@@ -114,13 +114,16 @@ export function About() {
             <span>Retrosoft Studios</span>, <span>Casey McGinty</span>,{" "}
             <span className="text-warning">Biddle</span>, <span>Shijuro</span>,{" "}
             <span className="text-warning">TheJesusFish</span>,{" "}
-            <span>disctoad</span>, <span>Mark Dodsworth</span>,{" "}
-            <span>ayoub</span>, <span>Michael Quinn</span>,{" "}
-            <span>Lina Blue</span>,{" "}
+            <span>disctoad</span>, <span>ayoub</span>,{" "}
+            <span>Michael Quinn</span>, <span>Lina Blue</span>,{" "}
             <span className="text-warning">Filip Kindt</span>,{" "}
             <span>Not Work</span>, <span>angel rooney</span>,{" "}
-            <span>Danny Garfield</span>, <span>pxa</span>,{" "}
-            <span>Antony Boudreau</span>
+            <span>Danny Garfield</span>, <span>Antony Boudreau</span>,{" "}
+            <span>Diego</span>, <span>Rick Rambo</span>,{" "}
+            <span>Phil Flanagan</span>, <span>Roger Moseley</span>,{" "}
+            <span>Bryan Adams</span>, <span>Drakonas</span>,{" "}
+            <span>Jedidiah Foster</span>, <span>Paul Levering</span>,{" "}
+            <span>David Moore</span>
           </div>
 
           <Button
