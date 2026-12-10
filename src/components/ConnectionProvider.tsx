@@ -294,6 +294,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     setCoreVersion,
     setCorePlatform,
     setCoreVersionPending,
+    setCoreVersionConfirmed,
     setCurrentClient,
     setEncryptionState,
     setPairingRequired,
@@ -321,6 +322,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
       setCoreVersion: state.setCoreVersion,
       setCorePlatform: state.setCorePlatform,
       setCoreVersionPending: state.setCoreVersionPending,
+      setCoreVersionConfirmed: state.setCoreVersionConfirmed,
       setCurrentClient: state.setCurrentClient,
       setEncryptionState: state.setEncryptionState,
       setPairingRequired: state.setPairingRequired,
@@ -1208,6 +1210,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     // Fetch Core version for feature gating, then persist platform/version on
     // the device record so the device list can render them between connects.
     setCoreVersionPending(!hasCachedCoreVersion);
+    setCoreVersionConfirmed(false);
     CoreAPI.version()
       .then((res) => {
         if (isCancelled(res)) {
@@ -1221,6 +1224,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
         setCoreVersion(res.version);
         setCorePlatform(res.platform);
         setCoreVersionPending(false);
+        setCoreVersionConfirmed(true);
         const recordId = deviceRegistry.getSnapshot().activeRecordId;
         if (recordId) {
           void deviceRegistry
@@ -1486,6 +1490,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     setCoreVersion,
     setCorePlatform,
     setCoreVersionPending,
+    setCoreVersionConfirmed,
     setCurrentClient,
     setScrapingStatus,
     setInboxMessages,

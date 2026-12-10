@@ -134,6 +134,11 @@ interface StatusState {
   setCorePlatform: (platform: string | null) => void;
   coreVersionPending: boolean;
   setCoreVersionPending: (pending: boolean) => void;
+  // True once this connection's own version request has answered. A version
+  // cached from an earlier session may belong to a Core that has since
+  // changed.
+  coreVersionConfirmed: boolean;
+  setCoreVersionConfirmed: (confirmed: boolean) => void;
 
   currentClient: ClientsCurrentResponse | null;
   setCurrentClient: (client: ClientsCurrentResponse | null) => void;
@@ -292,6 +297,9 @@ export const useStatusStore = create<StatusState>()((set) => ({
   setCorePlatform: (platform) => set({ corePlatform: platform }),
   coreVersionPending: false,
   setCoreVersionPending: (pending) => set({ coreVersionPending: pending }),
+  coreVersionConfirmed: false,
+  setCoreVersionConfirmed: (confirmed) =>
+    set({ coreVersionConfirmed: confirmed }),
 
   currentClient: null,
   setCurrentClient: (client) => set({ currentClient: client }),
@@ -351,6 +359,7 @@ export const useStatusStore = create<StatusState>()((set) => ({
       coreVersion: null,
       corePlatform: null,
       coreVersionPending: false,
+      coreVersionConfirmed: false,
       currentClient: null,
       encryptionState: "unknown",
       pairingRequired: false,

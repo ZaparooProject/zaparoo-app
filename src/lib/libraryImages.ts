@@ -4,6 +4,7 @@ import {
   isMissingMediaImageError,
   isRequestCancelledError,
 } from "@/lib/coreApi";
+import { satisfies as coreVersionSatisfies } from "@/lib/coreVersion";
 import { RequestCancelledError } from "@/lib/errors";
 import {
   entrySystemId,
@@ -22,6 +23,7 @@ import type {
   MediaImageParams,
   MediaImageResponse,
 } from "@/lib/models";
+import { useStatusStore } from "@/lib/store";
 
 export type LibraryImagePriority = "detail" | "thumbnail";
 
@@ -38,6 +40,22 @@ export type LibraryImageResult = CachedLibraryImage;
 
 const MAX_CONCURRENT_IMAGE_REQUESTS = 2;
 const THUMBNAIL_START_INTERVAL_MS = 800;
+// Core before 2.17.0 counted every WebSocket message against its per-IP API
+// limit and closed the session when the limit ran out (zaparoo-core#1240), so
+// thumbnail starts are spaced to stay under it. From 2.17.0 messages only
+// pass through the session's own queues, and the two requests in flight are
+// the only limit needed. The spacing stays until this connection's own
+// version request confirms a newer Core: a version cached from an earlier
+// session may be a Core that has since been replaced by an older one.
+const UNPACED_THUMBNAILS_SINCE = "2.17.0";
+
+function thumbnailStartInterval(): number {
+  const { coreVersion, coreVersionConfirmed } = useStatusStore.getState();
+  return coreVersionConfirmed &&
+    coreVersionSatisfies(coreVersion, UNPACED_THUMBNAILS_SINCE)
+    ? 0
+    : THUMBNAIL_START_INTERVAL_MS;
+}
 let activeRequests = 0;
 let thumbnailsPaused = false;
 let lastThumbnailStartedAt: number | null = null;
@@ -65,12 +83,10 @@ function drainQueue(): void {
       continue;
     }
     if (request.priority === "thumbnail") {
+      const interval = thumbnailStartInterval();
       const elapsed = Date.now() - (lastThumbnailStartedAt ?? 0);
-      if (
-        lastThumbnailStartedAt !== null &&
-        elapsed < THUMBNAIL_START_INTERVAL_MS
-      ) {
-        scheduleThumbnailDrain(THUMBNAIL_START_INTERVAL_MS - elapsed);
+      if (lastThumbnailStartedAt !== null && elapsed < interval) {
+        scheduleThumbnailDrain(interval - elapsed);
         return;
       }
       lastThumbnailStartedAt = Date.now();
