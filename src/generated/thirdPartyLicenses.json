@@ -591,7 +591,7 @@
     },
     {
       "name": "@jridgewell/sourcemap-codec",
-      "version": "1.5.5",
+      "version": "1.6.0",
       "license": "MIT",
       "repository": "https://github.com/jridgewell/sourcemaps",
       "noticeId": "928e59141142e3b9"
@@ -1151,7 +1151,7 @@
     },
     {
       "name": "axios",
-      "version": "1.18.1",
+      "version": "1.20.0",
       "license": "MIT",
       "repository": "https://github.com/axios/axios",
       "noticeId": "e1ccba0a4e7d3f35"
@@ -1543,7 +1543,7 @@
     },
     {
       "name": "follow-redirects",
-      "version": "1.16.0",
+      "version": "1.16.3",
       "license": "MIT",
       "repository": "https://github.com/follow-redirects/follow-redirects",
       "noticeId": "cc9cbc1728782411"
@@ -2194,7 +2194,7 @@
     },
     {
       "name": "protobufjs",
-      "version": "7.6.5",
+      "version": "7.6.6",
       "license": "BSD-3-Clause",
       "repository": "https://github.com/protobufjs/protobuf.js",
       "noticeId": "79157668b3601926"
@@ -2355,7 +2355,7 @@
     },
     {
       "name": "seroval",
-      "version": "1.5.4",
+      "version": "1.8.9",
       "license": "MIT",
       "repository": "https://github.com/lxsmnsyc/seroval",
       "noticeId": "2bd8a2c61751fc47"
