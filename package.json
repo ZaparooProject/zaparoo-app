@@ -150,7 +150,7 @@
     "postcss": "^8.5.15",
     "prettier": "^3.7.3",
     "prettier-plugin-tailwindcss": "^0.7.1",
-    "rollup-plugin-visualizer": "^6.0.5",
+    "rollup-plugin-visualizer": "^7.3.0",
     "tailwindcss": "^4.1.17",
     "terser": "^5.44.1",
     "typescript": "^6.0.3",
