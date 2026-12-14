@@ -1227,7 +1227,11 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     setConnectionError("");
     // An operation that outlived the last connection is reported again by
     // settings.backup.status; its pace arrives with the next backup.state.
+    // Its finished notification may have been missed, so the lists reload.
     setBackupActivity(null);
+    void queryClient.invalidateQueries({
+      predicate: (query) => isBackupQueryKey(query.queryKey),
+    });
 
     // Flush any queued API requests
     CoreAPI.flushQueue();
@@ -1851,8 +1855,12 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
           lastLink = link;
           refreshedAheadOfLink = false;
         }
-        // Moving between Wi-Fi and Bluetooth is a new session on Core; refetch
-        // what it may have changed while the switch was in progress.
+        // Moving between Wi-Fi and Bluetooth is a new session on Core, which
+        // won't answer what the old one was still working on.
+        if (link !== null && previous !== null && previous !== link) {
+          CoreAPI.handleSessionChange();
+        }
+        // Refetch what it may have changed while the switch was in progress.
         if (
           link !== null &&
           previous !== null &&

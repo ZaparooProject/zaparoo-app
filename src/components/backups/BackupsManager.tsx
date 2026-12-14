@@ -479,6 +479,7 @@ export function BackupsManager(props: { connected: boolean }) {
         confirmLabel={t("settings.backups.delete")}
         intent="destructive"
         pending={deleteLocal.isPending}
+        confirmDisabled={actionsDisabled}
         onConfirm={() => {
           if (confirm?.action === "delete") deleteLocal.mutate(confirm.backup);
         }}
@@ -498,6 +499,7 @@ export function BackupsManager(props: { connected: boolean }) {
         confirmLabel={t("settings.backups.restore")}
         intent="primary"
         pending={runRestore.isPending}
+        confirmDisabled={actionsDisabled}
         onConfirm={() => {
           if (confirm?.action === "restore") runRestore.mutate(confirm.target);
         }}

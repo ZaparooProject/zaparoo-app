@@ -186,4 +186,21 @@ describe("CoreAPI backup methods", () => {
     CoreAPI.handleDisconnect();
     expect(await failure).toBeInstanceOf(RequestCancelledError);
   });
+
+  it("should cancel a running backup when the link moves to a new session", async () => {
+    const failure = CoreAPI.settingsBackupCreate().catch(
+      (error: unknown) => error,
+    );
+    const list = CoreAPI.settingsBackupList();
+    const listRequestId = lastRequest().id;
+
+    CoreAPI.handleSessionChange();
+    expect(await failure).toBeInstanceOf(RequestCancelledError);
+
+    // Requests with a deadline are left to it.
+    await CoreAPI.processReceived({
+      data: JSON.stringify({ jsonrpc: "2.0", id: listRequestId, result: [] }),
+    } as MessageEvent);
+    await expect(list).resolves.toEqual([]);
+  });
 });

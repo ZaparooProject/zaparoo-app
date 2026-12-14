@@ -1,24 +1,29 @@
 import { useClientCapability } from "@/hooks/useClientCapability";
+import { useConnection } from "@/hooks/useConnection";
 import {
   parsedEndpointForRecord,
   useDeviceRegistry,
   type DeviceRegistrySnapshot,
 } from "@/lib/devices/deviceRegistry";
+import { parseDeviceEndpoint } from "@/lib/devices/endpoint";
 import { ClientCapability, type ClientsCurrentResponse } from "@/lib/models";
 import { useStatusStore } from "@/lib/store";
 
+function isLoopbackHost(host: string): boolean {
+  return (
+    host === "localhost" || host === "::1" || /^127(\.\d{1,3}){3}$/.test(host)
+  );
+}
+
 /**
- * Whether the active device is dialled over loopback, which Core treats as a
- * local client.
+ * Whether the active device's preferred route is loopback, which Core treats
+ * as a local client.
  */
 function selectConnectsOverLoopback(snapshot: DeviceRegistrySnapshot): boolean {
   const record = snapshot.activeRecordId
     ? snapshot.records[snapshot.activeRecordId]
     : null;
-  const host = parsedEndpointForRecord(record)?.host ?? "";
-  return (
-    host === "localhost" || host === "::1" || /^127(\.\d{1,3}){3}$/.test(host)
-  );
+  return isLoopbackHost(parsedEndpointForRecord(record)?.host ?? "");
 }
 
 /**
@@ -45,7 +50,17 @@ export function useCoreAdminAccess(): boolean {
     ClientCapability.SettingsWrite,
   );
   const currentClient = useStatusStore((state) => state.currentClient);
-  const connectsOverLoopback = useDeviceRegistry(selectConnectsOverLoopback);
+  const preferredIsLoopback = useDeviceRegistry(selectConnectsOverLoopback);
+  const { activeConnection } = useConnection();
+  // A fallback route may have opened instead of the preferred one, so the
+  // address that opened decides when there is one.
+  const opened =
+    activeConnection?.link === "wifi" && activeConnection.address
+      ? parseDeviceEndpoint(activeConnection.address)
+      : null;
+  const connectsOverLoopback = opened?.ok
+    ? isLoopbackHost(opened.endpoint.host)
+    : preferredIsLoopback;
   return (
     hasSettingsWriteCapability &&
     hasCoreAdminAccess(currentClient, connectsOverLoopback)

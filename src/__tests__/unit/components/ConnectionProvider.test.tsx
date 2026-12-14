@@ -152,6 +152,7 @@ vi.mock("../../../lib/coreApi", async (importOriginal) => ({
     setWsInstance: vi.fn(),
     flushQueue: vi.fn(),
     handleDisconnect: vi.fn(),
+    handleSessionChange: vi.fn(),
     reset: vi.fn(),
     processReceived: vi.fn().mockResolvedValue(null),
     media: vi.fn().mockResolvedValue({ database: {}, active: [] }),
@@ -3269,6 +3270,39 @@ describe("connection event handling", () => {
     vi.mocked(connectionManager.getActiveDeviceId).mockReturnValue(RECORD_ID);
   });
 
+  it("should refresh backup queries when the connection opens", async () => {
+    const invalidateSpy = vi.spyOn(QueryClient.prototype, "invalidateQueries");
+    render(
+      <ConnectionProvider>
+        <ConnectionConsumer />
+      </ConnectionProvider>,
+    );
+
+    act(() => {
+      capturedEventHandlers.onConnectionChange!(RECORD_ID, {
+        state: "connected",
+        hasData: false,
+        hasConnectedBefore: true,
+      });
+    });
+
+    await waitFor(() => {
+      const predicates = invalidateSpy.mock.calls
+        .map(([filters]) => filters?.predicate)
+        .filter(Boolean) as unknown as ((query: {
+        queryKey: unknown[];
+      }) => boolean)[];
+      expect(
+        predicates.some((predicate) =>
+          predicate({
+            queryKey: ["settings", "device-1", "backup", "cloud"],
+          }),
+        ),
+      ).toBe(true);
+    });
+    invalidateSpy.mockRestore();
+  });
+
   it("should call handleConnectionOpen when connection state becomes connected", async () => {
     render(
       <ConnectionProvider>
@@ -3677,13 +3711,16 @@ describe("connection event handling", () => {
     });
 
     expect(CoreAPI.version).toHaveBeenCalledTimes(2);
+    expect(CoreAPI.handleSessionChange).toHaveBeenCalledTimes(1);
 
-    // A switch that never drops the connection has only the link to go on.
+    // A switch that never drops the connection has only the link to go on,
+    // and the old session's unanswered calls are given up.
     act(() => {
       capturedEventHandlers.onLinkChange!(RECORD_ID, "wifi");
     });
 
     expect(CoreAPI.version).toHaveBeenCalledTimes(3);
+    expect(CoreAPI.handleSessionChange).toHaveBeenCalledTimes(2);
   });
 
   it("should preserve legacy capabilities for older Core versions", async () => {

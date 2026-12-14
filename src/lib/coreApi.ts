@@ -1163,6 +1163,25 @@ class CoreApi {
     this.pendingWriteId = null;
   }
 
+  /**
+   * Reject requests that wait without a deadline when the link moves to a new
+   * Core session, which never answers what the old one was asked. Requests
+   * with a deadline still settle through it.
+   */
+  handleSessionChange() {
+    const cancelError = new RequestCancelledError(
+      "Request cancelled: session changed",
+    );
+
+    Object.keys(this.responsePool).forEach((id) => {
+      const responsePromise = this.responsePool[id];
+      if (!responsePromise || responsePromise.timeoutId !== undefined) return;
+      responsePromise.reject(cancelError);
+      delete this.responsePool[id];
+      if (this.pendingWriteId === id) this.pendingWriteId = null;
+    });
+  }
+
   // Method to reset all internal state - useful when reconnecting to a different device
   reset() {
     logger.log("Resetting CoreAPI state");

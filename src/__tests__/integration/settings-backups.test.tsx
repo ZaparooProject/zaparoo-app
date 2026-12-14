@@ -597,6 +597,42 @@ describe("Settings Backups page", () => {
     }
   });
 
+  it("should block a confirm left open when the connection drops", async () => {
+    const user = userEvent.setup();
+    const deleteSpy = vi.spyOn(CoreAPI, "settingsBackupDelete");
+
+    render(<BackupsSettings />);
+    await user.click(await localRow());
+    const details = await screen.findByRole("dialog", {
+      name: "settings.backups.detailsTitle",
+    });
+    await user.click(
+      within(details).getByRole("button", { name: "settings.backups.delete" }),
+    );
+    const confirm = await screen.findByRole("dialog", {
+      name: "settings.backups.deleteConfirmTitle",
+    });
+
+    act(() => {
+      useStatusStore.setState({
+        connected: false,
+        connectionState: ConnectionState.DISCONNECTED,
+      });
+    });
+
+    const confirmButton = within(confirm).getByRole("button", {
+      name: "settings.backups.delete",
+    });
+    await waitFor(() => {
+      expect(confirmButton).toBeDisabled();
+    });
+    expect(
+      within(confirm).getByRole("button", { name: "nav.cancel" }),
+    ).toBeEnabled();
+    await user.click(confirmButton);
+    expect(deleteSpy).not.toHaveBeenCalled();
+  });
+
   it("should keep the page and show not connected while disconnected", async () => {
     render(<BackupsSettings />);
     await localRow();

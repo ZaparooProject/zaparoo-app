@@ -13,6 +13,8 @@ export function BackupConfirmModal(props: {
   confirmLabel: string;
   intent: "primary" | "destructive";
   pending: boolean;
+  /** Blocks the confirm action, e.g. while offline or another backup runs. */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -43,8 +45,8 @@ export function BackupConfirmModal(props: {
               intent={props.intent}
               label={props.confirmLabel}
               onClick={props.onConfirm}
-              disabled={props.pending}
-              disabledAppearance="busy"
+              disabled={props.pending || props.confirmDisabled}
+              disabledAppearance={props.pending ? "busy" : "unavailable"}
             />
           }
         />

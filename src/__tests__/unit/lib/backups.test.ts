@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import i18next from "i18next";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   backupQueryKey,
   formatBackupSize,
@@ -218,6 +219,16 @@ describe("getBackupErrorKind", () => {
 });
 
 describe("formatBackupSize", () => {
+  // Sizes follow the app language, so pin it rather than inherit the host's.
+  let previousLanguage: string | undefined;
+  beforeAll(() => {
+    previousLanguage = i18next.resolvedLanguage;
+    i18next.resolvedLanguage = "en-US";
+  });
+  afterAll(() => {
+    i18next.resolvedLanguage = previousLanguage;
+  });
+
   it.each([
     [0, "0 B"],
     [512, "512 B"],
