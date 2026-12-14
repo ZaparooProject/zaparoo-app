@@ -110,10 +110,13 @@ describe("colour schemes", () => {
     });
 
     it("keeps the Zap cap label readable", () => {
-      const mid = token("--cap-primary").match(/#[0-9a-f]{6}/g)![1]!;
-      expect(
-        contrastRatio(token("--cap-primary-ink"), mid),
-      ).toBeGreaterThanOrEqual(3);
+      const faces = token("--cap-primary").match(/#[0-9a-f]{6}/g)!;
+      expect(faces).toHaveLength(3);
+      for (const face of faces) {
+        expect(
+          contrastRatio(token("--cap-primary-ink"), face),
+        ).toBeGreaterThanOrEqual(3);
+      }
     });
 
     it("keeps field edges visible", () => {

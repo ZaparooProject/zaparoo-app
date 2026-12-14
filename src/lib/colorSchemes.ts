@@ -354,12 +354,14 @@ function derive(source: SchemeSource): DerivedScheme {
   const capEdge = capFace
     ? shiftLightness(capFace, -0.22)
     : shiftLightness(interaction, -0.2);
-  const whiteInk = !neutralCap && contrastRatio(WHITE, capMid) >= 3;
+  // The label can sit anywhere on the shaded face, so it must clear every stop.
+  const capStops = [capTop, capMid, capBottom];
+  const whiteInk = !neutralCap && meets(WHITE, capStops, 3);
   const capInk = neutralCap
-    ? interaction
+    ? ensureContrast(interaction, capStops, 3, away)
     : whiteInk
       ? WHITE
-      : shiftLightness(capMid, -0.55);
+      : ensureContrast(shiftLightness(capMid, -0.55), capStops, 3, false);
 
   return {
     appearance: light ? "light" : "dark",
