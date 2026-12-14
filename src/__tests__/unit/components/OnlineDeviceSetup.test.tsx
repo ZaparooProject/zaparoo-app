@@ -98,6 +98,20 @@ function backupStatus(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function completeLink(warpActive: boolean | null) {
+  mockUseDeviceLinking.mockReturnValue({
+    state: "linking",
+    linkDevice: vi.fn(),
+  });
+  const view = render(<OnlineDeviceSetup connected warpActive={warpActive} />);
+  mockUseDeviceLinking.mockReturnValue({
+    state: "linked",
+    linkDevice: vi.fn(),
+  });
+  view.rerender(<OnlineDeviceSetup connected warpActive={warpActive} />);
+  return view;
+}
+
 describe("OnlineDeviceSetup", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -232,25 +246,92 @@ describe("OnlineDeviceSetup", () => {
     expect(heading).not.toHaveFocus();
   });
 
-  it("should move focus to features when linking completes", async () => {
+  it("should move focus to features when linking completes for a client that cannot change them", async () => {
+    useStatusStore.setState({
+      currentClient: {
+        paired: true,
+        role: "member",
+        access: "member",
+        capabilities: [],
+      } as unknown as ClientsCurrentResponse,
+    });
+    mockUseClientCapability.mockReturnValue(false);
+
+    completeLink(false);
+
+    const heading = await screen.findByRole("heading", {
+      name: "online.features.title",
+    });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(
+      screen.queryByRole("dialog", {
+        name: "online.deviceLink.linkedPromptTitle",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("should offer to turn on Online features when linking completes", async () => {
+    completeLink(false);
+
+    expect(
+      await screen.findByRole("dialog", {
+        name: "online.deviceLink.linkedPromptTitle",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("online.deviceLink.linkedPromptMessage"),
+    ).toBeInTheDocument();
+    expect(mockSettingsUpdate).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("should not offer to turn on Online features for an already linked device", async () => {
     mockUseDeviceLinking.mockReturnValue({
-      state: "linking",
+      state: "checking",
       linkDevice: vi.fn(),
     });
     const { rerender } = render(
       <OnlineDeviceSetup connected warpActive={false} />,
     );
-
     mockUseDeviceLinking.mockReturnValue({
       state: "linked",
       linkDevice: vi.fn(),
     });
     rerender(<OnlineDeviceSetup connected warpActive={false} />);
 
-    const heading = await screen.findByRole("heading", {
-      name: "online.features.title",
+    await screen.findByRole("checkbox", {
+      name: "online.features.playHistory",
     });
-    await waitFor(() => expect(heading).toHaveFocus());
+    expect(
+      screen.queryByRole("dialog", {
+        name: "online.deviceLink.linkedPromptTitle",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("should change nothing when choosing features after linking", async () => {
+    const user = userEvent.setup();
+    completeLink(false);
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "online.deviceLink.letMeChoose",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", {
+          name: "online.deviceLink.linkedPromptTitle",
+        }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "online.features.title" }),
+      ).toHaveFocus(),
+    );
+    expect(mockSettingsUpdate).not.toHaveBeenCalled();
   });
 
   it("should show free and Warp feature controls to admin clients", async () => {
@@ -762,6 +843,50 @@ describe("OnlineDeviceSetup", () => {
         backupRemoteEnabled: false,
         backupRemoteSchedule: "daily",
       });
+    });
+
+    it("should turn on every available feature after linking without Warp", async () => {
+      const user = userEvent.setup();
+      completeLink(false);
+
+      await user.click(
+        await screen.findByRole("button", {
+          name: "online.deviceLink.turnOnEverything",
+        }),
+      );
+
+      await waitFor(() =>
+        expect(mockSettingsUpdate).toHaveBeenCalledWith({
+          playtimeSyncEnabled: true,
+          remoteControlEnabled: true,
+          librarySyncEnabled: true,
+        }),
+      );
+      expect(
+        screen.queryByRole("dialog", {
+          name: "online.deviceLink.linkedPromptTitle",
+        }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("should include cloud backup when turning everything on after linking with Warp", async () => {
+      const user = userEvent.setup();
+      completeLink(true);
+
+      await user.click(
+        await screen.findByRole("button", {
+          name: "online.deviceLink.turnOnEverything",
+        }),
+      );
+
+      await waitFor(() =>
+        expect(mockSettingsUpdate).toHaveBeenCalledWith({
+          playtimeSyncEnabled: true,
+          remoteControlEnabled: true,
+          librarySyncEnabled: true,
+          backupRemoteEnabled: true,
+        }),
+      );
     });
 
     it("should turn library sync and remote control on individually", async () => {
