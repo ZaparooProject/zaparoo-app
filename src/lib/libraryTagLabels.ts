@@ -121,7 +121,7 @@ const VOCABULARIES: Record<string, Set<string>> = {
       "notagame_application notagame_test notagame_sdk notagame_slideshow " +
       "notagame_sound sim_management sports_roller",
   ),
-  players: words("vs coop alt simultaneous mmo"),
+  players: words("vs coop alt simultaneous splitscreen mmo"),
   input: words(
     "joystick joystick_2h joystick_2v joystick_double joystick_rotary stick " +
       "stick_twin trackball paddle spinner wheel dial lightgun optical " +
@@ -352,4 +352,29 @@ export function libraryTagDisplayLabel(
   return labels.some((label, index) => label !== parts[index])
     ? labels.join(", ")
     : raw;
+}
+
+/** Player counts Core knows (pkg/database/tags/tag_values.go). */
+const PLAYER_COUNTS = [
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+  "10",
+  "12",
+  "16",
+];
+
+/**
+ * The Core values a closed vocabulary accepts, in display order, for picking
+ * a game's genre or players by hand.
+ */
+export function libraryTagVocabulary(type: "genre" | "players"): string[] {
+  const values = [...VOCABULARIES[type]!].map((key) => key.replace(/_/g, ":"));
+  return type === "players" ? [...PLAYER_COUNTS, ...values] : values;
 }

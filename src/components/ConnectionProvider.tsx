@@ -75,6 +75,7 @@ import {
   useStatusStore,
   ConnectionState,
 } from "@/lib/store";
+import { isBackupQueryKey, parseBackupState } from "@/lib/backups";
 import {
   credentialKeyForRecord,
   credentialStore,
@@ -286,6 +287,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     setPlaylist,
     setGamesIndex,
     setScrapingStatus,
+    setBackupActivity,
     setLastToken,
     setActiveTokens,
     clearActiveTokens,
@@ -314,6 +316,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
       setPlaylist: state.setPlaylist,
       setGamesIndex: state.setGamesIndex,
       setScrapingStatus: state.setScrapingStatus,
+      setBackupActivity: state.setBackupActivity,
       setLastToken: state.setLastToken,
       setActiveTokens: state.setActiveTokens,
       clearActiveTokens: state.clearActiveTokens,
@@ -973,6 +976,24 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
             break;
           }
 
+          case Notification.BackupState: {
+            const params = parseBackupState(notification.params);
+            if (!params) break;
+            if (params.finished) {
+              setBackupActivity(null);
+              void queryClient.invalidateQueries({
+                predicate: (query) => isBackupQueryKey(query.queryKey),
+              });
+            } else {
+              setBackupActivity({
+                operation: params.operation,
+                paused: params.paused,
+                throttled: params.throttled,
+              });
+            }
+            break;
+          }
+
           case Notification.TokensScanned: {
             const params = notification.params as TokenResponse;
             logger.log("activeToken", params);
@@ -1184,6 +1205,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
       schedulePlaylistSettle,
       setPlaylist,
       setScrapingStatus,
+      setBackupActivity,
       setLastToken,
       setActiveTokens,
       clearActiveTokens,
@@ -1203,6 +1225,13 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     const clientRequestToken = ++currentClientRequestToken.current;
     const hasCachedCoreVersion = useStatusStore.getState().coreVersion !== null;
     setConnectionError("");
+    // An operation that outlived the last connection is reported again by
+    // settings.backup.status; its pace arrives with the next backup.state.
+    // Its finished notification may have been missed, so the lists reload.
+    setBackupActivity(null);
+    void queryClient.invalidateQueries({
+      predicate: (query) => isBackupQueryKey(query.queryKey),
+    });
 
     // Flush any queued API requests
     CoreAPI.flushQueue();
@@ -1493,6 +1522,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     setCoreVersionConfirmed,
     setCurrentClient,
     setScrapingStatus,
+    setBackupActivity,
     setInboxMessages,
     setInboxModalOpen,
     queryClient,
@@ -1825,8 +1855,12 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
           lastLink = link;
           refreshedAheadOfLink = false;
         }
-        // Moving between Wi-Fi and Bluetooth is a new session on Core; refetch
-        // what it may have changed while the switch was in progress.
+        // Moving between Wi-Fi and Bluetooth is a new session on Core, which
+        // won't answer what the old one was still working on.
+        if (link !== null && previous !== null && previous !== link) {
+          CoreAPI.handleSessionChange();
+        }
+        // Refetch what it may have changed while the switch was in progress.
         if (
           link !== null &&
           previous !== null &&

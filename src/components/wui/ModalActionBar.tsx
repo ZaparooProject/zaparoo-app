@@ -23,12 +23,14 @@ export function ModalActionBar({
     );
   }
 
+  // Each slot is a flex container so its button fills the row height and a
+  // label that wraps in one button doesn't leave its partner shorter.
   return (
     <div className="flex gap-2">
-      <div className="min-w-0 flex-1 [&>*]:min-h-12 [&>*]:w-full [&>*]:max-w-none">
+      <div className="flex min-w-0 flex-1 [&>*]:min-h-12 [&>*]:w-full [&>*]:max-w-none">
         {secondaryAction}
       </div>
-      <div className="min-w-0 flex-1 [&>*]:min-h-12 [&>*]:w-full [&>*]:max-w-none">
+      <div className="flex min-w-0 flex-1 [&>*]:min-h-12 [&>*]:w-full [&>*]:max-w-none">
         {primaryAction}
       </div>
     </div>

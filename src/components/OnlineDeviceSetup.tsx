@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import { DeviceLinkButton } from "@/components/DeviceLinkButton";
@@ -11,23 +11,16 @@ import { Card } from "@/components/wui/Card";
 import { ModalActionBar } from "@/components/wui/ModalActionBar";
 import { SettingHelp } from "@/components/wui/SettingHelp";
 import { ToggleSwitch } from "@/components/wui/ToggleSwitch";
-import { useClientCapability } from "@/hooks/useClientCapability";
+import { useCoreAdminAccess } from "@/hooks/useCoreAdminAccess";
 import { useCoreFeature } from "@/hooks/useCoreFeature";
 import type { DeviceLinkState } from "@/hooks/useDeviceLinking";
 import { CoreAPI, CoreApiError } from "@/lib/coreApi";
-import {
-  parsedEndpointForRecord,
-  useDeviceRegistry,
-  type DeviceRegistrySnapshot,
-} from "@/lib/devices/deviceRegistry";
 import { logger } from "@/lib/logger";
-import { useStatusStore } from "@/lib/store";
+import { useStatusStore, type BackupActivity } from "@/lib/store";
 import {
-  ClientCapability,
   type BackupAttempt,
   type BackupProtection,
   type BackupStatusEntry,
-  type ClientsCurrentResponse,
   type RemoteControlState,
   type UpdateSettingsRequest,
 } from "@/lib/models";
@@ -37,6 +30,7 @@ import { useHaptics } from "@/hooks/useHaptics";
 import { useCoreSettingsQueryKey } from "@/hooks/useCoreSettingsUpdate";
 import { formatAppDate } from "@/lib/formatDate";
 import { StatRow } from "@/components/StatRow";
+import { NextIcon } from "@/lib/images";
 
 interface OnlineDeviceSetupProps {
   connected: boolean;
@@ -57,38 +51,6 @@ const ONLINE_SETTINGS_PERMISSION_MESSAGES = [
 const REMOTE_STATES_WITH_DETAILS: ReadonlySet<RemoteControlState> = new Set([
   "credential_rejected",
 ]);
-
-/**
- * Whether the active device is dialled over loopback, which Core treats as a
- * local client.
- */
-function selectConnectsOverLoopback(snapshot: DeviceRegistrySnapshot): boolean {
-  const record = snapshot.activeRecordId
-    ? snapshot.records[snapshot.activeRecordId]
-    : null;
-  const host = parsedEndpointForRecord(record)?.host ?? "";
-  return (
-    host === "localhost" || host === "::1" || /^127(\.\d{1,3}){3}$/.test(host)
-  );
-}
-
-/**
- * Core only accepts Online settings writes from localhost or an admin client,
- * which is narrower than `settings.write`: an unpaired remote client holds that
- * capability on Core 2.16, as does a legacy client on some Core 2.17 platforms.
- * Core 2.17+ reports the authority as `access`. Core 2.16 does not, and there
- * only a paired admin or a loopback connection passes.
- */
-function canWriteOnlineSettings(
-  client: ClientsCurrentResponse | null,
-  connectsOverLoopback: boolean,
-): boolean {
-  if (!client) return false;
-  if (client.access !== undefined) {
-    return client.access === "localhost" || client.access === "admin";
-  }
-  return client.role === "admin" || connectsOverLoopback;
-}
 
 function isOnlineSettingsPermissionError(error: unknown): boolean {
   return (
@@ -114,15 +76,11 @@ export function OnlineDeviceSetup({
   const librarySyncFeature = useCoreFeature("onlineLibrarySync", {
     requireKnownSupport: true,
   });
+  const backupManagement = useCoreFeature("backupManagement", {
+    requireKnownSupport: true,
+  });
   const [unlinkOpen, setUnlinkOpen] = useState(false);
-  const hasSettingsWriteCapability = useClientCapability(
-    ClientCapability.SettingsWrite,
-  );
-  const currentClient = useStatusStore((state) => state.currentClient);
-  const connectsOverLoopback = useDeviceRegistry(selectConnectsOverLoopback);
-  const canWriteCoreSettings =
-    hasSettingsWriteCapability &&
-    canWriteOnlineSettings(currentClient, connectsOverLoopback);
+  const canWriteCoreSettings = useCoreAdminAccess();
   const [linkState, setLinkState] = useState<DeviceLinkState>(
     connected ? "checking" : "unavailable",
   );
@@ -132,19 +90,40 @@ export function OnlineDeviceSetup({
   const featuresPending =
     connected && (linkState === "checking" || linkState === "linking");
 
-  useEffect(() => {
-    // Only a link the user just made moves focus; the initial status check
-    // resolving to linked must leave focus on the page heading.
-    const becameLinked =
-      linkState === "linked" && previousLinkStateRef.current === "linking";
-    previousLinkStateRef.current = linkState;
-    if (becameLinked) {
-      requestAnimationFrame(() => {
-        featuresHeadingRef.current?.focus({ preventScroll: true });
-      });
-    }
-  }, [linkState]);
+  const [linkedPromptOpen, setLinkedPromptOpen] = useState(false);
+  const focusFeaturesHeading = useCallback(() => {
+    requestAnimationFrame(() => {
+      featuresHeadingRef.current?.focus({ preventScroll: true });
+    });
+  }, []);
+  // The link button the dialog would restore focus to is gone by now, so
+  // closing lands on the feature switches instead.
+  const closeLinkedPrompt = () => {
+    setLinkedPromptOpen(false);
+    focusFeaturesHeading();
+  };
 
+  const handleLinkStateChange = useCallback(
+    (next: DeviceLinkState) => {
+      // Only a link the user just made reacts; the initial status check
+      // resolving to linked must leave focus on the page heading.
+      const becameLinked =
+        next === "linked" && previousLinkStateRef.current === "linking";
+      previousLinkStateRef.current = next;
+      setLinkState(next);
+      if (!becameLinked) return;
+      // Core turns every Online feature off on a new link, so this is where
+      // people choose what to turn back on.
+      if (canWriteCoreSettings) {
+        setLinkedPromptOpen(true);
+      } else {
+        focusFeaturesHeading();
+      }
+    },
+    [canWriteCoreSettings, focusFeaturesHeading],
+  );
+
+  const backupActivity = useStatusStore((state) => state.backupActivity);
   const settingsQueryKey = useCoreSettingsQueryKey();
   const settingsQuery = useQuery({
     queryKey: settingsQueryKey,
@@ -204,7 +183,8 @@ export function OnlineDeviceSetup({
   const remoteStatus = backupStatusQuery.data?.remote;
   const backupStatusLabel = getBackupStatusLabel(
     remoteStatus,
-    backupStatusQuery.data?.activeOperation,
+    backupStatusQuery.data?.activeOperation || backupActivity?.operation,
+    backupActivity,
     t,
   );
   // The link check and the settings read share one loading treatment: the
@@ -345,7 +325,7 @@ export function OnlineDeviceSetup({
           )}
           <DeviceLinkButton
             enabled={connected}
-            onStateChange={setLinkState}
+            onStateChange={handleLinkStateChange}
             onSignIn={onSignIn}
           />
           {linked && (
@@ -601,6 +581,17 @@ export function OnlineDeviceSetup({
                       )}
                       {backupStatusRow}
                       {backupStatusDetails}
+                      {backupManagement.available && (
+                        <Link
+                          to="/settings/backups"
+                          className="settings-nav-row"
+                        >
+                          <span>{t("settings.backups.manage")}</span>
+                          <span aria-hidden="true" className="shrink-0">
+                            <NextIcon size="20" />
+                          </span>
+                        </Link>
+                      )}
                     </div>
                   </>
                 )}
@@ -691,6 +682,39 @@ export function OnlineDeviceSetup({
           </p>
         </div>
       </SlideModal>
+
+      <SlideModal
+        isOpen={linkedPromptOpen}
+        close={closeLinkedPrompt}
+        title={t("online.deviceLink.linkedPromptTitle")}
+        footer={
+          <ModalActionBar
+            secondaryAction={
+              <Button
+                variant="secondary"
+                label={t("online.deviceLink.letMeChoose")}
+                onClick={closeLinkedPrompt}
+              />
+            }
+            primaryAction={
+              <Button
+                intent="primary"
+                label={t("online.deviceLink.turnOnEverything")}
+                onClick={() => {
+                  closeLinkedPrompt();
+                  setAllFeatures(true);
+                }}
+              />
+            }
+          />
+        }
+      >
+        <div className="py-4">
+          <p className="text-center">
+            {t("online.deviceLink.linkedPromptMessage")}
+          </p>
+        </div>
+      </SlideModal>
     </>
   );
 }
@@ -698,9 +722,12 @@ export function OnlineDeviceSetup({
 function getBackupStatusLabel(
   remote: BackupStatusEntry | undefined,
   activeOperation: string | undefined,
+  activity: BackupActivity | null,
   t: ReturnType<typeof useTranslation>["t"],
 ): string {
   if (activeOperation?.startsWith("remote")) {
+    if (activity?.paused) return t("online.features.backupPaused");
+    if (activity?.throttled) return t("online.features.backupSlowed");
     return t("online.features.backupInProgress");
   }
   if (!remote) return t("online.features.notConfigured");

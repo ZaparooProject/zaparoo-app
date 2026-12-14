@@ -120,6 +120,9 @@ export function SidebarNavigation({
   const scrapers = useCoreFeature("mediaScrapers", {
     requireKnownSupport: true,
   });
+  const backups = useCoreFeature("backupManagement", {
+    requireKnownSupport: true,
+  });
   const libraryView = useLibrarySessionStore((state) => state.view);
   const showLibraryView = useLibrarySessionStore((state) => state.showView);
   const deviceKey = useActiveDeviceKey();
@@ -129,6 +132,7 @@ export function SidebarNavigation({
     preferences: preferences.available,
     decks: decks.available,
     scrapers: scrapers.available,
+    backups: backups.available,
     nfc,
     connected,
   };

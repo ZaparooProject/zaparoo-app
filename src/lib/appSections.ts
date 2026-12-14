@@ -16,6 +16,7 @@ export type AppSectionGate =
   | "preferences"
   | "decks"
   | "scrapers"
+  | "backups"
   | "nfc"
   | "connected";
 
@@ -184,6 +185,12 @@ const sections = [
         label: "nav.media",
         group: "settings.groups.device",
         visibleWhen: "scrapers",
+      },
+      {
+        to: "/settings/backups",
+        label: "settings.backups.title",
+        group: "settings.groups.device",
+        visibleWhen: "backups",
       },
       {
         to: "/settings/readers",

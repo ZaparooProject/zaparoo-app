@@ -130,7 +130,8 @@ describe("useDeviceLinking", () => {
       expect.any(AbortSignal),
     );
     expect(result.current.state).toBe("linked");
-    expect(mockToastSuccess).toHaveBeenCalledWith("online.deviceLink.success");
+    // The Online panel confirms the link with its features prompt instead.
+    expect(mockToastSuccess).not.toHaveBeenCalled();
   });
 
   it("should create a fresh claim when retrying", async () => {

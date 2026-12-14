@@ -108,7 +108,6 @@ export function useDeviceLinking(enabled: boolean) {
 
       if (!mountedRef.current) return;
       queryClient.setQueryData(statusQueryKey, { linked: true });
-      toast.success(t("online.deviceLink.success"));
     } catch (error) {
       if (!mountedRef.current) return;
 

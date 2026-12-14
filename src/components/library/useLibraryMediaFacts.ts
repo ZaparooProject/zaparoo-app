@@ -28,20 +28,30 @@ export function useMultiDiscRequestKey(
 }
 
 /** One cached metadata request per media, shared by every details surface. */
+/** Query key of an entry's media.meta, shared with edits that replace it. */
+export function useLibraryMediaMetaKey(
+  entry: MediaBrowseEntry | null,
+  systemId: string,
+  deviceKey: string,
+) {
+  const multiDiscKey = useMultiDiscRequestKey(entry);
+  return [
+    LIBRARY_QUERY_KEYS.meta,
+    deviceKey,
+    ...(entry ? mediaRefKey(entry, systemId) : [null, "", ""]),
+    ...multiDiscKey,
+  ];
+}
+
 export function useLibraryMediaMeta(
   entry: MediaBrowseEntry | null,
   systemId: string,
   deviceKey: string,
   enabled: boolean,
 ) {
-  const multiDiscKey = useMultiDiscRequestKey(entry);
+  const queryKey = useLibraryMediaMetaKey(entry, systemId, deviceKey);
   return useQuery({
-    queryKey: [
-      LIBRARY_QUERY_KEYS.meta,
-      deviceKey,
-      ...(entry ? mediaRefKey(entry, systemId) : [null, "", ""]),
-      ...multiDiscKey,
-    ],
+    queryKey,
     queryFn: ({ signal }) => {
       if (!entry) throw new Error("Media selection is unavailable");
       return fetchLibraryMediaMeta(entry, systemId, signal);

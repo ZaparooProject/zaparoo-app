@@ -10,7 +10,13 @@ import {
   AddMappingRequest,
   AllMappingsParams,
   AllMappingsResponse,
+  BackupInfo,
+  BackupListItem,
+  BackupRestoreResponse,
   BackupStatusResponse,
+  RemoteBackupListResponse,
+  RemoteBackupRestoreResponse,
+  RemoteBackupRunResponse,
   ClientsCurrentResponse,
   DeleteInboxRequest,
   type Deck,
@@ -42,6 +48,10 @@ import {
   MediaImageResponse,
   MediaMetaParams,
   MediaMetaResponse,
+  MediaMetaUpdateParams,
+  UploadInfo,
+  UploadsBeginParams,
+  UploadsChunkParams,
   MediaScrapeCancelResponse,
   MediaScrapeParams,
   MediaScrapeResumeResponse,
@@ -193,6 +203,24 @@ function hasOptionalType(
 function isStringArray(value: unknown): value is string[] {
   return (
     Array.isArray(value) && value.every((entry) => typeof entry === "string")
+  );
+}
+
+function isBackupListItem(entry: unknown): boolean {
+  return (
+    isRecord(entry) &&
+    typeof entry.name === "string" &&
+    typeof entry.createdAt === "string" &&
+    typeof entry.size === "number"
+  );
+}
+
+function isRemoteBackup(entry: unknown): boolean {
+  return (
+    isRecord(entry) &&
+    typeof entry.id === "string" &&
+    typeof entry.createdAt === "string" &&
+    typeof entry.sizeBytes === "number"
   );
 }
 
@@ -942,6 +970,22 @@ interface QueuedRequest {
   };
   signal?: AbortSignal;
   expiryTimeoutId?: ReturnType<typeof setTimeout>;
+  timeoutMs: number | null;
+}
+
+interface CallOptions {
+  /**
+   * Response deadline in milliseconds. `null` waits until Core answers or the
+   * connection resets, for methods Core runs without a deadline of its own.
+   */
+  timeoutMs?: number | null;
+}
+
+function scheduleResponseTimeout(
+  timeoutMs: number | null,
+  onTimeout: () => void,
+): ReturnType<typeof setTimeout> | undefined {
+  return timeoutMs === null ? undefined : setTimeout(onTimeout, timeoutMs);
 }
 
 class CoreApi {
@@ -1035,7 +1079,7 @@ class CoreApi {
       logger.log(`Flushing ${freshRequests.length} queued requests.`);
 
       freshRequests.forEach((queued) => {
-        const { req, promiseHandlers, signal } = queued;
+        const { req, promiseHandlers, signal, timeoutMs } = queued;
         const { resolve, reject } = promiseHandlers;
 
         // Check if request was aborted while queued
@@ -1052,7 +1096,7 @@ class CoreApi {
         };
         this.responsePool[req.id] = poolEntry;
 
-        const timeoutId = setTimeout(() => {
+        poolEntry.timeoutId = scheduleResponseTimeout(timeoutMs, () => {
           const entry = this.responsePool[req.id];
           if (entry) {
             entry.reject(
@@ -1060,8 +1104,7 @@ class CoreApi {
             );
             delete this.responsePool[req.id];
           }
-        }, RequestTimeout);
-        poolEntry.timeoutId = timeoutId;
+        });
 
         if (signal) {
           const abortHandler = () => {
@@ -1120,6 +1163,25 @@ class CoreApi {
     this.pendingWriteId = null;
   }
 
+  /**
+   * Reject requests that wait without a deadline when the link moves to a new
+   * Core session, which never answers what the old one was asked. Requests
+   * with a deadline still settle through it.
+   */
+  handleSessionChange() {
+    const cancelError = new RequestCancelledError(
+      "Request cancelled: session changed",
+    );
+
+    Object.keys(this.responsePool).forEach((id) => {
+      const responsePromise = this.responsePool[id];
+      if (!responsePromise || responsePromise.timeoutId !== undefined) return;
+      responsePromise.reject(cancelError);
+      delete this.responsePool[id];
+      if (this.pendingWriteId === id) this.pendingWriteId = null;
+    });
+  }
+
   // Method to reset all internal state - useful when reconnecting to a different device
   reset() {
     logger.log("Resetting CoreAPI state");
@@ -1150,6 +1212,7 @@ class CoreApi {
     method: Method,
     params?: unknown,
     signal?: AbortSignal,
+    options?: CallOptions,
   ): Promise<unknown> {
     if (signal?.aborted) {
       return Promise.resolve({ cancelled: true });
@@ -1159,14 +1222,17 @@ class CoreApi {
       return Promise.reject(new Error("Request requires active connection"));
     }
 
-    return this.call(method, params, signal);
+    return this.call(method, params, signal, options);
   }
 
   call(
     method: Method,
     params?: unknown,
     signal?: AbortSignal,
+    options?: CallOptions,
   ): Promise<unknown> {
+    const timeoutMs =
+      options?.timeoutMs === undefined ? RequestTimeout : options.timeoutMs;
     try {
       const id = uuidv4();
       const req: ApiRequest = {
@@ -1195,14 +1261,13 @@ class CoreApi {
         });
 
         // Add timeout handling with rejection
-        const timeoutId = setTimeout(() => {
+        poolEntry!.timeoutId = scheduleResponseTimeout(timeoutMs, () => {
           const entry = this.responsePool[id];
           if (entry) {
             entry.reject(new Error("Request timeout"));
             delete this.responsePool[id];
           }
-        }, RequestTimeout);
-        poolEntry!.timeoutId = timeoutId;
+        });
 
         // Add abort signal handling
         if (signal) {
@@ -1241,6 +1306,7 @@ class CoreApi {
             req,
             promiseHandlers: { resolve, reject },
             signal,
+            timeoutMs,
           };
           this.requestQueue.push(queued);
 
@@ -1912,6 +1978,88 @@ class CoreApi {
     }
   }
 
+  async mediaMetaUpdate(
+    params: MediaMetaUpdateParams,
+  ): Promise<MediaMetaResponse> {
+    try {
+      const result = await this.callConnected(Method.MediaMetaUpdate, params);
+      if (isCancelled(result)) {
+        throw new RequestCancelledError("Media metadata update was cancelled");
+      }
+      return result as MediaMetaResponse;
+    } catch (error) {
+      logMediaApiFailure(
+        "Media metadata update API call failed",
+        "mediaMetaUpdate",
+        error,
+        "warning",
+      );
+      throw error;
+    }
+  }
+
+  // Uploads never queue for a later connection: a chunk sent late would land
+  // at the wrong offset. The caller resumes from uploads.status instead.
+  private async uploadCall(
+    method: Method,
+    params: unknown,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    const result = await this.callConnected(method, params, signal);
+    if (isCancelled(result)) {
+      throw new RequestCancelledError(`${method} request was cancelled`);
+    }
+    return result;
+  }
+
+  async uploadsBegin(
+    params: UploadsBeginParams,
+    signal?: AbortSignal,
+  ): Promise<UploadInfo> {
+    return (await this.uploadCall(
+      Method.UploadsBegin,
+      params,
+      signal,
+    )) as UploadInfo;
+  }
+
+  async uploadsChunk(
+    params: UploadsChunkParams,
+    signal?: AbortSignal,
+  ): Promise<UploadInfo> {
+    return (await this.uploadCall(
+      Method.UploadsChunk,
+      params,
+      signal,
+    )) as UploadInfo;
+  }
+
+  async uploadsStatus(
+    uploadId: string,
+    signal?: AbortSignal,
+  ): Promise<UploadInfo> {
+    return (await this.uploadCall(
+      Method.UploadsStatus,
+      { uploadId },
+      signal,
+    )) as UploadInfo;
+  }
+
+  async uploadsFinish(
+    uploadId: string,
+    signal?: AbortSignal,
+  ): Promise<UploadInfo> {
+    return (await this.uploadCall(
+      Method.UploadsFinish,
+      { uploadId },
+      signal,
+    )) as UploadInfo;
+  }
+
+  async uploadsCancel(uploadId: string): Promise<void> {
+    await this.uploadCall(Method.UploadsCancel, { uploadId });
+  }
+
   async mediaImage(
     params: MediaImageParams,
     signal?: AbortSignal,
@@ -2488,6 +2636,141 @@ class CoreApi {
       );
     }
     return result as BackupStatusResponse;
+  }
+
+  /** Writes a local backup. Core has no deadline for it; it ends with the call. */
+  async settingsBackupCreate(): Promise<BackupInfo> {
+    const result = await this.callConnected(
+      Method.SettingsBackup,
+      undefined,
+      undefined,
+      { timeoutMs: null },
+    );
+    if (isCancelled(result)) {
+      throw new RequestCancelledError("Backup request was cancelled");
+    }
+    return result as BackupInfo;
+  }
+
+  async settingsBackupList(signal?: AbortSignal): Promise<BackupListItem[]> {
+    const result = await this.callConnected(
+      Method.SettingsBackupList,
+      undefined,
+      signal,
+    );
+    if (isCancelled(result)) {
+      throw new RequestCancelledError("Backup list request was cancelled");
+    }
+    if (result === null) return [];
+    return requireArrayPropertyResponse<{ items: BackupListItem[] }>(
+      { items: result },
+      "items",
+      "settings.backup.list",
+      isBackupListItem,
+    ).items;
+  }
+
+  async settingsBackupInspect(
+    name: string,
+    signal?: AbortSignal,
+  ): Promise<BackupInfo> {
+    const result = await this.callConnected(
+      Method.SettingsBackupInspect,
+      { name },
+      signal,
+    );
+    if (isCancelled(result)) {
+      throw new RequestCancelledError("Backup inspect request was cancelled");
+    }
+    return result as BackupInfo;
+  }
+
+  async settingsBackupDelete(name: string): Promise<void> {
+    const result = await this.callConnected(Method.SettingsBackupDelete, {
+      name,
+    });
+    if (isCancelled(result)) {
+      throw new RequestCancelledError("Backup delete request was cancelled");
+    }
+  }
+
+  /**
+   * Restores a local backup. Core answers, then restarts, so the connection
+   * drops straight after. The restore keeps running if this client goes away.
+   */
+  async settingsBackupRestore(name: string): Promise<BackupRestoreResponse> {
+    const result = await this.callConnected(
+      Method.SettingsBackupRestore,
+      { name },
+      undefined,
+      { timeoutMs: null },
+    );
+    if (isCancelled(result)) {
+      throw new RequestCancelledError("Backup restore request was cancelled");
+    }
+    return result as BackupRestoreResponse;
+  }
+
+  /** Uploads a cloud backup now. Core has no deadline for it. */
+  async settingsBackupRemoteRun(): Promise<RemoteBackupRunResponse> {
+    const result = await this.callConnected(
+      Method.SettingsBackupRemoteRun,
+      undefined,
+      undefined,
+      { timeoutMs: null },
+    );
+    if (isCancelled(result)) {
+      throw new RequestCancelledError("Cloud backup request was cancelled");
+    }
+    return result as RemoteBackupRunResponse;
+  }
+
+  /** Lists every cloud backup on the account, including other devices'. */
+  async settingsBackupRemoteList(
+    signal?: AbortSignal,
+  ): Promise<RemoteBackupListResponse> {
+    const result = await this.callConnected(
+      Method.SettingsBackupRemoteList,
+      undefined,
+      signal,
+    );
+    if (isCancelled(result)) {
+      throw new RequestCancelledError(
+        "Cloud backup list request was cancelled",
+      );
+    }
+    // An account with no snapshots can come back as `items: null`.
+    const response =
+      isRecord(result) && result.items === null
+        ? { ...result, items: [] }
+        : result;
+    return requireArrayPropertyResponse<RemoteBackupListResponse>(
+      response,
+      "items",
+      "settings.backup.remote.list",
+      isRemoteBackup,
+    );
+  }
+
+  /**
+   * Restores a cloud backup by ID. Like the local restore, Core answers and
+   * then restarts.
+   */
+  async settingsBackupRemoteRestore(
+    id: string,
+  ): Promise<RemoteBackupRestoreResponse> {
+    const result = await this.callConnected(
+      Method.SettingsBackupRemoteRestore,
+      { id },
+      undefined,
+      { timeoutMs: null },
+    );
+    if (isCancelled(result)) {
+      throw new RequestCancelledError(
+        "Cloud backup restore request was cancelled",
+      );
+    }
+    return result as RemoteBackupRestoreResponse;
   }
 
   mappings(params?: AllMappingsParams): Promise<AllMappingsResponse> {

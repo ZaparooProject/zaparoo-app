@@ -22,6 +22,12 @@ export enum Method {
   MediaHistoryTop = "media.history.top",
   MediaTags = "media.tags",
   MediaTagsUpdate = "media.tags.update",
+  MediaMetaUpdate = "media.meta.update",
+  UploadsBegin = "uploads.begin",
+  UploadsChunk = "uploads.chunk",
+  UploadsStatus = "uploads.status",
+  UploadsFinish = "uploads.finish",
+  UploadsCancel = "uploads.cancel",
   Decks = "decks",
   DecksGet = "decks.get",
   DecksNew = "decks.new",
@@ -36,7 +42,15 @@ export enum Method {
   SettingsAuthStatus = "settings.auth.status",
   SettingsAuthUnlink = "settings.auth.unlink",
   RemoteActivity = "remote.activity",
+  SettingsBackup = "settings.backup",
+  SettingsBackupList = "settings.backup.list",
+  SettingsBackupInspect = "settings.backup.inspect",
+  SettingsBackupDelete = "settings.backup.delete",
+  SettingsBackupRestore = "settings.backup.restore",
   SettingsBackupStatus = "settings.backup.status",
+  SettingsBackupRemoteRun = "settings.backup.remote.run",
+  SettingsBackupRemoteList = "settings.backup.remote.list",
+  SettingsBackupRemoteRestore = "settings.backup.remote.restore",
   SettingsLogsDownload = "settings.logs.download",
   Launchers = "launchers",
   LaunchersRefresh = "launchers.refresh",
@@ -92,6 +106,20 @@ export enum Notification {
   MediaScraping = "media.scraping",
   ClientsPaired = "clients.paired",
   RunFailed = "run.failed",
+  BackupState = "backup.state",
+}
+
+/**
+ * Payload of `backup.state` (Core 2.16+). Sent when a game starts or stops
+ * during a backup operation, and once with `finished` when a write operation
+ * (create, delete, restore, upload) ends, whatever its outcome.
+ */
+export interface BackupStateParams {
+  /** Operation kind, as in `settings.backup.status` (e.g. `remote-upload`). */
+  operation?: string;
+  paused: boolean;
+  throttled: boolean;
+  finished?: boolean;
 }
 
 /**
@@ -310,6 +338,89 @@ export interface BackupAttempt {
   reason: string;
 }
 
+/** A local backup archive in `settings.backup.list`, newest first. */
+export interface BackupListItem {
+  name: string;
+  createdAt: string;
+  path?: string;
+  size: number;
+}
+
+/** A local backup archive's manifest summary. */
+export interface BackupInfo extends BackupListItem {
+  /** `success` or `partial` (some files were skipped). */
+  status: string;
+  /** `valid` after a create, `unchecked` from inspect. */
+  integrity: string;
+  categories?: Record<string, BackupCategoryStatus>;
+  warnings?: BackupWarning[];
+  error?: string;
+}
+
+export interface BackupRestoreResponse {
+  restoredFrom: BackupInfo;
+  preRestoreBackup?: BackupInfo;
+}
+
+export interface RemoteBackupCategory {
+  files: number;
+  bytes: number;
+}
+
+export interface RemoteBackupSourceDevice {
+  id: string;
+  name: string;
+  linked: boolean;
+  /** True when this device made the backup. */
+  current: boolean;
+  platform?: string;
+}
+
+/** A cloud snapshot. The list covers every device on the account. */
+export interface RemoteBackup {
+  id: string;
+  backupType: string;
+  schemaVersion: number;
+  createdAt: string;
+  sizeBytes: number;
+  manifestHash: string;
+  categories: Record<string, RemoteBackupCategory>;
+  coreVersion?: string;
+  /** Core only restores a snapshot whose platform matches the device's. */
+  platform?: string;
+  verifiedAt?: string;
+  restoredAt?: string;
+  sourceDevice?: RemoteBackupSourceDevice;
+  /** Made with a newer schema than this Core can restore. */
+  incompatible?: boolean;
+}
+
+export interface RemoteBackupListResponse {
+  items: RemoteBackup[];
+  storageUsedBytes: number;
+  storageQuotaBytes: number;
+}
+
+export interface RemoteBackupRunResponse {
+  backup: RemoteBackup;
+  categories: Record<string, RemoteBackupCategory>;
+  warnings?: BackupWarning[];
+  uploadedFiles: number;
+  dedupedFiles: number;
+  skippedFiles?: number;
+  uploadedPacks: number;
+  uploadedBytes: number;
+  storageUsedBytes?: number;
+  storageQuotaBytes?: number;
+  /** The snapshot already matched the last one, so nothing was uploaded. */
+  noChanges?: boolean;
+}
+
+export interface RemoteBackupRestoreResponse {
+  restoredFrom: RemoteBackup;
+  preRestoreBackup?: BackupInfo;
+}
+
 export interface BackupStatusResponse {
   activeSince?: string;
   activeOperation?: string;
@@ -520,6 +631,8 @@ export interface MediaMetaTitle {
   tags: TagInfo[];
   properties: Record<string, MediaMetaProperty>;
   availableImageTypes?: string[];
+  /** Title fields set by hand: `name`, `description`, `tags.<type>`. */
+  userEdited?: string[];
 }
 
 export interface MediaMeta {
@@ -530,11 +643,74 @@ export interface MediaMeta {
   properties: Record<string, MediaMetaProperty>;
   launcherOverride?: string;
   availableImageTypes?: string[];
+  /** Images of this file set by hand, as `images.<kind>`. */
+  userEdited?: string[];
   title: MediaMetaTitle;
 }
 
 export interface MediaMetaResponse {
   media: MediaMeta;
+}
+
+/** Title tag types media.meta.update can edit. */
+export const EDITABLE_MEDIA_TAG_TYPES = [
+  "developer",
+  "publisher",
+  "year",
+  "genre",
+  "players",
+] as const;
+export type EditableMediaTagType = (typeof EDITABLE_MEDIA_TAG_TYPES)[number];
+
+/** Image kinds the App lets a user set, the cover first. */
+export const EDITABLE_MEDIA_IMAGE_KINDS = [
+  "image",
+  "boxart",
+  "screenshot",
+  "titleshot",
+  "wheel",
+] as const;
+export type EditableMediaImageKind =
+  (typeof EDITABLE_MEDIA_IMAGE_KINDS)[number];
+
+/** A finished upload of purpose `media-image`. */
+export interface MediaImageInput {
+  kind: "upload";
+  uploadId: string;
+}
+
+/** A field left out is untouched; `null` resets it. */
+export interface MediaMetaPatch {
+  name?: string | null;
+  description?: string | null;
+  tags?: Partial<Record<EditableMediaTagType, string[] | null>>;
+  images?: Partial<Record<EditableMediaImageKind, MediaImageInput | null>>;
+}
+
+export type MediaMetaUpdateParams = MediaRef & { media: MediaMetaPatch };
+
+export const UPLOAD_PURPOSE_MEDIA_IMAGE = "media-image";
+
+export interface UploadsBeginParams {
+  purpose: string;
+  size: number;
+  sha256: string;
+}
+
+export interface UploadsChunkParams {
+  uploadId: string;
+  offset: number;
+  /** The chunk's bytes, base64 encoded. */
+  data: string;
+}
+
+export interface UploadInfo {
+  uploadId: string;
+  purpose: string;
+  size: number;
+  received: number;
+  chunkSize: number;
+  finished: boolean;
 }
 
 export type MediaImageParams = MediaRef & {

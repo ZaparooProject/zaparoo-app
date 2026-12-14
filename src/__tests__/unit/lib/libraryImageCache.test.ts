@@ -44,6 +44,7 @@ import {
   __resetLibraryImageCacheForTests,
   flushLibraryImageCacheWrites,
   invalidateLibraryImageCache,
+  invalidateLibraryImageCacheForMedia,
   readLibraryImageCache,
   selectLibraryImageCacheEvictions,
   writeLibraryImageCache,
@@ -122,6 +123,79 @@ describe("Library image disk cache", () => {
       hit: true,
       value: IMAGE,
     });
+  });
+
+  it("should drop only the edited game's artwork and untagged entries", async () => {
+    const edited = "path:SNES\u0000/roms/SNES/Edited.sfc";
+    const other = "path:SNES\u0000/roms/SNES/Other.sfc";
+    writeLibraryImageCache(
+      "device-a",
+      `${edited}\u0000size:128`,
+      IMAGE,
+      edited,
+    );
+    writeLibraryImageCache("device-a", `${other}\u0000size:128`, IMAGE, other);
+    writeLibraryImageCache("device-a", "untagged", IMAGE);
+    writeLibraryImageCache(
+      "device-b",
+      `${edited}\u0000size:128`,
+      IMAGE,
+      edited,
+    );
+    await flushLibraryImageCacheWrites();
+
+    invalidateLibraryImageCacheForMedia("device-a", [edited]);
+    await flushLibraryImageCacheWrites();
+
+    const miss = { hit: false, value: null };
+    const hit = { hit: true, value: IMAGE };
+    await expect(
+      readLibraryImageCache("device-a", `${edited}\u0000size:128`),
+    ).resolves.toEqual(miss);
+    await expect(
+      readLibraryImageCache("device-a", "untagged"),
+    ).resolves.toEqual(miss);
+    await expect(
+      readLibraryImageCache("device-a", `${other}\u0000size:128`),
+    ).resolves.toEqual(hit);
+    await expect(
+      readLibraryImageCache("device-b", `${edited}\u0000size:128`),
+    ).resolves.toEqual(hit);
+  });
+
+  it("should not let a read after the eviction find the old artwork", async () => {
+    const edited = "path:SNES\u0000/roms/SNES/Edited.sfc";
+    const sizes = ["size:128", "size:512"];
+    for (const size of sizes) {
+      writeLibraryImageCache(
+        "device-a",
+        `${edited}\u0000${size}`,
+        IMAGE,
+        edited,
+      );
+    }
+    await flushLibraryImageCacheWrites();
+    // Real storage deletes take a turn of the event loop each, so later
+    // entries are still listed while the first one is being removed.
+    const instantDelete = filesystemMock.deleteFile.getMockImplementation();
+    filesystemMock.deleteFile.mockImplementation(
+      async ({ path }: { path: string }) => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        filesystemMock.files.delete(path);
+      },
+    );
+
+    try {
+      await invalidateLibraryImageCacheForMedia("device-a", [edited]);
+
+      for (const size of sizes) {
+        await expect(
+          readLibraryImageCache("device-a", `${edited}\u0000${size}`),
+        ).resolves.toEqual({ hit: false, value: null });
+      }
+    } finally {
+      filesystemMock.deleteFile.mockImplementation(instantDelete!);
+    }
   });
 
   it("should refresh images after the disk-cache lifetime", async () => {

@@ -31,6 +31,15 @@ export enum ConnectionState {
 
 export type EncryptionState = "unknown" | "plaintext" | "encrypted";
 
+export interface BackupActivity {
+  /** Operation kind, e.g. `local-create` or `remote-upload`. */
+  operation?: string;
+  /** Waiting for the running game to stop. */
+  paused: boolean;
+  /** Running slowly while a game runs. */
+  throttled: boolean;
+}
+
 export interface StagedTokenState {
   token: TokenResponse;
   ready: boolean;
@@ -80,6 +89,12 @@ interface StatusState {
 
   scrapingStatus: ScrapingStatusNotification | null;
   setScrapingStatus: (status: ScrapingStatusNotification | null) => void;
+  /**
+   * Pace of the running backup operation from `backup.state`, or null when
+   * none has been reported. `settings.backup.status` says whether one runs.
+   */
+  backupActivity: BackupActivity | null;
+  setBackupActivity: (activity: BackupActivity | null) => void;
 
   playing: PlayingResponse;
   setPlaying: (playing: PlayingResponse) => void;
@@ -236,6 +251,8 @@ export const useStatusStore = create<StatusState>()((set) => ({
 
   scrapingStatus: null,
   setScrapingStatus: (status) => set({ scrapingStatus: status }),
+  backupActivity: null,
+  setBackupActivity: (activity) => set({ backupActivity: activity }),
 
   playing: emptyPlaying(),
   setPlaying: (playing) => set({ playing }),
@@ -350,6 +367,7 @@ export const useStatusStore = create<StatusState>()((set) => ({
         totalFiles: 0,
       },
       scrapingStatus: null,
+      backupActivity: null,
       playing: emptyPlaying(),
       backgroundPlaying: emptyPlaying(),
       playlists: {
