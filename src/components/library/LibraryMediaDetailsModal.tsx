@@ -104,6 +104,12 @@ export function LibraryMediaDetailsModal(props: {
   );
   const [activeDisc, setActiveDisc] = useState<MediaBrowseEntry | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  // Bumped once an image edit's cache eviction lands, to remount the artwork,
+  // which otherwise keeps a "no artwork" answer from before the edit.
+  const [artworkEdit, setArtworkEdit] = useState<{
+    mediaKey: string;
+    version: number;
+  } | null>(null);
   const queryClient = useQueryClient();
   const editFeature = useCoreFeature("mediaMetaEdit", {
     requireKnownSupport: true,
@@ -194,7 +200,7 @@ export function LibraryMediaDetailsModal(props: {
     ? libraryEntryDisplayName(entry, showFilenames)
     : "";
   const title = metadataView?.title || fallbackTitle;
-  const description = metadataView?.description || entry?.description || "";
+  const description = metadataView?.description ?? entry?.description ?? "";
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- A new external media selection starts a fresh action state.
@@ -370,18 +376,42 @@ export function LibraryMediaDetailsModal(props: {
   ) => {
     queryClient.setQueryData(metadataQueryKey, response);
     void refreshLibraryMediaQueries(queryClient, props.deviceKey);
-    if (!imagesChanged || !entry) return;
+    if (!imagesChanged || !entry || !mediaKey) return;
+    const editedSystem = response.media.title.system.id;
+    const editedPath = response.media.path;
+    // A multi-disc folder without art of its own shows its launch disc's, so
+    // editing a disc can change the folder row's artwork too.
+    const folderCut = Math.max(
+      editedPath.lastIndexOf("/"),
+      editedPath.lastIndexOf("\\"),
+    );
     const identities = [
       libraryImageMediaIdentity(entry, systemId),
-      `path:${response.media.title.system.id}\u0000${response.media.path}`,
+      `path:${editedSystem}\u0000${editedPath}`,
+      folderCut > 0
+        ? `path:${editedSystem}\u0000${editedPath.slice(0, folderCut)}`
+        : null,
     ].filter((identity): identity is string => identity !== null);
     void invalidateLibraryImageCacheForMedia(props.deviceKey, identities).then(
-      () =>
-        queryClient.invalidateQueries({
+      () => {
+        setArtworkEdit((current) => ({
+          mediaKey,
+          version: current?.mediaKey === mediaKey ? current.version + 1 : 1,
+        }));
+        return queryClient.invalidateQueries({
           queryKey: [LIBRARY_QUERY_KEYS.image, props.deviceKey],
-        }),
+        });
+      },
     );
   };
+  const artworkEdited =
+    artworkEdit !== null && artworkEdit.mediaKey === mediaKey;
+  // The selection keeps the list row's "no cover" flag, which an added image
+  // makes wrong; let the artwork ask Core again.
+  const artworkEntry =
+    entry && artworkEdited && entry.hasCover === false
+      ? { ...entry, hasCover: undefined }
+      : entry;
 
   // Once metadata loads it is authoritative for the editable tag types, so
   // the list row's copies cannot bring back a value the user just changed.
@@ -494,8 +524,8 @@ export function LibraryMediaDetailsModal(props: {
         {entry && linkTarget && (
           <div className="flex flex-col gap-4 py-2">
             <LibraryDetailArtwork
-              key={mediaKey}
-              entry={entry}
+              key={`${mediaKey}:${artworkEdited ? artworkEdit.version : 0}`}
+              entry={artworkEntry ?? entry}
               systemId={systemId}
               deviceKey={props.deviceKey}
               title={title}

@@ -241,9 +241,21 @@ export async function uploadMediaImage(
 
   const recover = async (error: unknown): Promise<UploadInfo> => {
     signal?.throwIfAborted();
-    if (!info || recoveries >= MAX_RECOVERIES) throw error;
-    recoveries++;
+    if (recoveries >= MAX_RECOVERIES) throw error;
     const category = errorCategory(error);
+    if (!info) {
+      // Lost before Core answered begin: there is no upload to resume, so
+      // ask for a new one. A refusal stays final.
+      if (!isConnectionLoss(error)) throw error;
+      recoveries++;
+      await waitForConnection(signal);
+      try {
+        return await begin();
+      } catch (beginError) {
+        return recover(beginError);
+      }
+    }
+    recoveries++;
     if (isConnectionLoss(error)) {
       await waitForConnection(signal);
     } else if (category !== "conflict" && category !== "not_found") {
@@ -257,7 +269,8 @@ export async function uploadMediaImage(
       if (errorCategory(statusError) === "not_found") {
         return restart(statusError);
       }
-      throw statusError;
+      // A drop during the status check gets the rest of the retry budget.
+      return recover(statusError);
     }
   };
 
@@ -268,7 +281,11 @@ export async function uploadMediaImage(
   };
 
   try {
-    info = await begin();
+    try {
+      info = await begin();
+    } catch (error) {
+      info = await recover(error);
+    }
     onProgress?.(0);
     while (!finished) {
       signal?.throwIfAborted();

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { render, screen, waitFor, within } from "@/test-utils";
+import { fireEvent, render, screen, waitFor, within } from "@/test-utils";
 import { CoreAPI, CoreApiError } from "@/lib/coreApi";
 import type {
   MediaBrowseEntry,
@@ -407,6 +407,133 @@ describe("LibraryMediaEditModal", () => {
         media: { images: { image: { kind: "upload", uploadId: "upload-1" } } },
       }),
     );
+  });
+
+  function acceptUploads() {
+    vi.spyOn(CoreAPI, "uploadsBegin").mockResolvedValue(uploadInfo());
+    vi.spyOn(CoreAPI, "uploadsChunk").mockResolvedValue(
+      uploadInfo({ received: 4 }),
+    );
+    vi.spyOn(CoreAPI, "uploadsFinish").mockResolvedValue(
+      uploadInfo({ received: 4, finished: true }),
+    );
+    return vi.spyOn(CoreAPI, "uploadsCancel").mockResolvedValue();
+  }
+
+  async function pickCover(
+    user: ReturnType<typeof userEvent.setup>,
+    editor: HTMLElement,
+  ) {
+    await user.upload(
+      within(editor).getByTestId("media-image-input-image"),
+      new File([new Uint8Array([1, 2, 3, 4])], "cover.png", {
+        type: "image/png",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        within(editor).getByRole("button", { name: "save" }),
+      ).toBeEnabled(),
+    );
+  }
+
+  it("cancels a finished upload the editor discards", async () => {
+    const cancel = acceptUploads();
+    renderDetails();
+    const { user, editor } = await openEditor();
+    await pickCover(user, editor);
+    expect(cancel).not.toHaveBeenCalled();
+
+    await user.click(
+      within(editor).getByRole("button", { name: "nav.cancel" }),
+    );
+
+    await waitFor(() => expect(cancel).toHaveBeenCalledWith("upload-1"));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview");
+  });
+
+  it("does not cancel an upload that Save used", async () => {
+    const cancel = acceptUploads();
+    vi.spyOn(CoreAPI, "mediaMetaUpdate").mockResolvedValue(
+      metaResponse({ fileEdited: ["images.image"] }),
+    );
+    renderDetails();
+    const { user, editor } = await openEditor();
+    await pickCover(user, editor);
+
+    await user.click(within(editor).getByRole("button", { name: "save" }));
+
+    await waitFor(() => expect(editor).not.toBeInTheDocument());
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("shows a first cover for a game the list said had none", async () => {
+    acceptUploads();
+    vi.spyOn(CoreAPI, "mediaMetaUpdate").mockResolvedValue(
+      metaResponse({ fileEdited: ["images.image"] }),
+    );
+    renderDetails({ ...ENTRY, hasCover: false });
+    const details = await screen.findByRole("dialog", { name: "Super Game" });
+    const { user, editor } = await openEditor();
+    await pickCover(user, editor);
+    mockRequestLibraryImage.mockResolvedValue({
+      url: "blob:cover",
+      typeTag: "image",
+    });
+
+    await user.click(within(editor).getByRole("button", { name: "save" }));
+
+    expect(
+      await within(details).findByRole("img", { name: "library.imageAlt" }),
+    ).toHaveAttribute("src", "blob:cover");
+  });
+
+  it("does not save on Enter that confirms an IME candidate", async () => {
+    const update = vi.spyOn(CoreAPI, "mediaMetaUpdate");
+    renderDetails();
+    const { user, editor } = await openEditor();
+    const name = within(editor).getByRole("textbox", {
+      name: "library.edit.fields.name",
+    });
+    await user.clear(name);
+    await user.type(name, "スーパー");
+
+    fireEvent.keyDown(name, { key: "Enter", isComposing: true });
+
+    expect(update).not.toHaveBeenCalled();
+    expect(editor).toBeInTheDocument();
+  });
+
+  it("does not let a save from a cancelled editor close a newer one", async () => {
+    let finishSave: (response: MediaMetaResponse) => void = () => undefined;
+    vi.spyOn(CoreAPI, "mediaMetaUpdate").mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishSave = resolve;
+        }),
+    );
+    renderDetails();
+    const { user, editor } = await openEditor();
+    const name = within(editor).getByRole("textbox", {
+      name: "library.edit.fields.name",
+    });
+    await user.clear(name);
+    await user.type(name, "Super Game II");
+    await user.click(within(editor).getByRole("button", { name: "save" }));
+    await user.click(
+      within(editor).getByRole("button", { name: "nav.cancel" }),
+    );
+    await waitFor(() => expect(editor).not.toBeInTheDocument());
+
+    const { editor: reopened } = await openEditor();
+    vi.mocked(CoreAPI.mediaMeta).mockResolvedValue(
+      metaResponse({ name: "Super Game II" }),
+    );
+    finishSave(metaResponse({ name: "Super Game II" }));
+
+    // The details sheet behind the editor takes the saved name.
+    expect(await screen.findAllByText("Super Game II")).not.toHaveLength(0);
+    expect(reopened).toBeInTheDocument();
   });
 
   function showDetailsWithPairing() {

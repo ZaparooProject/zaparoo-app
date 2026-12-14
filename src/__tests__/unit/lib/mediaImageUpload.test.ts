@@ -108,6 +108,52 @@ describe("uploadMediaImage", () => {
     ]);
   });
 
+  it("asks for a new upload when the connection drops before begin answers", async () => {
+    const begin = vi
+      .spyOn(CoreAPI, "uploadsBegin")
+      .mockImplementationOnce(async () => {
+        useStatusStore.setState({
+          connectionState: ConnectionState.RECONNECTING,
+        });
+        throw new Error("Request requires active connection");
+      })
+      .mockResolvedValue(info());
+    acceptChunks();
+
+    const upload = uploadMediaImage(BYTES);
+    await vi.waitFor(() => expect(begin).toHaveBeenCalledTimes(1));
+    useStatusStore.setState({ connectionState: ConnectionState.CONNECTED });
+
+    await expect(upload).resolves.toBe("upload-1");
+    expect(begin).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a refused begin final", async () => {
+    const begin = vi
+      .spyOn(CoreAPI, "uploadsBegin")
+      .mockRejectedValue(coreError("busy"));
+
+    await expect(uploadMediaImage(BYTES)).rejects.toMatchObject({
+      reason: "upload-failed",
+    });
+    expect(begin).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries the status check when the connection drops again", async () => {
+    vi.spyOn(CoreAPI, "uploadsBegin").mockResolvedValue(info());
+    const accept = acceptChunks();
+    accept.mockImplementationOnce(async () => {
+      throw new Error("Request requires active connection");
+    });
+    const status = vi
+      .spyOn(CoreAPI, "uploadsStatus")
+      .mockRejectedValueOnce(new Error("Request requires active connection"))
+      .mockResolvedValue(info());
+
+    await expect(uploadMediaImage(BYTES)).resolves.toBe("upload-1");
+    expect(status).toHaveBeenCalledTimes(2);
+  });
+
   it("starts over once when Core lost the upload", async () => {
     const begin = vi
       .spyOn(CoreAPI, "uploadsBegin")

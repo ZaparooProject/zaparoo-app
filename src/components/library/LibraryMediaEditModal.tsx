@@ -56,6 +56,11 @@ interface EditForm {
   players: string[];
 }
 
+/** Best effort: Core drops an idle upload after ten minutes anyway. */
+function cancelUpload(uploadId: string) {
+  void CoreAPI.uploadsCancel(uploadId).catch(() => undefined);
+}
+
 type ImageState =
   | { status: "uploading"; progress: number; preview: string }
   | { status: "ready"; uploadId: string; preview: string }
@@ -387,21 +392,45 @@ export function LibraryMediaEditModal(props: {
   const uploadControllers = useRef(
     new Map<EditableMediaImageKind, AbortController>(),
   );
-  const previews = useRef(new Set<string>());
+  const previews = useRef(new Map<EditableMediaImageKind, string>());
+  // Finished uploads Save has not used yet. Core keeps them, and only a few
+  // at once, until they are used, cancelled or left idle.
+  const heldUploads = useRef(new Map<EditableMediaImageKind, string>());
   const mountedRef = useRef(true);
 
   useEffect(() => {
     mountedRef.current = true;
     const controllers = uploadControllers.current;
     const urls = previews.current;
+    const held = heldUploads.current;
     return () => {
       mountedRef.current = false;
       for (const controller of controllers.values()) controller.abort();
       controllers.clear();
-      for (const url of urls) URL.revokeObjectURL(url);
+      for (const uploadId of held.values()) cancelUpload(uploadId);
+      held.clear();
+      for (const url of urls.values()) URL.revokeObjectURL(url);
       urls.clear();
     };
   }, []);
+
+  const releasePreview = (kind: EditableMediaImageKind, url?: string) => {
+    const current = previews.current.get(kind);
+    if (!current || (url !== undefined && current !== url)) return;
+    URL.revokeObjectURL(current);
+    previews.current.delete(kind);
+  };
+
+  /** Drops a kind's picked image: its upload, Core's copy and its preview. */
+  const discardImage = (kind: EditableMediaImageKind) => {
+    uploadControllers.current.get(kind)?.abort();
+    const uploadId = heldUploads.current.get(kind);
+    if (uploadId) {
+      heldUploads.current.delete(kind);
+      cancelUpload(uploadId);
+    }
+    releasePreview(kind);
+  };
 
   const userEdited = useMemo(
     () =>
@@ -451,8 +480,11 @@ export function LibraryMediaEditModal(props: {
     setError(null);
     try {
       const response = await update(patch);
+      // Core used the saved uploads up, so there is nothing left to cancel.
+      for (const [kind] of readyImages) heldUploads.current.delete(kind);
       onUpdated(response, patch.images !== undefined);
-      props.close();
+      // A save that outlived a cancelled editor must not close a newer one.
+      if (mountedRef.current) props.close();
     } catch (saveError) {
       if (mountedRef.current) setError(t(saveErrorKey(saveError)));
     } finally {
@@ -498,7 +530,7 @@ export function LibraryMediaEditModal(props: {
   };
 
   const resetImage = (kind: EditableMediaImageKind) => {
-    uploadControllers.current.get(kind)?.abort();
+    discardImage(kind);
     setImages((current) => {
       const next = { ...current };
       delete next[kind];
@@ -508,11 +540,11 @@ export function LibraryMediaEditModal(props: {
   };
 
   const pickImage = async (kind: EditableMediaImageKind, file: File) => {
-    uploadControllers.current.get(kind)?.abort();
+    discardImage(kind);
     const controller = new AbortController();
     uploadControllers.current.set(kind, controller);
     const preview = URL.createObjectURL(file);
-    previews.current.add(preview);
+    previews.current.set(kind, preview);
     const setState = (state: ImageState) => {
       if (!controller.signal.aborted && mountedRef.current) {
         setImages((current) => ({ ...current, [kind]: state }));
@@ -526,9 +558,15 @@ export function LibraryMediaEditModal(props: {
         onProgress: (progress) =>
           setState({ status: "uploading", progress, preview }),
       });
+      if (controller.signal.aborted || !mountedRef.current) {
+        cancelUpload(uploadId);
+        return;
+      }
+      heldUploads.current.set(kind, uploadId);
       setState({ status: "ready", uploadId, preview });
     } catch (uploadError) {
       if (controller.signal.aborted) return;
+      releasePreview(kind, preview);
       const reason = isMediaImageUploadError(uploadError)
         ? uploadError.reason
         : "upload-failed";
@@ -582,7 +620,8 @@ export function LibraryMediaEditModal(props: {
   );
 
   const saveOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter") return;
+    // Enter that confirms an IME candidate is not a request to save.
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
     event.preventDefault();
     void save();
   };
