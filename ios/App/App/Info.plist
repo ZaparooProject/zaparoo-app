@@ -59,7 +59,7 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Allows finding and connecting to nearby Zaparoo devices without Wi-Fi.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Allows scanning of QR and barcodes for use with Zaparoo.</string>
+	<string>Allows scanning QR codes and barcodes, and taking photos of your games for Zaparoo.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Allows discovering Zaparoo devices on your local network.</string>
 	<key>NSBonjourServices</key>

@@ -229,19 +229,29 @@ async function fetchImage(
   return url ? { url, typeTag: response.typeTag } : null;
 }
 
+/**
+ * Identity of the game an entry's cached artwork belongs to: its system and
+ * path when known, its media ID otherwise.
+ */
+export function libraryImageMediaIdentity(
+  entry: MediaBrowseEntry,
+  fallbackSystemId: string,
+): string | null {
+  const system = entrySystemId(entry, fallbackSystemId);
+  return system && entry.path
+    ? `path:${system}\u0000${entry.path}`
+    : entry.mediaId !== undefined
+      ? `id:${entry.mediaId}`
+      : null;
+}
+
 function persistentCacheKey(
   entry: MediaBrowseEntry,
   fallbackSystemId: string,
   imageTypes: string[] | undefined,
   maxSize: number,
 ): string | null {
-  const system = entrySystemId(entry, fallbackSystemId);
-  const mediaIdentity =
-    system && entry.path
-      ? `path:${system}\u0000${entry.path}`
-      : entry.mediaId !== undefined
-        ? `id:${entry.mediaId}`
-        : null;
+  const mediaIdentity = libraryImageMediaIdentity(entry, fallbackSystemId);
   if (!mediaIdentity) return null;
   // A multi-disc folder's art follows the disc it launches, and differs by
   // whether this Core can be asked for both at once.
@@ -292,7 +302,12 @@ export async function requestLibraryImage(
         options.signal,
       );
       if (cacheKey) {
-        writeLibraryImageCache(options.deviceKey, cacheKey, result);
+        writeLibraryImageCache(
+          options.deviceKey,
+          cacheKey,
+          result,
+          libraryImageMediaIdentity(entry, fallbackSystemId) ?? undefined,
+        );
       }
       return result;
     },

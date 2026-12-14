@@ -188,6 +188,83 @@ describe("CoreAPI API Contract", () => {
       );
     });
 
+    it("mediaMetaUpdate and uploads should send their Core methods and params", async () => {
+      const info = {
+        uploadId: "upload-1",
+        purpose: "media-image",
+        size: 4,
+        received: 0,
+        chunkSize: 131072,
+        finished: false,
+      };
+      const calls: [() => Promise<unknown>, string, unknown][] = [
+        [
+          () =>
+            CoreAPI.mediaMetaUpdate({
+              system: "SNES",
+              path: "/roms/game.sfc",
+              media: { name: "Game", tags: { year: null } },
+            }),
+          "media.meta.update",
+          {
+            system: "SNES",
+            path: "/roms/game.sfc",
+            media: { name: "Game", tags: { year: null } },
+          },
+        ],
+        [
+          () =>
+            CoreAPI.uploadsBegin({
+              purpose: "media-image",
+              size: 4,
+              sha256: "ab",
+            }),
+          "uploads.begin",
+          { purpose: "media-image", size: 4, sha256: "ab" },
+        ],
+        [
+          () =>
+            CoreAPI.uploadsChunk({
+              uploadId: "upload-1",
+              offset: 0,
+              data: "AQIDBA==",
+            }),
+          "uploads.chunk",
+          { uploadId: "upload-1", offset: 0, data: "AQIDBA==" },
+        ],
+        [
+          () => CoreAPI.uploadsStatus("upload-1"),
+          "uploads.status",
+          { uploadId: "upload-1" },
+        ],
+        [
+          () => CoreAPI.uploadsFinish("upload-1"),
+          "uploads.finish",
+          { uploadId: "upload-1" },
+        ],
+        [
+          () => CoreAPI.uploadsCancel("upload-1"),
+          "uploads.cancel",
+          { uploadId: "upload-1" },
+        ],
+      ];
+
+      for (const [index, [call, method, params]] of calls.entries()) {
+        const promise = call();
+        simulateResponse(
+          mockSend,
+          method === "media.meta.update"
+            ? { media: { path: "/roms/game.sfc" } }
+            : info,
+          index,
+        );
+        await promise;
+        expect(JSON.parse(mockSend.mock.calls[index]![0])).toEqual(
+          expect.objectContaining({ method, params }),
+        );
+      }
+    });
+
     it("mediaMeta and mediaImage should use media IDs and image sizing", async () => {
       const metaPromise = CoreAPI.mediaMeta({ mediaId: 42 });
       simulateResponse(mockSend, { media: { path: "/roms/game.sfc" } });

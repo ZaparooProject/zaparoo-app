@@ -17,6 +17,8 @@ interface CacheEntryMetadata {
   deviceKey: string;
   file: string;
   lastAccess: number;
+  /** Hash of the device and the game the image is for. */
+  media?: string;
   missing: boolean;
 }
 
@@ -252,10 +254,15 @@ export async function readLibraryImageCache(
   }
 }
 
+function mediaHash(deviceKey: string, mediaIdentity: string): string {
+  return hashValue(`${deviceKey}\u0000media\u0000${mediaIdentity}`);
+}
+
 export function writeLibraryImageCache(
   deviceKey: string,
   cacheKey: string,
   result: CachedLibraryImage | null,
+  mediaIdentity?: string,
 ): void {
   if (!deviceKey || !cacheKey) return;
 
@@ -282,6 +289,7 @@ export function writeLibraryImageCache(
       deviceKey: deviceKeyHash,
       file,
       lastAccess: now,
+      media: mediaIdentity ? mediaHash(deviceKey, mediaIdentity) : undefined,
       missing: result === null,
     };
 
@@ -308,6 +316,35 @@ export function invalidateLibraryImageCache(deviceKey: string): void {
     }
     await persistManifest(manifest);
   });
+}
+
+/**
+ * Drops the cached artwork of the given games on one device, after their
+ * images were edited. Entries written before images were tagged with their
+ * game cannot be told apart, so they go too. Resolves once the entries are
+ * gone, so a refetch after it cannot read the old artwork back.
+ */
+export function invalidateLibraryImageCacheForMedia(
+  deviceKey: string,
+  mediaIdentities: string[],
+): Promise<void> {
+  if (!deviceKey || mediaIdentities.length === 0) return Promise.resolve();
+  const deviceKeyHash = hashValue(deviceKey);
+  const targets = new Set(
+    mediaIdentities.map((identity) => mediaHash(deviceKey, identity)),
+  );
+
+  return queueMutation(async () => {
+    const manifest = await loadManifest();
+    for (const [id, entry] of Object.entries(manifest.entries)) {
+      if (entry.deviceKey !== deviceKeyHash) continue;
+      if (entry.media && !targets.has(entry.media)) continue;
+      delete manifest.entries[id];
+      await deleteCacheFile(entry.file);
+    }
+    await persistManifest(manifest);
+    // The queue logs failures; callers only wait for it to settle.
+  }).catch(() => undefined);
 }
 
 export async function flushLibraryImageCacheWrites(): Promise<void> {

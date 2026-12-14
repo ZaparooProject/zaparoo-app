@@ -122,6 +122,13 @@ export const FEATURE_GATES: Record<string, FeatureGate> = {
     marquee: false,
     labelKey: "features.mediaFolderArt",
   },
+  // media.meta.update edits a game's name, description, tags and images, and
+  // uploads.* send an image from this device.
+  mediaMetaEdit: {
+    since: "2.23.0",
+    marquee: false,
+    labelKey: "features.mediaMetaEdit",
+  },
   deviceLinking: {
     since: "2.16.0",
     marquee: false,
