@@ -29,6 +29,7 @@ import { Route as SettingsIndexRouteImport } from "./routes/settings.index";
 import { Route as SettingsAboutRouteImport } from "./routes/settings.about";
 import { Route as SettingsAccessibilityRouteImport } from "./routes/settings.accessibility";
 import { Route as SettingsAdvancedRouteImport } from "./routes/settings.advanced";
+import { Route as SettingsBackupsRouteImport } from "./routes/settings.backups";
 import { Route as SettingsDevicesRouteImport } from "./routes/settings.devices";
 import { Route as SettingsHelpRouteImport } from "./routes/settings.help";
 import { Route as SettingsLanguageRegionRouteImport } from "./routes/settings.language-region";
@@ -149,6 +150,11 @@ const SettingsAdvancedRoute = SettingsAdvancedRouteImport.update({
   path: "/settings/advanced",
   getParentRoute: () => rootRouteImport,
 } as any);
+const SettingsBackupsRoute = SettingsBackupsRouteImport.update({
+  id: "/settings/backups",
+  path: "/settings/backups",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const SettingsDevicesRoute = SettingsDevicesRouteImport.update({
   id: "/settings/devices",
   path: "/settings/devices",
@@ -263,6 +269,7 @@ export interface FileRoutesByFullPath {
   "/settings/about": typeof SettingsAboutRoute;
   "/settings/accessibility": typeof SettingsAccessibilityRoute;
   "/settings/advanced": typeof SettingsAdvancedRoute;
+  "/settings/backups": typeof SettingsBackupsRoute;
   "/settings/devices": typeof SettingsDevicesRoute;
   "/settings/help": typeof SettingsHelpRoute;
   "/settings/language-region": typeof SettingsLanguageRegionRoute;
@@ -304,6 +311,7 @@ export interface FileRoutesByTo {
   "/settings/about": typeof SettingsAboutRoute;
   "/settings/accessibility": typeof SettingsAccessibilityRoute;
   "/settings/advanced": typeof SettingsAdvancedRoute;
+  "/settings/backups": typeof SettingsBackupsRoute;
   "/settings/devices": typeof SettingsDevicesRoute;
   "/settings/help": typeof SettingsHelpRoute;
   "/settings/language-region": typeof SettingsLanguageRegionRoute;
@@ -346,6 +354,7 @@ export interface FileRoutesById {
   "/settings/about": typeof SettingsAboutRoute;
   "/settings/accessibility": typeof SettingsAccessibilityRoute;
   "/settings/advanced": typeof SettingsAdvancedRoute;
+  "/settings/backups": typeof SettingsBackupsRoute;
   "/settings/devices": typeof SettingsDevicesRoute;
   "/settings/help": typeof SettingsHelpRoute;
   "/settings/language-region": typeof SettingsLanguageRegionRoute;
@@ -389,6 +398,7 @@ export interface FileRouteTypes {
     | "/settings/about"
     | "/settings/accessibility"
     | "/settings/advanced"
+    | "/settings/backups"
     | "/settings/devices"
     | "/settings/help"
     | "/settings/language-region"
@@ -430,6 +440,7 @@ export interface FileRouteTypes {
     | "/settings/about"
     | "/settings/accessibility"
     | "/settings/advanced"
+    | "/settings/backups"
     | "/settings/devices"
     | "/settings/help"
     | "/settings/language-region"
@@ -471,6 +482,7 @@ export interface FileRouteTypes {
     | "/settings/about"
     | "/settings/accessibility"
     | "/settings/advanced"
+    | "/settings/backups"
     | "/settings/devices"
     | "/settings/help"
     | "/settings/language-region"
@@ -513,6 +525,7 @@ export interface RootRouteChildren {
   SettingsAboutRoute: typeof SettingsAboutRoute;
   SettingsAccessibilityRoute: typeof SettingsAccessibilityRoute;
   SettingsAdvancedRoute: typeof SettingsAdvancedRoute;
+  SettingsBackupsRoute: typeof SettingsBackupsRoute;
   SettingsDevicesRoute: typeof SettingsDevicesRoute;
   SettingsHelpRoute: typeof SettingsHelpRoute;
   SettingsLanguageRegionRoute: typeof SettingsLanguageRegionRoute;
@@ -679,6 +692,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsAdvancedRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/settings/backups": {
+      id: "/settings/backups";
+      path: "/settings/backups";
+      fullPath: "/settings/backups";
+      preLoaderRoute: typeof SettingsBackupsRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/settings/devices": {
       id: "/settings/devices";
       path: "/settings/devices";
@@ -833,6 +853,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsAboutRoute: SettingsAboutRoute,
   SettingsAccessibilityRoute: SettingsAccessibilityRoute,
   SettingsAdvancedRoute: SettingsAdvancedRoute,
+  SettingsBackupsRoute: SettingsBackupsRoute,
   SettingsDevicesRoute: SettingsDevicesRoute,
   SettingsHelpRoute: SettingsHelpRoute,
   SettingsLanguageRegionRoute: SettingsLanguageRegionRoute,

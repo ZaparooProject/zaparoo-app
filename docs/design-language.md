@@ -959,6 +959,16 @@ Online settings has auth/account-specific layout:
 
 Do not use Online account avatar/card/error panel patterns for unrelated settings.
 
+### Backups
+
+Backups (`settings.backups.tsx`, Core 2.16+, local or admin clients only) has a Local panel and a Cloud panel, in equal columns from 1024px. The Online page's automatic backup section links to it with a Manage backups nav row.
+
+- each panel has its heading, a full-width secondary Back up now, then a flat list of backups as rows (date, then muted size and source). Pre-restore safety copies carry a default "Before restore" Badge
+- cloud backups Core can't restore here (newer schema, another platform) stay listed, faded and disabled, with the reason on the row
+- an unlinked device shows a muted line and a nav row to Online instead of the cloud controls; Back up now needs Warp, with the "Requires Warp" note beneath it
+- one polite status line above the panels reports running work (backing up, paused or slowed while a game runs, deleting, restoring, restarting) and the restore result. No success toasts; failures are one toast
+- a local row opens a details sheet of `StatRow`s with Delete and Restore; restore and delete use Confirm modals. After a restore the page waits for Core to restart and reconnect, then reads the lists again
+
 ## Logs, inbox, and notifications
 
 ### Logs

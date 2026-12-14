@@ -459,6 +459,7 @@ describe("Adaptive application shell", () => {
     expect(grouped("settings.groups.device")).toEqual([
       "nav.devices",
       "nav.media",
+      "settings.backups.title",
       "settings.readers.title",
       "settings.playControls.title",
       "settings.advanced.title",

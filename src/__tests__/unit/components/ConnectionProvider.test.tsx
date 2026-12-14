@@ -2170,6 +2170,84 @@ describe("notification processing", () => {
     });
   });
 
+  describe("backup.state", () => {
+    const receive = async (params: unknown) => {
+      vi.mocked(CoreAPI.processReceived).mockResolvedValueOnce({
+        method: Notification.BackupState,
+        params,
+      });
+      render(
+        <ConnectionProvider>
+          <div>Test</div>
+        </ConnectionProvider>,
+      );
+      await capturedEventHandlers.onMessage!("test-device", {});
+    };
+
+    it("should store the pace of a running backup", async () => {
+      await receive({
+        operation: "remote-upload",
+        paused: true,
+        throttled: false,
+      });
+
+      await waitFor(() => {
+        expect(useStatusStore.getState().backupActivity).toEqual({
+          operation: "remote-upload",
+          paused: true,
+          throttled: false,
+        });
+      });
+    });
+
+    it("should clear the activity and refresh backup queries when finished", async () => {
+      const invalidateSpy = vi.spyOn(
+        QueryClient.prototype,
+        "invalidateQueries",
+      );
+      useStatusStore.setState({
+        backupActivity: {
+          operation: "local-create",
+          paused: false,
+          throttled: true,
+        },
+      });
+
+      await receive({ paused: false, throttled: false, finished: true });
+
+      await waitFor(() => {
+        expect(useStatusStore.getState().backupActivity).toBeNull();
+      });
+      const call = invalidateSpy.mock.calls.find(
+        ([filters]) => filters && "predicate" in filters,
+      );
+      const predicate = call?.[0]?.predicate as
+        | ((query: { queryKey: unknown[] }) => boolean)
+        | undefined;
+      expect(
+        predicate?.({ queryKey: ["settings", "device-1", "backup", "local"] }),
+      ).toBe(true);
+      expect(predicate?.({ queryKey: ["readers"] })).toBe(false);
+      invalidateSpy.mockRestore();
+    });
+
+    it("should ignore malformed params", async () => {
+      const activity = {
+        operation: "local-create",
+        paused: false,
+        throttled: false,
+      };
+      useStatusStore.setState({ backupActivity: activity });
+
+      await receive({ paused: "yes" });
+
+      await waitFor(() => {
+        expect(CoreAPI.processReceived).toHaveBeenCalled();
+      });
+      expect(useStatusStore.getState().backupActivity).toEqual(activity);
+    });
+  });
+
   describe("reader notifications", () => {
     it("should invalidate readers query on reader added", async () => {
       const invalidateSpy = vi.spyOn(
