@@ -53,6 +53,9 @@ const RECORD_ID = "record-under-test";
 describe("PairingModal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // input-otp schedules untracked selection timeouts after input. Fake timers
+    // let the shared teardown clear them before the test environment goes away.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     // Default to native platform so Device.getInfo is exercised. Individual
     // tests can override this for the web-fallback path.
     vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
@@ -112,7 +115,7 @@ describe("PairingModal", () => {
     it("should refuse to pair before the device has a record", async () => {
       // Credentials are stored against the record, so pairing without one would
       // produce a key nothing can ever look up again.
-      const user = userEvent.setup();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       render(
         <PairingModal
           isOpen={true}
@@ -131,7 +134,7 @@ describe("PairingModal", () => {
     });
 
     it("should disable Pair button until 6 digits are entered", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       render(
         <PairingModal
           isOpen={true}
@@ -225,7 +228,7 @@ describe("PairingModal", () => {
 
   describe("input handling", () => {
     it("should clamp PIN input to 6 digits", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       render(
         <PairingModal
           isOpen={true}
@@ -244,7 +247,7 @@ describe("PairingModal", () => {
     });
 
     it("should send a multi-byte device name within Core's byte limit", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       mockedPerformPairing.mockRejectedValue(
         new PairingError("wrong_pin", "wrong pin"),
       );
@@ -283,7 +286,7 @@ describe("PairingModal", () => {
 
   describe("successful pairing", () => {
     it("should call performPairing, store credentials, and fire onSuccess + close", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       const close = vi.fn();
       const onSuccess = vi.fn();
       mockedPerformPairing.mockResolvedValue({
@@ -352,7 +355,7 @@ describe("PairingModal", () => {
     );
 
     it("should stay open until the restarted connection is back", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       const close = vi.fn();
       mockedPerformPairing.mockResolvedValue(paired);
       const { rerender } = render(modal(close, true));
@@ -450,7 +453,7 @@ describe("PairingModal", () => {
     });
 
     it("should pair through the connected link without an address", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       const close = vi.fn();
       const call = vi.fn();
       mockedPerformPairingWithCarrier.mockResolvedValue({
@@ -498,7 +501,7 @@ describe("PairingModal", () => {
 
   describe("error handling", () => {
     it("should display localized error key for known PairingError kinds", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       mockedPerformPairing.mockRejectedValue(
         new PairingError("wrong_pin", "wrong pin"),
       );
@@ -570,7 +573,7 @@ describe("PairingModal", () => {
     });
 
     it("should display unknown error key for non-PairingError exceptions", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       mockedPerformPairing.mockRejectedValue(new Error("kaboom"));
 
       render(
@@ -592,7 +595,7 @@ describe("PairingModal", () => {
     });
 
     it("should not call close or onSuccess when pairing fails", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       const close = vi.fn();
       const onSuccess = vi.fn();
       mockedPerformPairing.mockRejectedValue(
@@ -622,7 +625,7 @@ describe("PairingModal", () => {
 
   describe("error reporting", () => {
     async function failPairingWith(error: Error, messageKey: string) {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       mockedPerformPairing.mockRejectedValue(error);
       render(
         <PairingModal
