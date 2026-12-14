@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { render, screen } from "@/test-utils";
 import { PinInput } from "@/components/wui/PinInput";
@@ -21,8 +21,14 @@ function ControlledPin({
 }
 
 describe("PinInput", () => {
+  // input-otp schedules untracked selection timeouts after input. Fake timers
+  // let the shared teardown clear them before the test environment goes away.
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+
   it("should retain numeric entry, leading zeros, and completion after keyboard focus", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const complete = vi.fn();
     render(<ControlledPin onComplete={complete} />);
     const input = screen.getByRole("textbox", { name: "PIN" });
@@ -37,7 +43,7 @@ describe("PinInput", () => {
   });
 
   it("should accept a pasted one-time code without changing autofill semantics", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const complete = vi.fn();
     render(<ControlledPin onComplete={complete} />);
     const input = screen.getByRole("textbox", { name: "PIN" });
