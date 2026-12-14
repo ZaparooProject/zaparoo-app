@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
-import { Nfc } from "@capawesome-team/capacitor-nfc";
+import { Nfc } from "@/lib/nativeNfc";
 import {
   __createMockNfcTag,
   __simulateTagScanned,
-} from "../../../../__mocks__/@capawesome-team/capacitor-nfc";
+} from "@/lib/__mocks__/nativeNfc";
 import { act, render, screen, waitFor } from "../../../test-utils";
 import { ProGuide } from "../../../components/ProGuide";
 import { SlideModal } from "../../../components/SlideModal";

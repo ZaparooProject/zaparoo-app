@@ -5,17 +5,12 @@
  */
 
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
-import {
-  BluetoothLowEnergy,
-  ConnectionPriority,
-} from "@capawesome-team/capacitor-bluetooth-low-energy";
 import { logger } from "@/lib/logger";
 import {
   BLE_BOND_CHAR_UUID,
   BLE_DEFAULT_MTU,
   BLE_INFO_CHAR_UUID,
   BLE_IOS_ASSUMED_MTU,
-  BLE_REQUESTED_MTU,
   BLE_RX_CHAR_UUID,
   BLE_SERVICE_UUID,
   BLE_TX_CHAR_UUID,
@@ -28,15 +23,25 @@ import {
   parseChunk,
 } from "./frame";
 import { parseBleInfo, type BleInfo } from "./info";
+import {
+  BluetoothLe,
+  CONNECTION_PRIORITY_HIGH,
+  bytesToHex,
+  disconnectedEvent,
+  notificationEvent,
+  valueToBytes,
+} from "./plugin";
 
-export const BLE_CONNECT_TIMEOUT_MS = 10000;
 const BLE_OPERATION_TIMEOUT_MS = 10000;
 /** Long enough for the user to answer the system's Bluetooth pairing prompt. */
 export const BLE_BOND_TIMEOUT_MS = 60000;
-/** One wait for discovery; see BleLink.discover. */
-export const BLE_DISCOVERY_WAIT_MS = 2000;
-/** One wait for the Bond read; see BleLink.awaitBond. */
-export const BLE_BOND_WAIT_MS = 2000;
+/**
+ * How long a connect gets unless the caller sets one. The plugin's connect
+ * also discovers services, and Core's Bluetooth stack can ask the phone to
+ * pair as soon as it connects; iOS then holds discovery until its prompt is
+ * answered, so a connect that may pair gets as long as the prompt does.
+ */
+export const BLE_CONNECT_TIMEOUT_MS = BLE_BOND_TIMEOUT_MS;
 /**
  * A write is answered only once the radio has carried it, and on a slow or
  * crowded link that can lag far behind. Matches Core's wait for an
@@ -93,6 +98,11 @@ export class BleLinkOtherCoreError extends Error {
 export type BleLinkStep = "connecting" | "pairing" | "reading";
 
 export interface BleLinkOptions {
+  /**
+   * Gives up on reaching the peripheral, discovery included, after this
+   * long. Only for a peripheral already paired, since a pairing prompt has
+   * to be answered within it.
+   */
   connectTimeoutMs?: number;
   /**
    * The Core this link is for. Its Info is read before pairing, and any
@@ -108,13 +118,12 @@ export interface BleLinkOptions {
   tag?: number;
 }
 
-function sameUuid(a: string | undefined, b: string): boolean {
-  return a !== undefined && a.toLowerCase() === b.toLowerCase();
-}
-
-function isPluginTimeout(error: unknown): boolean {
-  return error instanceof Error && error.message === "Operation timed out";
-}
+/**
+ * The link that last started opening to each peripheral and has not torn
+ * down, so a connect that completes after its link closed only disconnects a
+ * peripheral no newer link has taken over.
+ */
+const latestLinks = new Map<string, BleLink>();
 
 function randomTag(): number {
   const bytes = new Uint16Array(1);
@@ -146,6 +155,11 @@ export class BleLink {
   private _info: BleInfo | null = null;
   private messageStartedAt = 0;
   private messageChunks = 0;
+  /**
+   * Android runs one GATT request per peripheral at a time and refuses a
+   * second while one is in flight, so the link runs its own one by one.
+   */
+  private gattQueue: Promise<unknown> = Promise.resolve();
 
   private constructor(
     readonly peripheralId: string,
@@ -169,7 +183,7 @@ export class BleLink {
     const { signal } = options;
     if (signal?.aborted) throw new BleLinkAbortedError();
     let onAbort = () => {};
-    // The plugin leaves a step waiting when the peripheral drops, so the
+    // The plugin can leave a step waiting when the peripheral drops, so the
     // drop itself has to end the wait. So does the caller giving up.
     const dropped = new Promise<never>((_resolve, reject) => {
       link.onSetupDrop = () => reject(new BleLinkDroppedError());
@@ -243,13 +257,9 @@ export class BleLink {
   async readInfo(): Promise<BleInfo> {
     if (this.closedFlag) throw new Error("Bluetooth link is closed");
     try {
-      const { value } = await BluetoothLowEnergy.readCharacteristic({
-        deviceId: this.peripheralId,
-        serviceId: BLE_SERVICE_UUID,
-        characteristicId: BLE_INFO_CHAR_UUID,
-        timeout: BLE_OPERATION_TIMEOUT_MS,
-      });
-      return parseBleInfo(value);
+      return parseBleInfo(
+        await this.read(BLE_INFO_CHAR_UUID, BLE_OPERATION_TIMEOUT_MS),
+      );
     } catch (error) {
       this.fail("info read failed");
       throw error;
@@ -269,6 +279,7 @@ export class BleLink {
     expectedDeviceId?: string,
   ): Promise<void> {
     const deviceId = this.peripheralId;
+    latestLinks.set(deviceId, this);
     onStep?.("connecting");
     // Listeners first, so a disconnect during setup is not missed. Each is
     // kept as soon as it exists: a cancel between the two must find the
@@ -282,46 +293,61 @@ export class BleLink {
       this.listeners.push(handle);
     };
     await keep(
-      BluetoothLowEnergy.addListener("deviceDisconnected", (event) => {
-        if (event.deviceId === deviceId) this.fail("peripheral disconnected");
+      BluetoothLe.addListener(disconnectedEvent(deviceId), () => {
+        this.fail("peripheral disconnected");
       }),
     );
     await keep(
-      BluetoothLowEnergy.addListener("characteristicChanged", (event) => {
-        if (
-          event.deviceId === deviceId &&
-          sameUuid(event.characteristicId, BLE_TX_CHAR_UUID)
-        ) {
-          this.handleChunk(Uint8Array.from(event.value));
-        }
-      }),
+      BluetoothLe.addListener(
+        notificationEvent(deviceId, BLE_SERVICE_UUID, BLE_TX_CHAR_UUID),
+        (event: { value?: unknown }) => {
+          this.handleChunk(valueToBytes(event.value));
+        },
+      ),
     );
 
     this.throwIfClosed();
-    await BluetoothLowEnergy.connect({ deviceId, timeout: connectTimeoutMs });
-    // Closed while connecting: whoever closed it already asked for the
-    // disconnect, which the plugin runs after this connect. A second one
-    // here could land on a link opened to the same peripheral since.
-    this.throwIfClosed();
+    if (Capacitor.getPlatform() === "ios") {
+      // iOS connects only to peripherals it has handed the plugin, which a
+      // scan does, and this does for a handle kept from an earlier run.
+      await BluetoothLe.getDevices({ deviceIds: [deviceId] });
+      this.throwIfClosed();
+    }
+    await BluetoothLe.connect({
+      deviceId,
+      timeout: connectTimeoutMs,
+      skipDescriptorDiscovery: true,
+    });
+    if (this.closedFlag) {
+      // Closed while connecting. The close could not end a connect still
+      // under way, so end it here, unless a newer link to this peripheral
+      // has started since and the connection is now its own.
+      const latest = latestLinks.get(deviceId);
+      if (latest === undefined || latest === this) {
+        await BluetoothLe.disconnect({ deviceId }).catch(() => undefined);
+      }
+      this.throwIfClosed();
+    }
     this.linked = true;
 
     if (Capacitor.getPlatform() === "android") {
+      // The plugin asks for a larger MTU as part of connecting.
       try {
-        await BluetoothLowEnergy.requestMtu({
-          deviceId,
-          mtu: BLE_REQUESTED_MTU,
-          timeout: BLE_OPERATION_TIMEOUT_MS,
-        });
-        this.mtu = BLE_REQUESTED_MTU;
+        const { value } = await this.gatt(() =>
+          BluetoothLe.getMtu({ deviceId }),
+        );
+        this.mtu = value > BLE_DEFAULT_MTU ? value : BLE_DEFAULT_MTU;
       } catch (error) {
-        logger.debug("Bluetooth MTU request refused; using the default", error);
+        logger.debug("Bluetooth MTU unknown; using the default", error);
         this.mtu = BLE_DEFAULT_MTU;
       }
       try {
-        await BluetoothLowEnergy.requestConnectionPriority({
-          deviceId,
-          connectionPriority: ConnectionPriority.HIGH,
-        });
+        await this.gatt(() =>
+          BluetoothLe.requestConnectionPriority({
+            deviceId,
+            connectionPriority: CONNECTION_PRIORITY_HIGH,
+          }),
+        );
       } catch (error) {
         logger.debug("Bluetooth connection priority request failed", error);
       }
@@ -330,16 +356,11 @@ export class BleLink {
     }
 
     onStep?.("pairing");
-    await this.discover();
     this.throwIfClosed();
     if (expectedDeviceId) {
-      const { value } = await BluetoothLowEnergy.readCharacteristic({
-        deviceId,
-        serviceId: BLE_SERVICE_UUID,
-        characteristicId: BLE_INFO_CHAR_UUID,
-        timeout: BLE_OPERATION_TIMEOUT_MS,
-      });
-      const { deviceId: coreDeviceId } = parseBleInfo(value);
+      const { deviceId: coreDeviceId } = parseBleInfo(
+        await this.read(BLE_INFO_CHAR_UUID, BLE_OPERATION_TIMEOUT_MS),
+      );
       if (coreDeviceId !== expectedDeviceId) {
         throw new BleLinkOtherCoreError(coreDeviceId);
       }
@@ -348,24 +369,22 @@ export class BleLink {
     await this.awaitBond();
     this.throwIfClosed();
     onStep?.("reading");
-    const { value } = await BluetoothLowEnergy.readCharacteristic({
-      deviceId,
-      serviceId: BLE_SERVICE_UUID,
-      characteristicId: BLE_INFO_CHAR_UUID,
-      timeout: BLE_OPERATION_TIMEOUT_MS,
-    });
-    this._info = parseBleInfo(value);
+    this._info = parseBleInfo(
+      await this.read(BLE_INFO_CHAR_UUID, BLE_OPERATION_TIMEOUT_MS),
+    );
     this.mtu = Math.min(
       this.mtu,
       Math.max(this._info.preferredMtu, BLE_DEFAULT_MTU),
     );
 
-    await BluetoothLowEnergy.startCharacteristicNotifications({
-      deviceId,
-      serviceId: BLE_SERVICE_UUID,
-      characteristicId: BLE_TX_CHAR_UUID,
-      timeout: BLE_OPERATION_TIMEOUT_MS,
-    });
+    await this.gatt(() =>
+      BluetoothLe.startNotifications({
+        deviceId,
+        service: BLE_SERVICE_UUID,
+        characteristic: BLE_TX_CHAR_UUID,
+        timeout: BLE_OPERATION_TIMEOUT_MS,
+      }),
+    );
   }
 
   /**
@@ -377,61 +396,39 @@ export class BleLink {
    * never arrive. A failure means there is no pairing to wait for, as with
    * a Core that predates the characteristic or one that is not pairable.
    *
-   * The read gets as long as the prompt does, in short waits for the reason
-   * discover() gives: one long read would hold back the disconnect and the
-   * next connect for all of it after a cancel or a drop.
+   * One read gets as long as the prompt does. A drop or a cancel does not
+   * wait for it: open() ends on either, and the plugin's disconnect does not
+   * queue behind the read.
    */
   private async awaitBond(): Promise<void> {
-    const deadline = Date.now() + BLE_BOND_TIMEOUT_MS;
-    for (;;) {
-      try {
-        await BluetoothLowEnergy.readCharacteristic({
-          deviceId: this.peripheralId,
-          serviceId: BLE_SERVICE_UUID,
-          characteristicId: BLE_BOND_CHAR_UUID,
-          timeout: BLE_BOND_WAIT_MS,
-        });
-        return;
-      } catch (error) {
-        if (
-          this.closedFlag ||
-          Date.now() >= deadline ||
-          !isPluginTimeout(error)
-        ) {
-          logger.debug("Bluetooth bond wait ended without a read", error);
-          return;
-        }
-      }
+    try {
+      await this.read(BLE_BOND_CHAR_UUID, BLE_BOND_TIMEOUT_MS);
+    } catch (error) {
+      logger.debug("Bluetooth bond wait ended without a read", error);
     }
   }
 
-  /**
-   * Core's Bluetooth stack can ask the phone to pair as soon as it connects,
-   * and iOS then holds discovery until its prompt is answered, so discovery
-   * gets as long as the prompt does. It is asked for in short waits because
-   * the plugin runs one call per peripheral at a time and cannot give one
-   * up: a single long wait would hold back the disconnect and the next
-   * connect for all of it after the peripheral drops.
-   */
-  private async discover(): Promise<void> {
-    const deadline = Date.now() + BLE_BOND_TIMEOUT_MS;
-    for (;;) {
-      try {
-        await BluetoothLowEnergy.discoverServices({
-          deviceId: this.peripheralId,
-          timeout: BLE_DISCOVERY_WAIT_MS,
-        });
-        return;
-      } catch (error) {
-        if (
-          this.closedFlag ||
-          Date.now() >= deadline ||
-          !isPluginTimeout(error)
-        ) {
-          throw error;
-        }
-      }
-    }
+  /** Reads a characteristic of Core's service. */
+  private async read(
+    characteristic: string,
+    timeout: number,
+  ): Promise<Uint8Array> {
+    const { value } = await this.gatt(() =>
+      BluetoothLe.read({
+        deviceId: this.peripheralId,
+        service: BLE_SERVICE_UUID,
+        characteristic,
+        timeout,
+      }),
+    );
+    return valueToBytes(value);
+  }
+
+  /** Runs a GATT request once every earlier one on this link has finished. */
+  private gatt<T>(request: () => Promise<T>): Promise<T> {
+    const run = this.gattQueue.then(request, request);
+    this.gattQueue = run.catch(() => undefined);
+    return run;
   }
 
   /** Stops a setup the link's drop already ended from touching the radio. */
@@ -527,14 +524,16 @@ export class BleLink {
           continue;
         }
         try {
-          await BluetoothLowEnergy.writeCharacteristic({
-            deviceId: this.peripheralId,
-            serviceId: BLE_SERVICE_UUID,
-            characteristicId: BLE_RX_CHAR_UUID,
-            value: Array.from(item.chunk),
-            type: "default",
-            timeout: BLE_WRITE_TIMEOUT_MS,
-          });
+          const value = bytesToHex(item.chunk);
+          await this.gatt(() =>
+            BluetoothLe.write({
+              deviceId: this.peripheralId,
+              service: BLE_SERVICE_UUID,
+              characteristic: BLE_RX_CHAR_UUID,
+              value,
+              timeout: BLE_WRITE_TIMEOUT_MS,
+            }),
+          );
           item.resolve();
         } catch (error) {
           item.reject(error);
@@ -559,6 +558,9 @@ export class BleLink {
   }
 
   private async teardown(): Promise<void> {
+    if (latestLinks.get(this.peripheralId) === this) {
+      latestLinks.delete(this.peripheralId);
+    }
     for (const pending of this.writes.splice(0)) {
       pending.reject(new Error("Bluetooth link is closed"));
     }
@@ -567,7 +569,7 @@ export class BleLink {
       listeners.map((handle) => handle.remove().catch(() => undefined)),
     );
     try {
-      await BluetoothLowEnergy.disconnect({ deviceId: this.peripheralId });
+      await BluetoothLe.disconnect({ deviceId: this.peripheralId });
     } catch {
       // Already gone.
     }

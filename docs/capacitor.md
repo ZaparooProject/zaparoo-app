@@ -65,10 +65,10 @@ The preview state persists through Capacitor Preferences, so it survives the rel
 
 | Plugin                               | Purpose                              |
 | ------------------------------------ | ------------------------------------ |
+| `@capacitor-community/bluetooth-le`  | Bluetooth LE connections to Core     |
 | `@capacitor-community/keep-awake`    | Screen wake lock                     |
 | `@capacitor-firebase/authentication` | Firebase auth                        |
 | `@capacitor-mlkit/barcode-scanning`  | Camera barcode scanning              |
-| `@capawesome-team/capacitor-nfc`     | NFC reading/writing                  |
 | `@capawesome/capacitor-app-review`   | Native app store review prompts      |
 | `@capawesome/capacitor-badge`        | App icon notification count          |
 | `@capawesome/capacitor-live-update`  | OTA live updates                     |
@@ -83,6 +83,24 @@ sed -i 's/\r$//' patches/capacitor-zeroconf+4.0.0.patch
 ```
 
 The upstream `web.js` uses CRLF line endings, which Git would rewrite in the patch. patch-package ignores trailing whitespace when it applies the patch, so the LF patch still applies.
+
+NFC uses the app-local `ZaparooNfc` plugin (see [NFC bridge](#nfc-bridge)). Every plugin here is open source: the app installs nothing from a private package registry.
+
+The app calls `@capacitor-community/bluetooth-le` through its raw `BluetoothLe` plugin (`src/lib/transport/ble/plugin.ts`), not its `BleClient` wrapper. `BleClient` runs every call for every peripheral through one queue, and a connect the plugin never answers would hold up every later call. `BleLink` runs its own GATT requests one at a time instead, because Android refuses a second request while one is in flight. The plugin's connect also discovers services (and on Android asks for a 512-byte MTU), so a connect that may meet a pairing prompt gets the full pairing timeout. On Android, `initialize()` asks for any missing Bluetooth permission, so a readiness check that must not prompt reads Capacitor's `checkPermissions()` for the plugin's aliases first. The plugin's manifest adds location permissions without a `maxSdkVersion`; the app manifest replaces them so Android 12 and newer never ask for location.
+
+### NFC bridge
+
+NFC uses the app-local `ZaparooNfc` plugin. Its JS contract is `src/lib/nativeNfc.ts`, and `src/lib/nfc.ts` owns sessions on top of it.
+
+- Android bridge: `android/app/src/main/java/dev/wizzo/tapto/ZaparooNfcPlugin.java`
+- iOS bridge: `ios/App/App/ZaparooNfcPlugin.swift`
+- NDEF record helpers: `src/lib/ndef.ts`
+
+On Android the adapter stays in reader mode whenever the activity is resumed, and tags are reported only while a scan session is open. Turning reader mode off as a session ends would let Android find the tag of that same tap again and dispatch it through the manifest's intent filters, starting a second copy of the app; with it on, a tag tapped while the app is open outside a session is ignored. Tags that arrive through the intent filters while the app is in the background or closed, including the one that launched it, are reported as `nfcTagScanned` too, and the launch tag is kept until a listener is added and marked `launchedApp`. `usePassiveNfcListener` runs a `launchedApp` tag once Core connects, or after 10 seconds without it, because a fresh activity never saw the app go to the background. The last tag seen stays current for `write`, `format`, `erase`, `makeReadOnly` and `connect`/`transceive`/`close`, and tag I/O runs on one background thread in call order. A format leaves the same tag handle without NDEF, so the write after it needs the tag presented again. MIFARE Classic cards often format correctly and then fail the NDEF check Android runs on the same tap, so `format` resolves on an I/O error that is not a lost tag, and the next tap confirms whether the format took.
+
+On iOS a session is one `NFCTagReaderSession` polling ISO 14443 and ISO 15693. Each tag is connected and its NDEF message read before it is reported, and it stays connected until the session ends. `transceive` sends MIFARE commands (or APDUs to ISO 7816 tags) on that tag; `connect` and `close` do nothing. After a write the session polls again half a second later, so a tag still held is reported again and `writeTag()` can verify what it wrote. The app ending a session, the user cancelling and the system timeout all report `scanSessionCanceled`; other invalidations report `scanSessionError` with the system's message. iOS cannot format tags, has no NFC settings screen and does not report the antenna position, so those calls reject.
+
+Changes to this bridge require native Android and iOS builds; they cannot ship as a web-only live update.
 
 ### Shake detection bridge
 
@@ -162,7 +180,7 @@ const accelerometerAvailable = usePreferencesStore(
 
 ```typescript
 // Example: Check if NFC is available
-import { Nfc } from "@capawesome-team/capacitor-nfc";
+import { Nfc } from "@/lib/nativeNfc";
 import { Capacitor } from "@capacitor/core";
 
 async function checkNfcAvailability(): Promise<boolean> {
@@ -171,8 +189,8 @@ async function checkNfcAvailability(): Promise<boolean> {
   }
 
   try {
-    const { isSupported } = await Nfc.isSupported();
-    if (!isSupported) return false;
+    const { nfc } = await Nfc.isSupported();
+    if (!nfc) return false;
 
     const { isEnabled } = await Nfc.isEnabled();
     return isEnabled;
@@ -209,11 +227,12 @@ const result = await withNfcSession<ScanResult>(async (event) => {
 ### NFC Write Pattern
 
 ```typescript
-import { Nfc, NfcTag } from "@capawesome-team/capacitor-nfc";
+import { Nfc } from "@/lib/nativeNfc";
+import { createNdefTextRecord } from "@/lib/ndef";
 
 async function writeToTag(message: string): Promise<void> {
   // Create NDEF message
-  const records = Nfc.createNdefTextRecord({ text: message });
+  const records = [createNdefTextRecord(message)];
 
   // Start write session
   await Nfc.startScanSession();
@@ -525,9 +544,9 @@ vi.mock("@capacitor/preferences", () => ({
   },
 }));
 
-vi.mock("@capawesome-team/capacitor-nfc", () => ({
+vi.mock("@/lib/nativeNfc", () => ({
   Nfc: {
-    isSupported: vi.fn().mockResolvedValue({ isSupported: true }),
+    isSupported: vi.fn().mockResolvedValue({ nfc: true }),
     isEnabled: vi.fn().mockResolvedValue({ isEnabled: true }),
     startScanSession: vi.fn().mockResolvedValue(undefined),
     stopScanSession: vi.fn().mockResolvedValue(undefined),

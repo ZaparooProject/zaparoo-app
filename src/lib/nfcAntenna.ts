@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { Nfc } from "@capawesome-team/capacitor-nfc";
+import { Nfc } from "@/lib/nativeNfc";
 import { logger } from "./logger";
 
 /** A point on the phone, as fractions of its width and height. */

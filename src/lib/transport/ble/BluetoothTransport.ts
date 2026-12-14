@@ -61,8 +61,12 @@ const ENCRYPTION_REQUIRED_CODE = -32002;
 const UNSUPPORTED_VERSION_CODE = -32001;
 const MAX_HANDSHAKE_REJECTIONS = 3;
 const GCM_TAG_LENGTH = 16;
-/** How long the connect to a known peripheral may take while a scan runs. */
-export const KNOWN_PERIPHERAL_CONNECT_TIMEOUT_MS = 3000;
+/**
+ * How long the connect to a known peripheral may take while a scan runs. The
+ * plugin's connect includes service discovery and, on Android, the MTU
+ * exchange, which take a moment after the link itself is up.
+ */
+export const KNOWN_PERIPHERAL_CONNECT_TIMEOUT_MS = 4000;
 
 const DEFAULTS = {
   pingInterval: 30000,

@@ -5,9 +5,9 @@
  * when the app is launched/foregrounded via NFC, but not in explicit scan mode.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "../../../test-utils";
-import type { NfcTagScannedEvent } from "@capawesome-team/capacitor-nfc";
+import type { NfcTagScannedEvent } from "@/lib/nativeNfc";
 
 // Create hoisted mocks - must use vi.hoisted for all mocks used in vi.mock factories
 const {
@@ -62,7 +62,7 @@ vi.mock("../../../lib/logger", () => ({
   logger: mockLogger,
 }));
 
-vi.mock("@capawesome-team/capacitor-nfc", () => ({
+vi.mock("@/lib/nativeNfc", () => ({
   Nfc: {
     addListener: mockNfcAddListener,
   },
@@ -83,6 +83,11 @@ vi.mock("@capacitor/core", () => ({
 }));
 
 // Mock store state
+const statusListeners = new Set<(state: { connected: boolean }) => void>();
+const setConnected = (connected: boolean) => {
+  mockStoreState.connected = connected;
+  statusListeners.forEach((listener) => listener({ connected }));
+};
 const mockStoreState = {
   connected: true,
   launcherAccess: true,
@@ -106,18 +111,30 @@ vi.mock("../../../lib/store", () => ({
       getState: () => ({
         connected: mockStoreState.connected,
       }),
+      subscribe: (listener: (state: { connected: boolean }) => void) => {
+        statusListeners.add(listener);
+        return () => statusListeners.delete(listener);
+      },
     },
   ),
 }));
 
 vi.mock("../../../lib/preferencesStore", () => ({
-  usePreferencesStore: vi.fn((selector: (state: unknown) => unknown) => {
-    const state = {
-      launcherAccess: mockStoreState.launcherAccess,
-      nfcAvailable: mockStoreState.nfcAvailable,
-    };
-    return selector(state);
-  }),
+  usePreferencesStore: Object.assign(
+    vi.fn((selector: (state: unknown) => unknown) => {
+      const state = {
+        launcherAccess: mockStoreState.launcherAccess,
+        nfcAvailable: mockStoreState.nfcAvailable,
+      };
+      return selector(state);
+    }),
+    {
+      getState: () => ({
+        launcherAccess: mockStoreState.launcherAccess,
+        nfcAvailable: mockStoreState.nfcAvailable,
+      }),
+    },
+  ),
 }));
 
 vi.mock("../../../lib/nfc", () => ({
@@ -136,6 +153,7 @@ import {
 describe("usePassiveNfcListener", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    statusListeners.clear();
     nfcTagScannedCallback = null;
     appStateChangeCallback = null;
 
@@ -586,6 +604,110 @@ describe("usePassiveNfcListener", () => {
       false,
       { source: "passive" },
     );
+  });
+
+  describe("tap that started the app", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("runs the tag once Core connects", async () => {
+      mockStoreState.connected = false;
+      renderHook(() => usePassiveNfcListener());
+      await vi.waitFor(() => {
+        expect(nfcTagScannedCallback).not.toBeNull();
+      });
+
+      // A fresh activity: no appStateChange before the retained intent.
+      act(() => {
+        nfcTagScannedCallback!({
+          nfcTag: { id: [1, 2, 3] },
+          launchedApp: true,
+        } as NfcTagScannedEvent);
+      });
+      expect(mockRunToken).not.toHaveBeenCalled();
+
+      act(() => {
+        setConnected(true);
+      });
+
+      await vi.waitFor(() => {
+        expect(mockRunToken).toHaveBeenCalledTimes(1);
+      });
+      expect(mockRunToken.mock.calls[0]!.slice(0, 4)).toEqual([
+        "abc123",
+        "test-text",
+        true,
+        true, // connected by the time it runs
+      ]);
+    });
+
+    it("runs right away when Core is already connected", async () => {
+      renderHook(() => usePassiveNfcListener());
+      await vi.waitFor(() => {
+        expect(nfcTagScannedCallback).not.toBeNull();
+      });
+
+      act(() => {
+        nfcTagScannedCallback!({
+          nfcTag: { id: [1, 2, 3] },
+          launchedApp: true,
+        } as NfcTagScannedEvent);
+      });
+
+      await vi.waitFor(() => {
+        expect(mockRunToken).toHaveBeenCalledTimes(1);
+      });
+      expect(mockRunToken.mock.calls[0]![3]).toBe(true);
+    });
+
+    it("runs without Core after the deadline", async () => {
+      mockStoreState.connected = false;
+      renderHook(() => usePassiveNfcListener());
+      await vi.waitFor(() => {
+        expect(nfcTagScannedCallback).not.toBeNull();
+      });
+      vi.useFakeTimers();
+
+      act(() => {
+        nfcTagScannedCallback!({
+          nfcTag: { id: [1, 2, 3] },
+          launchedApp: true,
+        } as NfcTagScannedEvent);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(9999);
+      });
+      expect(mockRunToken).not.toHaveBeenCalled();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(mockRunToken).toHaveBeenCalledTimes(1);
+      expect(mockRunToken.mock.calls[0]![3]).toBe(false);
+    });
+
+    it("drops the wait on unmount", async () => {
+      mockStoreState.connected = false;
+      const { unmount } = renderHook(() => usePassiveNfcListener());
+      await vi.waitFor(() => {
+        expect(nfcTagScannedCallback).not.toBeNull();
+      });
+
+      act(() => {
+        nfcTagScannedCallback!({
+          nfcTag: { id: [1, 2, 3] },
+          launchedApp: true,
+        } as NfcTagScannedEvent);
+      });
+      unmount();
+      act(() => {
+        setConnected(true);
+      });
+
+      await Promise.resolve();
+      expect(mockRunToken).not.toHaveBeenCalled();
+    });
   });
 
   describe("appStateChange state tracking", () => {

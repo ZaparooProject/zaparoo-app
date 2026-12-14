@@ -3,7 +3,7 @@ import { render, screen, waitFor, fireEvent } from "../../../../test-utils";
 import { ReadTab } from "@/components/nfc/ReadTab";
 import { Status } from "@/lib/nfc";
 import { Share } from "@capacitor/share";
-import { NfcTagTechType } from "@capawesome-team/capacitor-nfc";
+import { NfcTagTechType } from "@/lib/nativeNfc";
 import toast from "react-hot-toast";
 
 // Note: This file uses fireEvent instead of userEvent because userEvent.setup()

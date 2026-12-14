@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MfaAuthenticationPlugin.class);
         registerPlugin(ShakeDetectorPlugin.class);
         registerPlugin(LocalMediaPlugin.class);
+        registerPlugin(ZaparooNfcPlugin.class);
         super.onCreate(savedInstanceState);
         // The WebView vibrates on every long press, even one that turns into a
         // scroll. The app plays its own haptics when a press completes.

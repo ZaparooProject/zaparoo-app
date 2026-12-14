@@ -1,9 +1,9 @@
 /** Finds nearby Zaparoo Core devices advertising the API service. */
 
-import { Capacitor } from "@capacitor/core";
-import { BluetoothLowEnergy } from "@capawesome-team/capacitor-bluetooth-low-energy";
+import type { ScanResult } from "@capacitor-community/bluetooth-le";
 import { logger } from "@/lib/logger";
 import { BLE_SERVICE_UUID } from "./constants";
+import { BluetoothLe } from "./plugin";
 
 export interface NearbyBluetoothDevice {
   /** The phone's handle for the peripheral: a MAC on Android, a UUID on iOS. */
@@ -16,21 +16,17 @@ export interface BluetoothScan {
   stop: () => Promise<void>;
 }
 
-interface ScannedEvent {
-  id: string;
-  name?: string;
-  localName?: string;
-  rssi?: number;
-  serviceUuids?: string[];
-}
+/** A scan result as the native plugin sends it, before any conversion. */
+type ScannedEvent = Pick<ScanResult, "device" | "localName" | "rssi" | "uuids">;
 
+/**
+ * Both platforms filter the scan by service natively. An advertisement that
+ * lists its services must still name this one, so a stray result from a
+ * stack that ignores the filter is dropped.
+ */
 function advertisesService(event: ScannedEvent): boolean {
-  const uuids = event.serviceUuids;
-  if (uuids === undefined || uuids.length === 0) {
-    // iOS filters by service natively; Android does not, so an advertisement
-    // there must name the service itself.
-    return Capacitor.getPlatform() === "ios";
-  }
+  const uuids = event.uuids;
+  if (uuids === undefined || uuids.length === 0) return true;
   return uuids.some(
     (uuid) => uuid.toLowerCase() === BLE_SERVICE_UUID.toLowerCase(),
   );
@@ -44,15 +40,19 @@ export async function startBluetoothScan(
   onDevice: (device: NearbyBluetoothDevice) => void,
 ): Promise<BluetoothScan> {
   const seen = new Map<string, NearbyBluetoothDevice>();
-  const handle = await BluetoothLowEnergy.addListener(
-    "deviceScanned",
+  const handle = await BluetoothLe.addListener(
+    "onScanResult",
     (event: ScannedEvent) => {
-      if (!event.id || !advertisesService(event)) return;
-      const previous = seen.get(event.id);
+      const id = event.device?.deviceId;
+      if (!id || !advertisesService(event)) return;
+      const previous = seen.get(id);
       const name =
-        event.localName?.trim() || event.name?.trim() || previous?.name || "";
+        event.localName?.trim() ||
+        event.device.name?.trim() ||
+        previous?.name ||
+        "";
       const device: NearbyBluetoothDevice = {
-        peripheralId: event.id,
+        peripheralId: id,
         name,
         rssi: event.rssi ?? previous?.rssi,
       };
@@ -63,13 +63,18 @@ export async function startBluetoothScan(
       ) {
         return;
       }
-      seen.set(event.id, device);
+      seen.set(id, device);
       onDevice(device);
     },
   );
 
   try {
-    await BluetoothLowEnergy.startScan({ serviceIds: [BLE_SERVICE_UUID] });
+    // Duplicates on: a name or signal that changes, or a name that only
+    // arrives in a later scan response, must still be reported.
+    await BluetoothLe.requestLEScan({
+      services: [BLE_SERVICE_UUID],
+      allowDuplicates: true,
+    });
   } catch (error) {
     await handle.remove();
     throw error;
@@ -82,7 +87,7 @@ export async function startBluetoothScan(
       stopped = true;
       await handle.remove();
       try {
-        await BluetoothLowEnergy.stopScan();
+        await BluetoothLe.stopLEScan();
       } catch (error) {
         logger.debug("Stopping the Bluetooth scan failed", error);
       }

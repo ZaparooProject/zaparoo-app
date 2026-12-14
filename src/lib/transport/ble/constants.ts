@@ -27,12 +27,10 @@ export const BLE_DEFAULT_MTU = 23;
 export const BLE_ATT_HEADER_SIZE = 3;
 /** The longest value an attribute can hold. */
 export const BLE_MAX_CHUNK_SIZE = 512;
-/** The MTU the app asks for on Android. */
-export const BLE_REQUESTED_MTU = 512;
 /**
- * iOS negotiates the MTU itself and the plugin does not report it. Every
- * iPhone that runs the app gets at least this, and writes with a response
- * fall back to long writes if it is ever lower.
+ * iOS negotiates the MTU itself. Every iPhone that runs the app gets at
+ * least this, and writes with a response fall back to long writes if it is
+ * ever lower.
  */
 export const BLE_IOS_ASSUMED_MTU = 185;
 

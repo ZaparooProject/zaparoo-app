@@ -89,13 +89,6 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- The Bluetooth plugin runs every Bluetooth call through this service and
-             fails with "The bluetooth service not ready" without it. It is never
-             started in the foreground, so it has no foregroundServiceType. -->
-        <service
-            android:name="io.capawesome.capacitorjs.plugins.bluetoothle.BluetoothLowEnergyService"
-            android:exported="false" />
-
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
         <!-- To use multiple models: android:value="face,model2,model3" -->
     </application>
@@ -134,12 +127,12 @@
     <!-- Android 11 and older need the legacy Bluetooth permissions and location to scan. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <!-- Replace the Bluetooth plugin's location permissions, which have no maxSdkVersion: Android 12 and newer scan without location. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="30" tools:node="replace" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" tools:node="replace" />
     <!-- Local media playback keeps playing audio in the background. Media session notifications do not need POST_NOTIFICATIONS. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <!-- Merged in by the Bluetooth plugin for its foreground service, which the app does not use. -->
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove" />
 </manifest>

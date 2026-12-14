@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Capacitor, PluginListenerHandle } from "@capacitor/core";
 import { App } from "@capacitor/app";
-import { Nfc, NfcTagScannedEvent } from "@capawesome-team/capacitor-nfc";
+import { Nfc, type NfcTagScannedEvent } from "@/lib/nativeNfc";
 import { useStatusStore } from "@/lib/store";
 import { connectionManager } from "@/lib/transport";
 import { usePreferencesStore } from "@/lib/preferencesStore";
@@ -21,6 +21,8 @@ import { launchFeedback } from "@/lib/launchFeedback";
  *   does nothing - the active scan session handler takes priority.
  * - If the app was in the background/closed when the NFC tap occurred (detected
  *   by appStateChange with isActive:false), the event is processed.
+ * - If the tap started the app's activity (`launchedApp`), the event is
+ *   processed once Core connects, or after a deadline without it.
  * - If the app was in the foreground when the NFC tap occurred (no appStateChange
  *   event, just a quick pause/resume), the event is ignored.
  *
@@ -39,6 +41,37 @@ import { launchFeedback } from "@/lib/launchFeedback";
 // can arrive shortly after the foreground transition; beyond this window,
 // ordinary foreground taps must not auto-launch.
 const BACKGROUND_TAP_GRACE_MS = 3000;
+// How long a tap that started the app waits for Core to connect before it
+// runs without it (stored, or played on this device).
+const LAUNCH_CONNECT_DEADLINE_MS = 10000;
+
+/** Resolves once Core is connected, or when the deadline passes. */
+function waitForConnection(deadlineMs: number): {
+  done: Promise<void>;
+  cancel: () => void;
+} {
+  let cancel = () => {};
+  const done = new Promise<void>((resolve) => {
+    if (useStatusStore.getState().connected) {
+      resolve();
+      return;
+    }
+    const finish = () => {
+      unsubscribe();
+      clearTimeout(timer);
+      resolve();
+    };
+    const unsubscribe = useStatusStore.subscribe((state) => {
+      if (state.connected) finish();
+    });
+    const timer = setTimeout(finish, deadlineMs);
+    cancel = () => {
+      unsubscribe();
+      clearTimeout(timer);
+    };
+  });
+  return { done, cancel };
+}
 
 export function usePassiveNfcListener() {
   const nfcListenerRef = useRef<PluginListenerHandle | null>(null);
@@ -48,13 +81,14 @@ export function usePassiveNfcListener() {
   // appStateChange with isActive:false fires when app actually stops (background)
   // It does NOT fire during the quick pause/resume from foreground NFC taps
   const wasInBackgroundRef = useRef<boolean>(false);
+  // Stops a tap that started the app from waiting for Core after unmount
+  const cancelLaunchWaitRef = useRef<(() => void) | null>(null);
 
   // Get store values and actions
   const setLastToken = useStatusStore((state) => state.setLastToken);
   const setProPurchaseModalOpen = useStatusStore(
     (state) => state.setProPurchaseModalOpen,
   );
-  const launcherAccess = usePreferencesStore((state) => state.launcherAccess);
   const nfcAvailable = usePreferencesStore((state) => state.nfcAvailable);
 
   useEffect(() => {
@@ -90,9 +124,10 @@ export function usePassiveNfcListener() {
         return;
       }
 
-      // Only process if app was in background (appStateChange fired with isActive:false)
-      // If wasInBackground is false, this is a foreground tap - ignore it
-      if (!wasInBackgroundRef.current) {
+      // Only process if app was in background (appStateChange fired with
+      // isActive:false) or the tap started the app. Otherwise this is a
+      // foreground tap - ignore it.
+      if (!wasInBackgroundRef.current && !event.launchedApp) {
         logger.debug("Passive NFC listener: app was in foreground, ignoring", {
           category: "nfc",
           action: "passiveListener",
@@ -121,32 +156,46 @@ export function usePassiveNfcListener() {
       // Android's tag dispatch already buzzed for this read.
       launchFeedback.read("passive", true);
 
-      // Get current connection state
-      const connected = useStatusStore.getState().connected;
-
       // Process the tag - this will:
       // - Update lastToken in store
       // - If connected and launchOnScan is enabled, attempt to launch
       // - Handle Pro access checks as needed
-      runToken(
-        tag.uid,
-        tag.text,
-        launcherAccess,
-        connected,
-        setLastToken,
-        (open) => setProPurchaseModalOpen(open, "nfc"),
-        false, // unsafe
-        false, // override
-        // Queue for Core only after this session connected to it (a short
-        // drop); with no Core yet the app can play a local match instead.
-        connectionManager.getActiveConnection()?.hasData ?? false,
-        false, // requiresLaunch - respect launchOnScan setting
-        { source: "passive" },
-      ).catch((error) => {
-        logger.error("Passive NFC listener: runToken error", error, {
-          category: "nfc",
-          action: "passiveListener",
+      const run = () => {
+        runToken(
+          tag.uid,
+          tag.text,
+          // Read now: a launch that waited for Core may see newer access.
+          usePreferencesStore.getState().launcherAccess,
+          useStatusStore.getState().connected,
+          setLastToken,
+          (open) => setProPurchaseModalOpen(open, "nfc"),
+          false, // unsafe
+          false, // override
+          // Queue for Core only after this session connected to it (a short
+          // drop); with no Core yet the app can play a local match instead.
+          connectionManager.getActiveConnection()?.hasData ?? false,
+          false, // requiresLaunch - respect launchOnScan setting
+          { source: "passive" },
+        ).catch((error) => {
+          logger.error("Passive NFC listener: runToken error", error, {
+            category: "nfc",
+            action: "passiveListener",
+          });
         });
+      };
+
+      if (!event.launchedApp) {
+        run();
+        return;
+      }
+
+      // The tap started the app, so Core is usually still connecting.
+      cancelLaunchWaitRef.current?.();
+      const wait = waitForConnection(LAUNCH_CONNECT_DEADLINE_MS);
+      cancelLaunchWaitRef.current = wait.cancel;
+      void wait.done.then(() => {
+        cancelLaunchWaitRef.current = null;
+        run();
       });
     };
 
@@ -243,5 +292,13 @@ export function usePassiveNfcListener() {
         });
       }
     };
-  }, [launcherAccess, nfcAvailable, setLastToken, setProPurchaseModalOpen]);
+  }, [nfcAvailable, setLastToken, setProPurchaseModalOpen]);
+
+  useEffect(
+    () => () => {
+      cancelLaunchWaitRef.current?.();
+      cancelLaunchWaitRef.current = null;
+    },
+    [],
+  );
 }

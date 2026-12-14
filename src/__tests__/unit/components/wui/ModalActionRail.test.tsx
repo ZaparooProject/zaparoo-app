@@ -37,6 +37,27 @@ describe("ModalActionRail", () => {
     expect(screen.getByRole("button", { name: "Launch" })).toBeVisible();
   });
 
+  it("reads status after the actions it explains and before the primary action", () => {
+    render(
+      <ModalActionRail
+        aria-label="Media actions"
+        actions={<Button label="Write" />}
+        status={<p>Lift the tag away, then hold it again.</p>}
+        primaryAction={<Button label="Launch" />}
+      />,
+    );
+
+    const write = screen.getByRole("button", { name: "Write" });
+    const status = screen.getByText("Lift the tag away, then hold it again.");
+    const launch = screen.getByRole("button", { name: "Launch" });
+    expect(
+      write.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      status.compareDocumentPosition(launch) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("supports an actions-only footer without a primary action", () => {
     render(
       <ModalActionRail

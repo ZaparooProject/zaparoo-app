@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Capacitor } from "@capacitor/core";
-import { BluetoothLowEnergy } from "@capawesome-team/capacitor-bluetooth-low-energy";
+import { BluetoothLe } from "@capacitor-community/bluetooth-le";
 import {
   __bluetoothListenerCount,
-  __simulateDeviceScanned,
-} from "../../../../../../__mocks__/@capawesome-team/capacitor-bluetooth-low-energy";
+  __simulateScanResult,
+} from "../../../../../../__mocks__/@capacitor-community/bluetooth-le";
 import { BLE_SERVICE_UUID } from "@/lib/transport/ble/constants";
 import {
   findBluetoothDevice,
@@ -26,16 +26,17 @@ describe("startBluetoothScan", () => {
     const onDevice = vi.fn();
     await startBluetoothScan(onDevice);
 
-    __simulateDeviceScanned({
-      id: "A",
+    __simulateScanResult({
+      deviceId: "A",
       name: "Fallback",
       localName: " Living Room ",
       rssi: -60,
-      serviceUuids: SERVICE,
+      uuids: SERVICE,
     });
 
-    expect(BluetoothLowEnergy.startScan).toHaveBeenCalledWith({
-      serviceIds: [BLE_SERVICE_UUID],
+    expect(BluetoothLe.requestLEScan).toHaveBeenCalledWith({
+      services: [BLE_SERVICE_UUID],
+      allowDuplicates: true,
     });
     expect(onDevice).toHaveBeenCalledWith({
       peripheralId: "A",
@@ -48,14 +49,14 @@ describe("startBluetoothScan", () => {
     const onDevice = vi.fn();
     await startBluetoothScan(onDevice);
 
-    __simulateDeviceScanned({
-      id: "A",
+    __simulateScanResult({
+      deviceId: "A",
       name: "Core",
       rssi: -60,
-      serviceUuids: SERVICE,
+      uuids: SERVICE,
     });
-    __simulateDeviceScanned({ id: "A", rssi: -60, serviceUuids: SERVICE });
-    __simulateDeviceScanned({ id: "A", rssi: -50, serviceUuids: SERVICE });
+    __simulateScanResult({ deviceId: "A", rssi: -60, uuids: SERVICE });
+    __simulateScanResult({ deviceId: "A", rssi: -50, uuids: SERVICE });
 
     expect(onDevice).toHaveBeenCalledTimes(2);
     expect(onDevice).toHaveBeenLastCalledWith({
@@ -65,28 +66,58 @@ describe("startBluetoothScan", () => {
     });
   });
 
-  it("skips Android advertisements that do not name the service", async () => {
+  it("skips advertisements that list only other services", async () => {
     const onDevice = vi.fn();
     await startBluetoothScan(onDevice);
 
-    __simulateDeviceScanned({ id: "A", name: "Headphones" });
-    __simulateDeviceScanned({ id: "B", serviceUuids: ["180d"] });
-    __simulateDeviceScanned({ id: "", serviceUuids: SERVICE });
+    __simulateScanResult({
+      deviceId: "B",
+      uuids: ["0000180d-0000-1000-8000-00805f9b34fb"],
+    });
+    __simulateScanResult({ deviceId: "", uuids: SERVICE });
 
     expect(onDevice).not.toHaveBeenCalled();
   });
 
-  it("trusts iOS service filtering when the advertisement has no list", async () => {
-    vi.mocked(Capacitor.getPlatform).mockReturnValue("ios");
+  it.each(["android", "ios"] as const)(
+    "trusts native service filtering on %s when the advertisement has no list",
+    async (platform) => {
+      vi.mocked(Capacitor.getPlatform).mockReturnValue(platform);
+      const onDevice = vi.fn();
+      await startBluetoothScan(onDevice);
+
+      __simulateScanResult({ deviceId: "A" });
+      __simulateScanResult({ deviceId: "B", uuids: [] });
+
+      expect(onDevice).toHaveBeenCalledWith({
+        peripheralId: "A",
+        name: "",
+        rssi: undefined,
+      });
+      expect(onDevice).toHaveBeenCalledWith({
+        peripheralId: "B",
+        name: "",
+        rssi: undefined,
+      });
+    },
+  );
+
+  it("falls back to the device name and keeps a name learned earlier", async () => {
     const onDevice = vi.fn();
     await startBluetoothScan(onDevice);
 
-    __simulateDeviceScanned({ id: "A" });
+    __simulateScanResult({ deviceId: "A", name: " Den ", uuids: SERVICE });
+    __simulateScanResult({ deviceId: "A", rssi: -70, uuids: SERVICE });
 
-    expect(onDevice).toHaveBeenCalledWith({
+    expect(onDevice).toHaveBeenNthCalledWith(1, {
       peripheralId: "A",
-      name: "",
+      name: "Den",
       rssi: undefined,
+    });
+    expect(onDevice).toHaveBeenNthCalledWith(2, {
+      peripheralId: "A",
+      name: "Den",
+      rssi: -70,
     });
   });
 
@@ -96,17 +127,15 @@ describe("startBluetoothScan", () => {
     await scan.stop();
     await scan.stop();
 
-    expect(BluetoothLowEnergy.stopScan).toHaveBeenCalledTimes(1);
-    expect(__bluetoothListenerCount("deviceScanned")).toBe(0);
+    expect(BluetoothLe.stopLEScan).toHaveBeenCalledTimes(1);
+    expect(__bluetoothListenerCount("onScanResult")).toBe(0);
   });
 
   it("removes its listener when the scan cannot start", async () => {
-    vi.mocked(BluetoothLowEnergy.startScan).mockRejectedValue(
-      new Error("busy"),
-    );
+    vi.mocked(BluetoothLe.requestLEScan).mockRejectedValue(new Error("busy"));
 
     await expect(startBluetoothScan(vi.fn())).rejects.toThrow("busy");
-    expect(__bluetoothListenerCount("deviceScanned")).toBe(0);
+    expect(__bluetoothListenerCount("onScanResult")).toBe(0);
   });
 });
 
@@ -128,13 +157,13 @@ describe("findBluetoothDevice", () => {
     const finding = findBluetoothDevice(match, 5000);
     await vi.advanceTimersByTimeAsync(0);
 
-    __simulateDeviceScanned({ id: "A", serviceUuids: SERVICE });
-    __simulateDeviceScanned({ id: "A", rssi: -40, serviceUuids: SERVICE });
-    __simulateDeviceScanned({ id: "B", serviceUuids: SERVICE });
+    __simulateScanResult({ deviceId: "A", uuids: SERVICE });
+    __simulateScanResult({ deviceId: "A", rssi: -40, uuids: SERVICE });
+    __simulateScanResult({ deviceId: "B", uuids: SERVICE });
 
     await expect(finding).resolves.toMatchObject({ peripheralId: "B" });
     expect(match).toHaveBeenCalledTimes(2);
-    expect(BluetoothLowEnergy.stopScan).toHaveBeenCalled();
+    expect(BluetoothLe.stopLEScan).toHaveBeenCalled();
   });
 
   it("checks a device only once it is accepted, even if its name comes later", async () => {
@@ -147,18 +176,18 @@ describe("findBluetoothDevice", () => {
     );
     await vi.advanceTimersByTimeAsync(0);
 
-    __simulateDeviceScanned({ id: "A", serviceUuids: SERVICE });
-    __simulateDeviceScanned({
-      id: "B",
+    __simulateScanResult({ deviceId: "A", uuids: SERVICE });
+    __simulateScanResult({
+      deviceId: "B",
       localName: "Kitchen",
-      serviceUuids: SERVICE,
+      uuids: SERVICE,
     });
     expect(match).not.toHaveBeenCalled();
 
-    __simulateDeviceScanned({
-      id: "A",
+    __simulateScanResult({
+      deviceId: "A",
       localName: "Living Room",
-      serviceUuids: SERVICE,
+      uuids: SERVICE,
     });
 
     await expect(finding).resolves.toMatchObject({ peripheralId: "A" });
@@ -170,7 +199,7 @@ describe("findBluetoothDevice", () => {
     await vi.advanceTimersByTimeAsync(5000);
 
     await expect(finding).resolves.toBeNull();
-    expect(BluetoothLowEnergy.stopScan).toHaveBeenCalled();
+    expect(BluetoothLe.stopLEScan).toHaveBeenCalled();
   });
 
   it("resolves null and stops scanning when aborted", async () => {
@@ -185,7 +214,7 @@ describe("findBluetoothDevice", () => {
     scanning.abort();
 
     await expect(finding).resolves.toBeNull();
-    expect(BluetoothLowEnergy.stopScan).toHaveBeenCalled();
+    expect(BluetoothLe.stopLEScan).toHaveBeenCalled();
   });
 
   it("does not scan when already aborted", async () => {
@@ -195,13 +224,11 @@ describe("findBluetoothDevice", () => {
     await expect(
       findBluetoothDevice(async () => true, 5000, scanning.signal),
     ).resolves.toBeNull();
-    expect(BluetoothLowEnergy.startScan).not.toHaveBeenCalled();
+    expect(BluetoothLe.requestLEScan).not.toHaveBeenCalled();
   });
 
   it("resolves null when the scan cannot start", async () => {
-    vi.mocked(BluetoothLowEnergy.startScan).mockRejectedValue(
-      new Error("busy"),
-    );
+    vi.mocked(BluetoothLe.requestLEScan).mockRejectedValue(new Error("busy"));
 
     await expect(
       findBluetoothDevice(async () => true, 5000),

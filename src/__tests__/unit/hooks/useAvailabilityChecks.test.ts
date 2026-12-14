@@ -1,7 +1,8 @@
 import { renderHook, waitFor } from "../../../test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Capacitor } from "@capacitor/core";
-import { Nfc } from "@capawesome-team/capacitor-nfc";
+import { Nfc } from "@/lib/nativeNfc";
+import { isNativePluginAvailable } from "@/lib/capacitorBridge";
 import { BarcodeScanner } from "@capacitor-mlkit/barcode-scanning";
 import { ShakeDetector } from "@/lib/shakeDetector";
 import { usePreferencesStore } from "@/lib/preferencesStore";
@@ -66,6 +67,24 @@ describe("Availability Check Hooks", () => {
         expect(usePreferencesStore.getState()._nfcAvailabilityHydrated).toBe(
           true,
         );
+      });
+      expect(Nfc.isAvailable).toHaveBeenCalled();
+    });
+
+    it("should find the plugin under the name the native side registers", async () => {
+      // Arrange: only the app's own NFC plugin is in the native build.
+      vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+      vi.mocked(isNativePluginAvailable).mockImplementationOnce(
+        (name) => name === "ZaparooNfc",
+      );
+      vi.mocked(Nfc.isAvailable).mockResolvedValue({ nfc: true, hce: false });
+
+      // Act
+      renderHook(() => useNfcAvailabilityCheck());
+
+      // Assert
+      await waitFor(() => {
+        expect(usePreferencesStore.getState().nfcAvailable).toBe(true);
       });
       expect(Nfc.isAvailable).toHaveBeenCalled();
     });
@@ -141,6 +160,24 @@ describe("Availability Check Hooks", () => {
         );
       });
       expect(BarcodeScanner.isSupported).toHaveBeenCalled();
+    });
+
+    it("should find the plugin under the name the native side registers", async () => {
+      // Arrange: only the app's own NFC plugin is in the native build.
+      vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+      vi.mocked(isNativePluginAvailable).mockImplementationOnce(
+        (name) => name === "ZaparooNfc",
+      );
+      vi.mocked(Nfc.isAvailable).mockResolvedValue({ nfc: true, hce: false });
+
+      // Act
+      renderHook(() => useNfcAvailabilityCheck());
+
+      // Assert
+      await waitFor(() => {
+        expect(usePreferencesStore.getState().nfcAvailable).toBe(true);
+      });
+      expect(Nfc.isAvailable).toHaveBeenCalled();
     });
 
     it("should set available=false based on plugin response on native", async () => {

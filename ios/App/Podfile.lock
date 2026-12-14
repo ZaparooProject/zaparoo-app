@@ -23,6 +23,8 @@ PODS:
     - Capacitor
   - CapacitorClipboard (8.0.1):
     - Capacitor
+  - CapacitorCommunityBluetoothLe (8.4.0):
+    - Capacitor
   - CapacitorCommunityKeepAwake (8.0.1):
     - Capacitor
   - CapacitorCordova (8.3.0)
@@ -71,8 +73,6 @@ PODS:
     - Alamofire (< 6.0.0, >= 5.10.2)
     - Capacitor
     - ZIPFoundation (~> 0.9.0)
-  - CapawesomeTeamCapacitorNfc (8.1.0):
-    - Capacitor
   - FirebaseAppCheckInterop (12.7.0)
   - FirebaseAuth (12.7.0):
     - FirebaseAppCheckInterop (~> 12.7.0)
@@ -180,6 +180,7 @@ DEPENDENCIES:
   - "CapacitorApp (from `../../node_modules/@capacitor/app`)"
   - "CapacitorBrowser (from `../../node_modules/@capacitor/browser`)"
   - "CapacitorClipboard (from `../../node_modules/@capacitor/clipboard`)"
+  - "CapacitorCommunityBluetoothLe (from `../../node_modules/@capacitor-community/bluetooth-le`)"
   - "CapacitorCommunityKeepAwake (from `../../node_modules/@capacitor-community/keep-awake`)"
   - "CapacitorCordova (from `../../node_modules/@capacitor/ios`)"
   - "CapacitorDevice (from `../../node_modules/@capacitor/device`)"
@@ -199,7 +200,6 @@ DEPENDENCIES:
   - "CapawesomeCapacitorAppReview (from `../../node_modules/@capawesome/capacitor-app-review`)"
   - "CapawesomeCapacitorBadge (from `../../node_modules/@capawesome/capacitor-badge`)"
   - "CapawesomeCapacitorLiveUpdate (from `../../node_modules/@capawesome/capacitor-live-update`)"
-  - "CapawesomeTeamCapacitorNfc (from `../../node_modules/@capawesome-team/capacitor-nfc`)"
   - "RevenuecatPurchasesCapacitor (from `../../node_modules/@revenuecat/purchases-capacitor`)"
 
 SPEC REPOS:
@@ -245,6 +245,8 @@ EXTERNAL SOURCES:
     :path: "../../node_modules/@capacitor/browser"
   CapacitorClipboard:
     :path: "../../node_modules/@capacitor/clipboard"
+  CapacitorCommunityBluetoothLe:
+    :path: "../../node_modules/@capacitor-community/bluetooth-le"
   CapacitorCommunityKeepAwake:
     :path: "../../node_modules/@capacitor-community/keep-awake"
   CapacitorCordova:
@@ -281,8 +283,6 @@ EXTERNAL SOURCES:
     :path: "../../node_modules/@capawesome/capacitor-badge"
   CapawesomeCapacitorLiveUpdate:
     :path: "../../node_modules/@capawesome/capacitor-live-update"
-  CapawesomeTeamCapacitorNfc:
-    :path: "../../node_modules/@capawesome-team/capacitor-nfc"
   RevenuecatPurchasesCapacitor:
     :path: "../../node_modules/@revenuecat/purchases-capacitor"
 
@@ -295,6 +295,7 @@ SPEC CHECKSUMS:
   CapacitorApp: 449ffe26375e96f8aaaee625ac6e01e5c57c8650
   CapacitorBrowser: c987c73d09d8bd3b5ec13f06338b1e14d5d2be69
   CapacitorClipboard: c75fdaa6e622111119f35e7914ecfc67b05efecb
+  CapacitorCommunityBluetoothLe: 9d2c6c67072de3dae21e1ced58a79511e1ee580e
   CapacitorCommunityKeepAwake: d41922812644562e94a79acaf7f41e6d9413af8c
   CapacitorCordova: 2e1e2bb93b2f365309dc4ff18b72b9a69a7814a9
   CapacitorDevice: 14cba6f88d1c3074cbf825fea977c8c526453ff8
@@ -313,7 +314,6 @@ SPEC CHECKSUMS:
   CapawesomeCapacitorAppReview: 73b307a15e5052ecbaa3126ddae25e8bfa82fad1
   CapawesomeCapacitorBadge: 0d9dca1ab1e770a4524c5a6c35d3c1ee91b296f8
   CapawesomeCapacitorLiveUpdate: 58589d27d0f898bb3bc701bbac8aab8ab7dd39ab
-  CapawesomeTeamCapacitorNfc: af8af01cb4d780ae4aa7b1ec64651a2a456bc324
   FirebaseAppCheckInterop: d58366471f1dadf2ed998b15f85c658458a10142
   FirebaseAuth: 88beaef7c688a2950541552b6dd195d22137c41a
   FirebaseAuthInterop: deb2638881b5d98c88c4371dd0de65b6110f217b
@@ -342,6 +342,6 @@ SPEC CHECKSUMS:
   RevenuecatPurchasesCapacitor: c299be01b1a5c1d5eb118c30eadc84160944ecf2
   ZIPFoundation: dfd3d681c4053ff7e2f7350bc4e53b5dba3f5351
 
-PODFILE CHECKSUM: 9dd7bdad96add55d704d17266da5472f4f585ba7
+PODFILE CHECKSUM: bdedbdd0df274450c8c040d8f4e38487464217e8
 
 COCOAPODS: 1.16.2

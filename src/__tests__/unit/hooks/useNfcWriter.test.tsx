@@ -6,14 +6,14 @@ import {
   WriteMethod,
 } from "../../../lib/writeNfcHook";
 import { Capacitor } from "@capacitor/core";
-import { Nfc } from "@capawesome-team/capacitor-nfc";
+import { Nfc } from "@/lib/nativeNfc";
 import { CoreAPI } from "../../../lib/coreApi";
 import { Status } from "../../../lib/nfc";
 
 // Mock all dependencies
 vi.mock("@capacitor/core");
 
-vi.mock("@capawesome-team/capacitor-nfc", () => ({
+vi.mock("@/lib/nativeNfc", () => ({
   Nfc: {
     isAvailable: vi.fn(),
   },
