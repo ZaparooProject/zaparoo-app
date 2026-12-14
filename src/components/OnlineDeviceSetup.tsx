@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -132,18 +132,38 @@ export function OnlineDeviceSetup({
   const featuresPending =
     connected && (linkState === "checking" || linkState === "linking");
 
-  useEffect(() => {
-    // Only a link the user just made moves focus; the initial status check
-    // resolving to linked must leave focus on the page heading.
-    const becameLinked =
-      linkState === "linked" && previousLinkStateRef.current === "linking";
-    previousLinkStateRef.current = linkState;
-    if (becameLinked) {
-      requestAnimationFrame(() => {
-        featuresHeadingRef.current?.focus({ preventScroll: true });
-      });
-    }
-  }, [linkState]);
+  const [linkedPromptOpen, setLinkedPromptOpen] = useState(false);
+  const focusFeaturesHeading = useCallback(() => {
+    requestAnimationFrame(() => {
+      featuresHeadingRef.current?.focus({ preventScroll: true });
+    });
+  }, []);
+  // The link button the dialog would restore focus to is gone by now, so
+  // closing lands on the feature switches instead.
+  const closeLinkedPrompt = () => {
+    setLinkedPromptOpen(false);
+    focusFeaturesHeading();
+  };
+
+  const handleLinkStateChange = useCallback(
+    (next: DeviceLinkState) => {
+      // Only a link the user just made reacts; the initial status check
+      // resolving to linked must leave focus on the page heading.
+      const becameLinked =
+        next === "linked" && previousLinkStateRef.current === "linking";
+      previousLinkStateRef.current = next;
+      setLinkState(next);
+      if (!becameLinked) return;
+      // Core turns every Online feature off on a new link, so this is where
+      // people choose what to turn back on.
+      if (canWriteCoreSettings) {
+        setLinkedPromptOpen(true);
+      } else {
+        focusFeaturesHeading();
+      }
+    },
+    [canWriteCoreSettings, focusFeaturesHeading],
+  );
 
   const settingsQueryKey = useCoreSettingsQueryKey();
   const settingsQuery = useQuery({
@@ -345,7 +365,7 @@ export function OnlineDeviceSetup({
           )}
           <DeviceLinkButton
             enabled={connected}
-            onStateChange={setLinkState}
+            onStateChange={handleLinkStateChange}
             onSignIn={onSignIn}
           />
           {linked && (
@@ -688,6 +708,39 @@ export function OnlineDeviceSetup({
         <div className="py-4">
           <p className="text-center">
             {t("online.deviceLink.unlinkConfirmMessage")}
+          </p>
+        </div>
+      </SlideModal>
+
+      <SlideModal
+        isOpen={linkedPromptOpen}
+        close={closeLinkedPrompt}
+        title={t("online.deviceLink.linkedPromptTitle")}
+        footer={
+          <ModalActionBar
+            secondaryAction={
+              <Button
+                variant="secondary"
+                label={t("online.deviceLink.letMeChoose")}
+                onClick={closeLinkedPrompt}
+              />
+            }
+            primaryAction={
+              <Button
+                intent="primary"
+                label={t("online.deviceLink.turnOnEverything")}
+                onClick={() => {
+                  closeLinkedPrompt();
+                  setAllFeatures(true);
+                }}
+              />
+            }
+          />
+        }
+      >
+        <div className="py-4">
+          <p className="text-center">
+            {t("online.deviceLink.linkedPromptMessage")}
           </p>
         </div>
       </SlideModal>
