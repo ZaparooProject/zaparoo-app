@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { Capacitor } from "@capacitor/core";
-import { Nfc } from "@capawesome-team/capacitor-nfc";
+import { Nfc } from "@/lib/nativeNfc";
 import { CheckIcon, WarningIcon } from "./images";
 import {
   cancelSession,

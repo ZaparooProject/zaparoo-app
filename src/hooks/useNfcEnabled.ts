@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App as CapacitorApp } from "@capacitor/app";
 import type { PluginListenerHandle } from "@capacitor/core";
-import { Nfc } from "@capawesome-team/capacitor-nfc";
+import { Nfc } from "@/lib/nativeNfc";
 import { logger } from "@/lib/logger";
 
 /**

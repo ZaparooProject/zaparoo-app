@@ -4,11 +4,11 @@ import { useWriteQueueProcessor } from "@/hooks/useWriteQueueProcessor";
 import { ConnectionState, useStatusStore } from "@/lib/store";
 import { usePreferencesStore } from "@/lib/preferencesStore";
 import { Capacitor } from "@capacitor/core";
-import { Nfc } from "@capawesome-team/capacitor-nfc";
+import { Nfc } from "@/lib/nativeNfc";
 import {
   __simulateTagScanned,
   __createMockNfcTag,
-} from "../../../../__mocks__/@capawesome-team/capacitor-nfc";
+} from "@/lib/__mocks__/nativeNfc";
 import { CoreAPI } from "@/lib/coreApi";
 import { logger } from "@/lib/logger";
 import toast from "react-hot-toast";

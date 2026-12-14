@@ -187,14 +187,13 @@ Store builds are made locally: Android on Linux, iOS on a Mac with Xcode. Pushin
 
 These are gitignored and must be present before a store build:
 
-| File                                     | Purpose                                                |
-| ---------------------------------------- | ------------------------------------------------------ |
-| `.env`                                   | `VITE_*` build values (RevenueCat keys, Rollbar token) |
-| `src/firebase.json`                      | Web Firebase config                                    |
-| `android/app/google-services.json`       | Android Firebase config                                |
-| `ios/App/App/GoogleService-Info.plist`   | iOS Firebase config                                    |
-| `android/keystore.properties`            | Android upload key (see below)                         |
-| `~/.npmrc` auth for `npm.pkg.github.com` | Installs the `@capawesome-team` packages (`NPM_TOKEN`) |
+| File                                   | Purpose                                                |
+| -------------------------------------- | ------------------------------------------------------ |
+| `.env`                                 | `VITE_*` build values (RevenueCat keys, Rollbar token) |
+| `src/firebase.json`                    | Web Firebase config                                    |
+| `android/app/google-services.json`     | Android Firebase config                                |
+| `ios/App/App/GoogleService-Info.plist` | iOS Firebase config                                    |
+| `android/keystore.properties`          | Android upload key (see below)                         |
 
 GitHub Actions use Node 22 because Capacitor 8's CLI requires Node 22 or newer; use Node 22+ locally too.
 

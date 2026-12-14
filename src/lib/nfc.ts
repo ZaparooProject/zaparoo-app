@@ -1,11 +1,10 @@
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import {
   Nfc,
-  NfcTag,
-  NfcTagScannedEvent,
+  type NfcTag,
+  type NfcTagScannedEvent,
   NfcTagTechType,
-  NfcUtils,
-} from "@capawesome-team/capacitor-nfc";
+} from "./nativeNfc";
 import { logger } from "./logger";
 import { isAppPreviewEnabled } from "./appPreviewStore";
 import { simulateNfcOperation } from "./nfcPreview";
@@ -20,6 +19,7 @@ import {
   wrapNfcError,
 } from "./errors";
 import {
+  createNdefTextRecord,
   decodeNdefRecordText,
   extractNdefFromType2Tlv,
   int2hex,
@@ -68,12 +68,6 @@ export interface Tag {
   /** Lowercase hex of the toy memory Core matches mappings on. */
   data?: string;
 }
-
-const createNdefTextRecord = (text: string) => {
-  const utils = new NfcUtils();
-  const { record } = utils.createNdefTextRecord({ text });
-  return record;
-};
 
 // iOS enforces its own ~60s scan sheet timeout; Android reader-mode sessions
 // stay open indefinitely, so we bound them ourselves.
@@ -317,9 +311,9 @@ async function withNfcSession<T>(
           async (event) => {
             if (!ownsActiveSession()) return;
 
-            // iOS restartPolling re-fires scans while the tag stays in the
-            // field; re-running the handler would repeat its side effects
-            // (e.g. double-write), so later events only feed waiters.
+            // iOS polls again after a write and reports the held tag again;
+            // re-running the handler would repeat its side effects (e.g.
+            // double-write), so later events only feed waiters.
             if (handlerStarted) {
               if (tagCapture && !tagCapture.event) {
                 tagCapture.event = event;
@@ -797,8 +791,8 @@ export function isFormatRelatedError(error: unknown): boolean {
 }
 
 // How long iOS waits for the still-held tag to be re-scanned (the native
-// plugin restarts polling ~0.5s after each read) before giving up on
-// verification. A missing read-back is NOT treated as a write failure.
+// plugin polls again 0.5s after a write) before giving up on verification.
+// A missing read-back is NOT treated as a write failure.
 export const WRITE_VERIFY_TIMEOUT_MS = 5000;
 
 export interface WriteTagOptions {
@@ -935,6 +929,9 @@ async function verifyWrittenTagIos(
   timeoutMs: number,
   verifyingMessage?: string,
 ): Promise<VerifyOutcome> {
+  // iOS reports the written tag again shortly after the write; capture it
+  // even if it arrives while the alert message is still being set.
+  let waitForTag = session.captureNextTag();
   if (verifyingMessage) {
     try {
       await Nfc.setAlertMessage({ message: verifyingMessage });
@@ -949,7 +946,8 @@ async function verifyWrittenTagIos(
     if (remaining <= 0) {
       return { kind: "skipped", reason: "verify-timeout" };
     }
-    const event = await session.waitForNextTag(remaining);
+    const event = await waitForTag(remaining);
+    waitForTag = session.waitForNextTag;
     if (!event) {
       return { kind: "skipped", reason: "verify-timeout" };
     }

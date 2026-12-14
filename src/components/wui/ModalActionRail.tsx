@@ -122,12 +122,18 @@ export function ModalActionRail({
           />
         )}
       </div>
+      {/* Between the rail and the primary action, under the reader action it
+          explains; the two-column sheet layout moves it below both. */}
+      {status && (
+        <div className="min-[760px]:order-none sm:order-last sm:col-span-2">
+          {status}
+        </div>
+      )}
       {primaryAction && (
         <div className="min-w-0 [&>*]:min-h-12 [&>*]:w-full md:[&>*]:mx-auto md:[&>*]:max-w-[20rem]">
           {primaryAction}
         </div>
       )}
-      {status && <div className="sm:col-span-2">{status}</div>}
     </div>
   );
 }

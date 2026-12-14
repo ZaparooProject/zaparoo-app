@@ -24,7 +24,7 @@ import {
   __simulateScanError,
   __createMockNfcTag,
   NfcTagTechType,
-} from "../../../../__mocks__/@capawesome-team/capacitor-nfc";
+} from "@/lib/__mocks__/nativeNfc";
 
 // Helper to create mock barcode with all required properties
 const mockLogger = vi.hoisted(() => ({

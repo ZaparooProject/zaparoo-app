@@ -4,6 +4,7 @@
 
 import { describe, it, expect } from "vitest";
 import {
+  createNdefTextRecord,
   decodeNdefRecordText,
   extractNdefFromType2Tlv,
   parseFirstNdefRecord,
@@ -199,6 +200,85 @@ describe("ndef", () => {
 
     it("should return empty string for a record without payload", () => {
       expect(decodeNdefRecordText({ tnf: 1, type: [0x54] })).toBe("");
+    });
+
+    it("should decode a UTF-16 text record", () => {
+      const text = [0x00, 0x68, 0x00, 0x69]; // "hi", big-endian
+      const record = {
+        tnf: 1,
+        type: [0x54],
+        payload: [0x80 | 2, 0x65, 0x6e, ...text],
+      };
+
+      expect(decodeNdefRecordText(record)).toBe("hi");
+    });
+
+    it("should decode a little-endian UTF-16 text record by its byte-order mark", () => {
+      const text = [0xff, 0xfe, 0x68, 0x00, 0x69, 0x00]; // BOM, "hi"
+      const record = {
+        tnf: 1,
+        type: [0x54],
+        payload: [0x80 | 2, 0x65, 0x6e, ...text],
+      };
+
+      expect(decodeNdefRecordText(record)).toBe("hi");
+    });
+
+    it("should prepend the URI prefix for its identifier code", () => {
+      const rest = Array.from("zaparoo.org").map((c) => c.charCodeAt(0));
+      const record = { tnf: 1, type: [0x55], payload: [0x04, ...rest] };
+
+      expect(decodeNdefRecordText(record)).toBe("https://zaparoo.org");
+    });
+
+    it("should decode a URI with an unknown identifier code unprefixed", () => {
+      const rest = Array.from("x").map((c) => c.charCodeAt(0));
+      const record = { tnf: 1, type: [0x55], payload: [0xfe, ...rest] };
+
+      expect(decodeNdefRecordText(record)).toBe("x");
+    });
+
+    it("should fall back to raw characters for other record types", () => {
+      const record = { tnf: 2, type: [0x61], payload: [0x61, 0x62] };
+
+      expect(decodeNdefRecordText(record)).toBe("ab");
+    });
+  });
+
+  describe("createNdefTextRecord", () => {
+    it("should build a well-known Text record with an en language code", () => {
+      const record = createNdefTextRecord("**launch.random:snes");
+
+      expect(record.tnf).toBe(1);
+      expect(record.type).toEqual([0x54]);
+      expect(record.payload?.slice(0, 3)).toEqual([2, 0x65, 0x6e]);
+    });
+
+    it("should round-trip text, including non-ASCII characters", () => {
+      const text = "Pokémon 🎮";
+
+      expect(decodeNdefRecordText(createNdefTextRecord(text))).toBe(text);
+    });
+
+    it("should round-trip text that starts with U+FEFF", () => {
+      const text = "\ufeffhi";
+
+      expect(decodeNdefRecordText(createNdefTextRecord(text))).toBe(text);
+    });
+
+    it("should reject a language code too long for the length field", () => {
+      expect(() => createNdefTextRecord("hi", "x".repeat(64))).toThrow(
+        RangeError,
+      );
+      expect(createNdefTextRecord("hi", "x".repeat(63)).payload?.[0]).toBe(63);
+    });
+
+    it("should be read back by write verification", () => {
+      const record = createNdefTextRecord("hello");
+      const payload = record.payload ?? [];
+      const message = [0xd1, 0x01, payload.length, 0x54, ...payload];
+
+      expect(verifyNdefTextMatches(message, "hello")).toBe(true);
     });
   });
 });

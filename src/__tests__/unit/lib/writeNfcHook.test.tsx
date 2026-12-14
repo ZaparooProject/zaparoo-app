@@ -72,7 +72,7 @@ vi.mock("@capacitor/core", () => ({
 }));
 
 // Mock NFC plugin
-vi.mock("@capawesome-team/capacitor-nfc", () => ({
+vi.mock("@/lib/nativeNfc", () => ({
   Nfc: {
     isAvailable: mockNfcIsAvailable,
   },

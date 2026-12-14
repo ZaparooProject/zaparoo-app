@@ -1,9 +1,4 @@
-import {
-  NdefRecord,
-  NfcUtils,
-  RecordTypeDefinition,
-  TypeNameFormat,
-} from "@capawesome-team/capacitor-nfc";
+import { type NdefRecord, TypeNameFormat } from "./nativeNfc";
 
 /**
  * Minimal shape of an NDEF record as delivered by the plugin's scan events or
@@ -32,6 +27,106 @@ export function int2char(v: number[]): string {
   return charId;
 }
 
+// NFC Forum URI Record Type Definition prefixes, by identifier code.
+const URI_PREFIXES = [
+  "",
+  "http://www.",
+  "https://www.",
+  "http://",
+  "https://",
+  "tel:",
+  "mailto:",
+  "ftp://anonymous:anonymous@",
+  "ftp://ftp.",
+  "ftps://",
+  "sftp://",
+  "smb://",
+  "nfs://",
+  "ftp://",
+  "dav://",
+  "news:",
+  "telnet://",
+  "imap:",
+  "rtsp://",
+  "urn:",
+  "pop:",
+  "sip:",
+  "sips:",
+  "tftp:",
+  "btspp://",
+  "btl2cap://",
+  "btgoep://",
+  "tcpobex://",
+  "irdaobex://",
+  "file://",
+  "urn:epc:id:",
+  "urn:epc:tag:",
+  "urn:epc:pat:",
+  "urn:epc:raw:",
+  "urn:epc:",
+  "urn:nfc:",
+];
+
+const RTD_TEXT = 0x54; // "T"
+const RTD_URI = 0x55; // "U"
+
+/**
+ * A well-known Text record (NFC Forum RTD Text): a status byte holding the
+ * language code's length, the language code, then the UTF-8 text.
+ */
+export function createNdefTextRecord(
+  text: string,
+  language = "en",
+): NdefRecord {
+  const encoder = new TextEncoder();
+  const languageBytes = Array.from(encoder.encode(language));
+  if (languageBytes.length > 0x3f) {
+    throw new RangeError("NDEF Text language code is longer than 63 bytes");
+  }
+  return {
+    id: [],
+    tnf: TypeNameFormat.WellKnown,
+    type: [RTD_TEXT],
+    payload: [
+      languageBytes.length,
+      ...languageBytes,
+      ...Array.from(encoder.encode(text)),
+    ],
+  };
+}
+
+function isWellKnownType(record: NdefRecordLike, type: number): boolean {
+  return (
+    record.tnf === TypeNameFormat.WellKnown &&
+    record.type?.length === 1 &&
+    record.type[0] === type
+  );
+}
+
+function decodeTextPayload(payload: number[]): string {
+  const status = payload[0] ?? 0;
+  const languageLength = status & 0x3f;
+  const bytes = new Uint8Array(payload.slice(1 + languageLength));
+  try {
+    if (status & 0x80) {
+      // UTF-16 is big-endian unless a byte-order mark says otherwise.
+      const littleEndian = bytes[0] === 0xff && bytes[1] === 0xfe;
+      return new TextDecoder(littleEndian ? "utf-16le" : "utf-16be").decode(
+        bytes,
+      );
+    }
+    // A leading U+FEFF in UTF-8 is part of the text, as the encoder wrote it.
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
+  } catch {
+    return new TextDecoder().decode(bytes);
+  }
+}
+
+function decodeUriPayload(payload: number[]): string {
+  const prefix = URI_PREFIXES[payload[0] ?? 0] ?? "";
+  return prefix + new TextDecoder().decode(new Uint8Array(payload.slice(1)));
+}
+
 /**
  * Decode the human-readable text of an NDEF record: well-known Text records
  * yield their text, well-known URI records yield the full URI, anything else
@@ -41,37 +136,11 @@ export function decodeNdefRecordText(record: NdefRecordLike): string {
   if (!record.payload) {
     return "";
   }
-
-  const utils = new NfcUtils();
-
-  if (record.tnf === TypeNameFormat.WellKnown) {
-    const wellKnownRecord: NdefRecord = {
-      ...record,
-      tnf: TypeNameFormat.WellKnown,
-    };
-    const { type: recordType } = utils.mapBytesToRecordTypeDefinition({
-      bytes: record.type ?? [],
-    });
-
-    if (recordType === RecordTypeDefinition.Text) {
-      return (
-        utils.getTextFromNdefTextRecord({ record: wellKnownRecord }).text ?? ""
-      );
-    } else if (recordType === RecordTypeDefinition.Uri) {
-      const { identifierCode } = utils.getIdentifierCodeFromNdefUriRecord({
-        record: wellKnownRecord,
-      });
-      const prefix =
-        identifierCode === undefined
-          ? ""
-          : (utils.mapUriIdentifierCodeToString({ identifierCode })?.prefix ??
-            "");
-      const { uri } = utils.getUriFromNdefUriRecord({
-        record: wellKnownRecord,
-      });
-      return prefix + (uri ?? "");
-    }
-    return int2char(record.payload);
+  if (isWellKnownType(record, RTD_TEXT)) {
+    return decodeTextPayload(record.payload);
+  }
+  if (isWellKnownType(record, RTD_URI)) {
+    return decodeUriPayload(record.payload);
   }
   return int2char(record.payload);
 }

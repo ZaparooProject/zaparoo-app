@@ -12,7 +12,7 @@ import {
   readNfcEvent,
   isFormatRelatedError,
 } from "@/lib/nfc";
-import { NfcTagScannedEvent } from "@capawesome-team/capacitor-nfc";
+import { NfcTagScannedEvent } from "@/lib/nativeNfc";
 
 describe("NFC Pure Functions", () => {
   describe("int2hex", () => {

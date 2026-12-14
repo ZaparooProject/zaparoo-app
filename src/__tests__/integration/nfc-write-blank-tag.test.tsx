@@ -12,12 +12,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import userEvent from "@testing-library/user-event";
 import toast, { Toaster } from "react-hot-toast";
 import { Capacitor } from "@capacitor/core";
-import { Nfc } from "@capawesome-team/capacitor-nfc";
+import { Nfc } from "@/lib/nativeNfc";
 import { act, render, screen, waitFor } from "../../test-utils";
 import {
   __simulateTagScanned,
   NfcTagTechType,
-} from "../../../__mocks__/@capawesome-team/capacitor-nfc";
+} from "@/lib/__mocks__/nativeNfc";
 import { usePreferencesStore } from "@/lib/preferencesStore";
 import { logger } from "@/lib/logger";
 import { CustomText } from "@/routes/create.custom";

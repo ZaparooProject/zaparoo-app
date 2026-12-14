@@ -640,7 +640,7 @@ Game-detail and deck action rails use `ReaderActivityAction`, not the full-size 
 
 - keep the selected game and original Write control mounted; its icon becomes NFC, face latches down, and visible caption changes `Write` → `Cancel` → `Write`. Pressing Cancel ends the owned write without closing details
 - reserve caption width for Write, Cancel, and Retry, including translations; ordinary waiting must not resize the rail, footer, or sheet
-- do not append “Hold tag to reader” or “Press again to cancel” paragraphs. Announce waiting once; the visible Cancel caption already explains the action. Only re-tap and verification recovery need additional instructions
+- do not append “Hold tag to reader” or “Press again to cancel” paragraphs. Announce waiting once; the visible Cancel caption already explains the action. Only re-tap and verification recovery need additional instructions. They sit between the rail and the primary action, under the reader action they explain (below both in the two-column 640-759px sheet). Re-tap instructions use `text-warning` to match the amber pulse; verification failures use `text-error`
 - reader rails include halo gutters in the intrinsic scrolling content width, not padding around overflowing grid tracks. Keep clearance at both scroll ends and below the depressed face; preserve normal scrolling boundaries and focus targets
 - contextual writes never enqueue a detached global write; cancel owned work when its details close or selection/device changes
 

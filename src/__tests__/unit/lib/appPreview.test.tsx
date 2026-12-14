@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Capacitor } from "@capacitor/core";
-import { Nfc } from "@capawesome-team/capacitor-nfc";
+import { Nfc } from "@/lib/nativeNfc";
 import { act, render, renderHook, screen } from "@/test-utils";
 import { useAppUi } from "@/hooks/useAppUi";
 import { useAppPreviewStore } from "@/lib/appPreviewStore";

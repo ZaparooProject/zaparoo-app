@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Capacitor } from "@capacitor/core";
-import { Nfc } from "@capawesome-team/capacitor-nfc";
+import { NFC_PLUGIN, Nfc } from "@/lib/nativeNfc";
 import { usePreferencesStore } from "@/lib/preferencesStore";
 import { logger } from "@/lib/logger";
 import {
@@ -21,7 +21,7 @@ export function useNfcAvailabilityCheck() {
 
   useEffect(() => {
     // Skip on web platform or when the native plugin bridge is unavailable
-    if (!Capacitor.isNativePlatform() || !isNativePluginAvailable("Nfc")) {
+    if (!Capacitor.isNativePlatform() || !isNativePluginAvailable(NFC_PLUGIN)) {
       setNfcAvailable(false);
       setNfcAvailabilityHydrated(true);
       return;

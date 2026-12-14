@@ -10,7 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { GamepadDirectionalIcon, PencilIcon } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
-import { Nfc } from "@capawesome-team/capacitor-nfc";
+import { Nfc } from "@/lib/nativeNfc";
 import { scanHistory } from "@/lib/scanHistory";
 import { logger } from "@/lib/logger";
 import {

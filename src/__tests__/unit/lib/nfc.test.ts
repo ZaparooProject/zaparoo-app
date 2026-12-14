@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { NfcTagScannedEvent } from "@capawesome-team/capacitor-nfc";
+import type { NfcTagScannedEvent } from "@/lib/nativeNfc";
 
 // Track listener callbacks and handles for each test
 interface MockListenerHandle {
@@ -88,12 +88,11 @@ const {
   };
 });
 
-// Mock the NFC plugin — keep real NfcUtils, TypeNameFormat, RecordTypeDefinition
-// (pure JS, no native code) and only replace the Nfc singleton.
-vi.mock("@capawesome-team/capacitor-nfc", async () => {
-  const actual = await vi.importActual<
-    typeof import("@capawesome-team/capacitor-nfc")
-  >("@capawesome-team/capacitor-nfc");
+// Mock the NFC plugin — keep the real enums (pure JS, no native code) and
+// only replace the Nfc singleton.
+vi.mock("@/lib/nativeNfc", async () => {
+  const actual =
+    await vi.importActual<typeof import("@/lib/nativeNfc")>("@/lib/nativeNfc");
 
   return {
     ...actual,
@@ -118,6 +117,7 @@ vi.mock("@capacitor/core", () => ({
   Capacitor: {
     getPlatform: mockGetPlatform,
   },
+  registerPlugin: () => ({}),
 }));
 
 vi.mock("../../../lib/logger", () => ({
@@ -128,7 +128,7 @@ vi.mock("../../../lib/logger", () => ({
   },
 }));
 
-import { NfcUtils } from "@capawesome-team/capacitor-nfc";
+import { createNdefTextRecord } from "@/lib/ndef";
 import { logger } from "../../../lib/logger";
 import {
   NfcFormatError,
@@ -1104,7 +1104,7 @@ describe("nfc", () => {
      * writeTag would produce, wrapped in an NDEF TLV, padded to full pages.
      */
     function t2Memory(text: string): number[] {
-      const { record } = new NfcUtils().createNdefTextRecord({ text });
+      const record = createNdefTextRecord(text);
       const payload = record.payload ?? [];
       const ndef = [0xd1, 0x01, payload.length, 0x54, ...payload];
       const mem = [0x03, ndef.length, ...ndef, 0xfe];
@@ -1315,7 +1315,7 @@ describe("nfc", () => {
 
       /** Build a scan event carrying the real NDEF record for the text. */
       function textTagEvent(uid: number[], text: string): NfcTagScannedEvent {
-        const { record } = new NfcUtils().createNdefTextRecord({ text });
+        const record = createNdefTextRecord(text);
         return {
           nfcTag: { id: uid, message: { records: [record] } },
         } as NfcTagScannedEvent;
@@ -1362,6 +1362,23 @@ describe("nfc", () => {
         });
         expect(mockStopScanSession).toHaveBeenCalledWith();
         expect(mockConnect).not.toHaveBeenCalled();
+      });
+
+      it("should verify a re-scan that arrives while the alert message is being set", async () => {
+        mockSetAlertMessage.mockImplementationOnce(() => {
+          mockState.nfcTagScannedCallback?.(
+            textTagEvent([1, 2, 3, 4], "test content"),
+          );
+          return Promise.resolve();
+        });
+
+        const writePromise = writeTag("test content", IOS_OPTIONS);
+        await fireInitialScan([1, 2, 3, 4]);
+        const result = await writePromise;
+
+        expect(result.status).toBe(Status.Success);
+        expect(result.info.tag?.text).toBe("test content");
+        expect(mockStopScanSession).toHaveBeenCalledWith();
       });
 
       it("should reject and stop the session with an error message on mismatch", async () => {

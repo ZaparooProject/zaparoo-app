@@ -21,7 +21,7 @@ vi.mock("@capacitor/core", () => ({
   },
 }));
 
-vi.mock("@capawesome-team/capacitor-nfc", () => ({
+vi.mock("@/lib/nativeNfc", () => ({
   Nfc: {
     isAvailable: vi.fn(),
   },
@@ -138,7 +138,7 @@ describe("useNfcWriter Cancellation", () => {
       vi.mocked(cancelSession).mockResolvedValue();
       vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
 
-      const { Nfc } = await import("@capawesome-team/capacitor-nfc");
+      const { Nfc } = await import("@/lib/nativeNfc");
       vi.mocked(Nfc.isAvailable).mockResolvedValue({ nfc: true, hce: false });
 
       const { result } = renderHook(() =>
@@ -399,7 +399,7 @@ describe("useNfcWriter Cancellation", () => {
       vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
       vi.mocked(CoreAPI.hasWriteCapableReader).mockResolvedValue(true);
 
-      const { Nfc } = await import("@capawesome-team/capacitor-nfc");
+      const { Nfc } = await import("@/lib/nativeNfc");
       vi.mocked(Nfc.isAvailable).mockResolvedValue({ nfc: true, hce: false });
 
       // With preferRemoteWriter = true, should use remote even when local NFC available

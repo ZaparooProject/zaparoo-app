@@ -1,23 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Capacitor } from "@capacitor/core";
-import { BluetoothLowEnergy } from "@capawesome-team/capacitor-bluetooth-low-energy";
+import { BluetoothLe } from "@capacitor-community/bluetooth-le";
 import {
   __bluetoothListenerCount,
-  __simulateCharacteristicChanged,
-  __simulateDeviceDisconnected,
-} from "../../../../../../__mocks__/@capawesome-team/capacitor-bluetooth-low-energy";
+  __simulateDisconnected,
+  __simulateNotification,
+  __toHex,
+} from "../../../../../../__mocks__/@capacitor-community/bluetooth-le";
 import {
   BLE_BOND_CHAR_UUID,
+  BLE_DEFAULT_MTU,
   BLE_INFO_CHAR_UUID,
   BLE_IOS_ASSUMED_MTU,
   BLE_RX_CHAR_UUID,
+  BLE_SERVICE_UUID,
   BLE_TX_CHAR_UUID,
 } from "@/lib/transport/ble/constants";
 import { Chunker, encodeAck, parseChunk } from "@/lib/transport/ble/frame";
 import {
   BLE_BOND_TIMEOUT_MS,
-  BLE_BOND_WAIT_MS,
-  BLE_DISCOVERY_WAIT_MS,
+  BLE_CONNECT_TIMEOUT_MS,
   BLE_WRITE_TIMEOUT_MS,
   BleLink,
   BleLinkAbortedError,
@@ -29,18 +31,25 @@ import {
 const PERIPHERAL = "AA:BB:CC:DD:EE:FF";
 const TAG = 0x1234;
 
-function infoBytes(overrides: Record<string, unknown> = {}): number[] {
-  return Array.from(
-    new TextEncoder().encode(
-      JSON.stringify({
-        v: 1,
-        deviceId: "core-1",
-        preferredMtu: 247,
-        window: 4,
-        ...overrides,
-      }),
-    ),
+/** Lets every pending promise callback run, for checks that nothing happened. */
+const flushPromises = () =>
+  new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+function infoBytes(overrides: Record<string, unknown> = {}): Uint8Array {
+  return new TextEncoder().encode(
+    JSON.stringify({
+      v: 1,
+      deviceId: "core-1",
+      preferredMtu: 247,
+      window: 4,
+      ...overrides,
+    }),
   );
+}
+
+/** Info as the native plugin answers a read: a hex string. */
+function infoRead(overrides: Record<string, unknown> = {}) {
+  return { value: __toHex(infoBytes(overrides)) };
 }
 
 function handlers() {
@@ -53,48 +62,61 @@ function handlers() {
 }
 
 function notify(chunk: Uint8Array, deviceId = PERIPHERAL): void {
-  __simulateCharacteristicChanged({
+  __simulateNotification({
     deviceId,
-    characteristicId: BLE_TX_CHAR_UUID.toUpperCase(),
-    value: Array.from(chunk),
+    characteristic: BLE_TX_CHAR_UUID.toUpperCase(),
+    value: chunk,
   });
+}
+
+function hexBytes(hex: string): Uint8Array {
+  return Uint8Array.from(hex.match(/../g) ?? [], (byte) => parseInt(byte, 16));
 }
 
 function writtenChunks(): Uint8Array[] {
   return vi
-    .mocked(BluetoothLowEnergy.writeCharacteristic)
-    .mock.calls.map(([options]: [{ value: number[] }]) =>
-      Uint8Array.from(options.value),
-    );
+    .mocked(BluetoothLe.write)
+    .mock.calls.map(([options]) => hexBytes(options.value as string));
 }
 
 const text = (value: string) => new TextEncoder().encode(value);
 
 /** Answers each Bond read with `bond`; every other read gets Info. */
-function bondReads(bond: () => Promise<{ value: number[] }>) {
-  vi.mocked(BluetoothLowEnergy.readCharacteristic).mockImplementation(
-    async (options: { characteristicId: string }) =>
-      options.characteristicId === BLE_BOND_CHAR_UUID
-        ? bond()
-        : { value: infoBytes() },
+function bondReads(bond: () => Promise<{ value: string }>) {
+  vi.mocked(BluetoothLe.read).mockImplementation(
+    async (options: { characteristic: string }) =>
+      options.characteristic === BLE_BOND_CHAR_UUID ? bond() : infoRead(),
   );
 }
 
-function readsOf(characteristicId: string): number {
+function readsOf(characteristic: string): number {
   return vi
-    .mocked(BluetoothLowEnergy.readCharacteristic)
+    .mocked(BluetoothLe.read)
     .mock.calls.filter(
-      ([options]: [{ characteristicId: string }]) =>
-        options.characteristicId === characteristicId,
+      ([options]: [{ characteristic: string }]) =>
+        options.characteristic === characteristic,
     ).length;
+}
+
+/** A connect the test finishes itself. */
+function pendingConnect() {
+  let finish = () => {};
+  const started = new Promise<void>((resolveStarted) => {
+    vi.mocked(BluetoothLe.connect).mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+          resolveStarted();
+        }),
+    );
+  });
+  return { started, finish: () => finish() };
 }
 
 describe("BleLink", () => {
   beforeEach(() => {
     vi.mocked(Capacitor.getPlatform).mockReturnValue("android");
-    vi.mocked(BluetoothLowEnergy.readCharacteristic).mockResolvedValue({
-      value: infoBytes(),
-    });
+    vi.mocked(BluetoothLe.read).mockResolvedValue(infoRead());
   });
 
   afterEach(() => {
@@ -106,27 +128,103 @@ describe("BleLink", () => {
 
     expect(link.info.deviceId).toBe("core-1");
     expect(link.tag).toBe(TAG);
-    expect(BluetoothLowEnergy.connect).toHaveBeenCalledWith(
-      expect.objectContaining({ deviceId: PERIPHERAL }),
+    expect(BluetoothLe.startNotifications).toHaveBeenCalledWith(
+      expect.objectContaining({
+        deviceId: PERIPHERAL,
+        service: BLE_SERVICE_UUID,
+        characteristic: BLE_TX_CHAR_UUID,
+      }),
     );
+    expect(BluetoothLe.read).toHaveBeenCalledWith(
+      expect.objectContaining({
+        deviceId: PERIPHERAL,
+        service: BLE_SERVICE_UUID,
+        characteristic: BLE_INFO_CHAR_UUID,
+      }),
+    );
+  });
+
+  it("reads Info the plugin sends as hex with spaces", async () => {
+    vi.mocked(BluetoothLe.read).mockResolvedValue({
+      value: __toHex(infoBytes({ deviceId: "core-9" })).replace(
+        /(..)(?!$)/g,
+        "$1 ",
+      ),
+    });
+
+    const link = await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
+
+    expect(link.info.deviceId).toBe("core-9");
+  });
+
+  it("connects with the pairing prompt's time and without descriptor discovery", async () => {
+    // The plugin's connect discovers services too, which iOS holds until
+    // the pairing prompt is answered.
+    expect(BLE_CONNECT_TIMEOUT_MS).toBe(BLE_BOND_TIMEOUT_MS);
+
+    await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
+
+    expect(BluetoothLe.connect).toHaveBeenCalledExactlyOnceWith({
+      deviceId: PERIPHERAL,
+      timeout: BLE_CONNECT_TIMEOUT_MS,
+      skipDescriptorDiscovery: true,
+    });
+  });
+
+  it("connects within the caller's timeout", async () => {
+    await BleLink.open(PERIPHERAL, handlers(), {
+      tag: TAG,
+      connectTimeoutMs: 5000,
+    });
+
+    expect(BluetoothLe.connect).toHaveBeenCalledWith(
+      expect.objectContaining({ timeout: 5000 }),
+    );
+  });
+
+  it("hands iOS the peripheral before connecting to it", async () => {
+    vi.mocked(Capacitor.getPlatform).mockReturnValue("ios");
+
+    await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
+
+    expect(BluetoothLe.getDevices).toHaveBeenCalledExactlyOnceWith({
+      deviceIds: [PERIPHERAL],
+    });
     expect(
-      BluetoothLowEnergy.startCharacteristicNotifications,
-    ).toHaveBeenCalledWith(
-      expect.objectContaining({ characteristicId: BLE_TX_CHAR_UUID }),
+      vi.mocked(BluetoothLe.getDevices).mock.invocationCallOrder[0],
+    ).toBeLessThan(vi.mocked(BluetoothLe.connect).mock.invocationCallOrder[0]!);
+  });
+
+  it("connects on Android without asking for the peripheral first", async () => {
+    await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
+
+    expect(BluetoothLe.getDevices).not.toHaveBeenCalled();
+    expect(BluetoothLe.connect).toHaveBeenCalled();
+  });
+
+  it("cleans up and throws when iOS cannot find the peripheral", async () => {
+    vi.mocked(Capacitor.getPlatform).mockReturnValue("ios");
+    vi.mocked(BluetoothLe.getDevices).mockRejectedValue(
+      new Error("Device not found"),
     );
+
+    await expect(
+      BleLink.open(PERIPHERAL, handlers(), { tag: TAG }),
+    ).rejects.toThrow("Device not found");
+    expect(BluetoothLe.connect).not.toHaveBeenCalled();
+    expect(__bluetoothListenerCount("disconnected|")).toBe(0);
+    expect(__bluetoothListenerCount("notification|")).toBe(0);
   });
 
   it("waits for the bond before reading Info and subscribing", async () => {
     const order: string[] = [];
-    vi.mocked(BluetoothLowEnergy.readCharacteristic).mockImplementation(
-      async (options: { characteristicId: string }) => {
-        order.push(`read:${options.characteristicId}`);
-        return { value: infoBytes() };
+    vi.mocked(BluetoothLe.read).mockImplementation(
+      async (options: { characteristic: string }) => {
+        order.push(`read:${options.characteristic}`);
+        return infoRead();
       },
     );
-    vi.mocked(
-      BluetoothLowEnergy.startCharacteristicNotifications,
-    ).mockImplementation(async () => {
+    vi.mocked(BluetoothLe.startNotifications).mockImplementation(async () => {
       order.push("subscribe");
     });
 
@@ -137,20 +235,32 @@ describe("BleLink", () => {
       `read:${BLE_INFO_CHAR_UUID}`,
       "subscribe",
     ]);
-    expect(BluetoothLowEnergy.readCharacteristic).toHaveBeenCalledWith(
-      expect.objectContaining({
-        characteristicId: BLE_BOND_CHAR_UUID,
-        timeout: BLE_BOND_WAIT_MS,
-      }),
-    );
+    expect(BluetoothLe.read).toHaveBeenCalledWith({
+      deviceId: PERIPHERAL,
+      service: BLE_SERVICE_UUID,
+      characteristic: BLE_BOND_CHAR_UUID,
+      timeout: BLE_BOND_TIMEOUT_MS,
+    });
+  });
+
+  it("reports each step as opening reaches it", async () => {
+    const onStep = vi.fn();
+
+    await BleLink.open(PERIPHERAL, handlers(), { tag: TAG, onStep });
+
+    expect(onStep.mock.calls.map(([step]) => step)).toEqual([
+      "connecting",
+      "pairing",
+      "reading",
+    ]);
   });
 
   it("reads Info before the bond when a Core is expected", async () => {
     const order: string[] = [];
-    vi.mocked(BluetoothLowEnergy.readCharacteristic).mockImplementation(
-      async (options: { characteristicId: string }) => {
-        order.push(`read:${options.characteristicId}`);
-        return { value: infoBytes() };
+    vi.mocked(BluetoothLe.read).mockImplementation(
+      async (options: { characteristic: string }) => {
+        order.push(`read:${options.characteristic}`);
+        return infoRead();
       },
     );
 
@@ -177,73 +287,16 @@ describe("BleLink", () => {
     expect(error).toBeInstanceOf(BleLinkOtherCoreError);
     expect((error as BleLinkOtherCoreError).deviceId).toBe("core-1");
     expect(readsOf(BLE_BOND_CHAR_UUID)).toBe(0);
-    expect(BluetoothLowEnergy.disconnect).toHaveBeenCalledWith(
-      expect.objectContaining({ deviceId: PERIPHERAL }),
-    );
-    expect(
-      BluetoothLowEnergy.startCharacteristicNotifications,
-    ).not.toHaveBeenCalled();
-  });
-
-  it("keeps asking for discovery while the pairing prompt holds it", async () => {
-    vi.mocked(BluetoothLowEnergy.discoverServices)
-      .mockRejectedValueOnce(new Error("Operation timed out"))
-      .mockRejectedValueOnce(new Error("Operation timed out"))
-      .mockResolvedValueOnce(undefined);
-
-    await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
-
-    expect(BluetoothLowEnergy.discoverServices).toHaveBeenCalledTimes(3);
-    expect(BluetoothLowEnergy.discoverServices).toHaveBeenCalledWith(
-      expect.objectContaining({ timeout: BLE_DISCOVERY_WAIT_MS }),
-    );
-  });
-
-  it("gives up on discovery once the pairing prompt's time has passed", async () => {
-    const now = vi.spyOn(Date, "now").mockReturnValue(0);
-    vi.mocked(BluetoothLowEnergy.discoverServices).mockImplementation(
-      async () => {
-        now.mockReturnValue(BLE_BOND_TIMEOUT_MS);
-        throw new Error("Operation timed out");
-      },
-    );
-
-    await expect(
-      BleLink.open(PERIPHERAL, handlers(), { tag: TAG }),
-    ).rejects.toThrow("Operation timed out");
-    expect(BluetoothLowEnergy.discoverServices).toHaveBeenCalledTimes(1);
-    now.mockRestore();
-  });
-
-  it("does not ask for discovery again after another failure", async () => {
-    vi.mocked(BluetoothLowEnergy.discoverServices).mockRejectedValue(
-      new Error("discovery failed"),
-    );
-
-    await expect(
-      BleLink.open(PERIPHERAL, handlers(), { tag: TAG }),
-    ).rejects.toThrow("discovery failed");
-    expect(BluetoothLowEnergy.discoverServices).toHaveBeenCalledTimes(1);
-  });
-
-  it("stops asking for discovery once the peripheral drops", async () => {
-    vi.mocked(BluetoothLowEnergy.discoverServices).mockImplementation(
-      async () => {
-        __simulateDeviceDisconnected(PERIPHERAL);
-        throw new Error("Operation timed out");
-      },
-    );
-
-    await expect(
-      BleLink.open(PERIPHERAL, handlers(), { tag: TAG }),
-    ).rejects.toBeInstanceOf(BleLinkDroppedError);
-    expect(BluetoothLowEnergy.discoverServices).toHaveBeenCalledTimes(1);
+    expect(BluetoothLe.disconnect).toHaveBeenCalledWith({
+      deviceId: PERIPHERAL,
+    });
+    expect(BluetoothLe.startNotifications).not.toHaveBeenCalled();
   });
 
   it("opens without a bond when Bond cannot be read", async () => {
-    vi.mocked(BluetoothLowEnergy.readCharacteristic).mockRejectedValueOnce(
-      new Error("characteristic not found"),
-    );
+    bondReads(async () => {
+      throw new Error("characteristic not found");
+    });
 
     const link = await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
 
@@ -252,38 +305,24 @@ describe("BleLink", () => {
     expect(readsOf(BLE_BOND_CHAR_UUID)).toBe(1);
   });
 
-  it("keeps reading Bond while the pairing prompt holds it", async () => {
-    let reads = 0;
+  it("reads Bond once and goes on when the pairing prompt's time passes", async () => {
     bondReads(async () => {
-      if (++reads < 3) throw new Error("Operation timed out");
-      return { value: [1] };
+      throw new Error("Read timeout.");
     });
 
     const link = await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
 
     expect(link.closed).toBe(false);
-    expect(readsOf(BLE_BOND_CHAR_UUID)).toBe(3);
+    expect(readsOf(BLE_BOND_CHAR_UUID)).toBe(1);
     expect(readsOf(BLE_INFO_CHAR_UUID)).toBe(1);
+    expect(BluetoothLe.startNotifications).toHaveBeenCalled();
   });
 
-  it("gives up on Bond once the pairing prompt's time has passed", async () => {
-    const now = vi.spyOn(Date, "now").mockReturnValue(0);
-    bondReads(async () => {
-      now.mockReturnValue(BLE_BOND_TIMEOUT_MS);
-      throw new Error("Operation timed out");
-    });
-
-    const link = await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
-
-    expect(link.info.deviceId).toBe("core-1");
-    expect(readsOf(BLE_BOND_CHAR_UUID)).toBe(1);
-    now.mockRestore();
-  });
-
-  it("stops reading Bond once the peripheral drops", async () => {
-    bondReads(async () => {
-      __simulateDeviceDisconnected(PERIPHERAL);
-      throw new Error("Operation timed out");
+  it("stops at once when the peripheral drops during the Bond read", async () => {
+    // The read waits on a pairing prompt; the drop must not wait for it.
+    bondReads(() => {
+      queueMicrotask(() => __simulateDisconnected(PERIPHERAL));
+      return new Promise<never>(() => undefined);
     });
 
     await expect(
@@ -291,13 +330,16 @@ describe("BleLink", () => {
     ).rejects.toBeInstanceOf(BleLinkDroppedError);
     expect(readsOf(BLE_BOND_CHAR_UUID)).toBe(1);
     expect(readsOf(BLE_INFO_CHAR_UUID)).toBe(0);
+    expect(BluetoothLe.disconnect).toHaveBeenCalledWith({
+      deviceId: PERIPHERAL,
+    });
   });
 
-  it("stops reading Bond once the opening is cancelled", async () => {
+  it("stops at once when cancelled during the Bond read", async () => {
     const controller = new AbortController();
-    bondReads(async () => {
-      controller.abort();
-      throw new Error("Operation timed out");
+    bondReads(() => {
+      queueMicrotask(() => controller.abort());
+      return new Promise<never>(() => undefined);
     });
 
     await expect(
@@ -308,60 +350,92 @@ describe("BleLink", () => {
     ).rejects.toBeInstanceOf(BleLinkAbortedError);
     expect(readsOf(BLE_BOND_CHAR_UUID)).toBe(1);
     expect(readsOf(BLE_INFO_CHAR_UUID)).toBe(0);
+    expect(BluetoothLe.disconnect).toHaveBeenCalledWith({
+      deviceId: PERIPHERAL,
+    });
   });
 
-  it("asks for a large MTU on Android and caps it at Core's preference", async () => {
+  it("takes the MTU the plugin negotiated on Android and caps it at Core's preference", async () => {
     const link = await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
 
-    expect(BluetoothLowEnergy.requestMtu).toHaveBeenCalledWith(
-      expect.objectContaining({ mtu: 512 }),
-    );
-    expect(BluetoothLowEnergy.requestConnectionPriority).toHaveBeenCalled();
+    expect(BluetoothLe.getMtu).toHaveBeenCalledWith({ deviceId: PERIPHERAL });
+    expect(BluetoothLe.requestConnectionPriority).toHaveBeenCalledWith({
+      deviceId: PERIPHERAL,
+      connectionPriority: 1,
+    });
     expect(link.chunkMtu).toBe(247);
   });
 
-  it("uses the default MTU when Android refuses a larger one", async () => {
-    vi.mocked(BluetoothLowEnergy.requestMtu).mockRejectedValue(
+  it("chunks for a negotiated MTU below Core's preference", async () => {
+    vi.mocked(BluetoothLe.getMtu).mockResolvedValue({ value: 185 });
+
+    const link = await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
+
+    expect(link.chunkMtu).toBe(185);
+  });
+
+  it.each([
+    ["the MTU is unknown", () => Promise.reject(new Error("not connected"))],
+    ["the MTU is below the default", () => Promise.resolve({ value: 0 })],
+  ])("uses the default MTU when %s", async (_case, getMtu) => {
+    vi.mocked(BluetoothLe.getMtu).mockImplementation(getMtu);
+
+    const link = await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
+
+    expect(link.chunkMtu).toBe(BLE_DEFAULT_MTU);
+  });
+
+  it("opens even when Android refuses the connection priority", async () => {
+    vi.mocked(BluetoothLe.requestConnectionPriority).mockRejectedValue(
       new Error("refused"),
     );
 
     const link = await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
 
-    expect(link.chunkMtu).toBe(23);
+    expect(link.closed).toBe(false);
   });
 
   it("assumes the iOS MTU without asking", async () => {
     vi.mocked(Capacitor.getPlatform).mockReturnValue("ios");
-    vi.mocked(BluetoothLowEnergy.readCharacteristic).mockResolvedValue({
-      value: infoBytes({ preferredMtu: 512 }),
-    });
+    vi.mocked(BluetoothLe.read).mockResolvedValue(
+      infoRead({ preferredMtu: 512 }),
+    );
 
     const link = await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
 
-    expect(BluetoothLowEnergy.requestMtu).not.toHaveBeenCalled();
+    expect(BluetoothLe.getMtu).not.toHaveBeenCalled();
+    expect(BluetoothLe.requestConnectionPriority).not.toHaveBeenCalled();
     expect(link.chunkMtu).toBe(BLE_IOS_ASSUMED_MTU);
   });
 
   it("cleans up and throws when connecting fails", async () => {
-    vi.mocked(BluetoothLowEnergy.connect).mockRejectedValue(
-      new Error("timeout"),
-    );
+    vi.mocked(BluetoothLe.connect).mockRejectedValue(new Error("timeout"));
 
     const opening = BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
 
     await expect(opening).rejects.toThrow("timeout");
     await expect(opening).rejects.not.toBeInstanceOf(BleLinkDroppedError);
-    expect(__bluetoothListenerCount("characteristicChanged")).toBe(0);
-    expect(__bluetoothListenerCount("deviceDisconnected")).toBe(0);
-    expect(BluetoothLowEnergy.disconnect).toHaveBeenCalled();
+    expect(__bluetoothListenerCount("notification|")).toBe(0);
+    expect(__bluetoothListenerCount("disconnected|")).toBe(0);
+    expect(BluetoothLe.disconnect).toHaveBeenCalled();
+  });
+
+  it("listens only to its own peripheral and Core's TX characteristic", async () => {
+    await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
+
+    expect(__bluetoothListenerCount(`disconnected|${PERIPHERAL}`)).toBe(1);
+    expect(
+      __bluetoothListenerCount(
+        `notification|${PERIPHERAL}|${BLE_SERVICE_UUID}|${BLE_TX_CHAR_UUID}`,
+      ),
+    ).toBe(1);
   });
 
   it("throws when the peripheral drops while opening", async () => {
-    vi.mocked(BluetoothLowEnergy.discoverServices).mockImplementation(
-      async () => {
-        __simulateDeviceDisconnected(PERIPHERAL);
-      },
-    );
+    vi.mocked(BluetoothLe.getMtu).mockImplementation(async () => {
+      __simulateDisconnected(PERIPHERAL);
+      return { value: 512 };
+    });
     const h = handlers();
 
     await expect(
@@ -370,19 +444,32 @@ describe("BleLink", () => {
     expect(h.onClose).not.toHaveBeenCalled();
   });
 
-  it("reports a drop at once while a step is still waiting", async () => {
-    vi.mocked(BluetoothLowEnergy.discoverServices).mockImplementation(
-      () => new Promise<void>(() => undefined),
-    );
-    vi.mocked(BluetoothLowEnergy.connect).mockImplementation(async () => {
-      queueMicrotask(() => __simulateDeviceDisconnected(PERIPHERAL));
+  it("throws when the peripheral drops while connecting", async () => {
+    vi.mocked(BluetoothLe.connect).mockImplementation(() => {
+      queueMicrotask(() => __simulateDisconnected(PERIPHERAL));
+      return new Promise<void>(() => undefined);
     });
 
     await expect(
       BleLink.open(PERIPHERAL, handlers(), { tag: TAG }),
     ).rejects.toBeInstanceOf(BleLinkDroppedError);
-    expect(BluetoothLowEnergy.readCharacteristic).not.toHaveBeenCalled();
-    expect(BluetoothLowEnergy.disconnect).toHaveBeenCalled();
+    expect(BluetoothLe.getMtu).not.toHaveBeenCalled();
+    expect(BluetoothLe.disconnect).toHaveBeenCalled();
+  });
+
+  it("reports a drop at once while a step is still waiting", async () => {
+    vi.mocked(BluetoothLe.getMtu).mockImplementation(
+      () => new Promise<never>(() => undefined),
+    );
+    vi.mocked(BluetoothLe.connect).mockImplementation(async () => {
+      queueMicrotask(() => __simulateDisconnected(PERIPHERAL));
+    });
+
+    await expect(
+      BleLink.open(PERIPHERAL, handlers(), { tag: TAG }),
+    ).rejects.toBeInstanceOf(BleLinkDroppedError);
+    expect(BluetoothLe.read).not.toHaveBeenCalled();
+    expect(BluetoothLe.disconnect).toHaveBeenCalled();
   });
 
   it("refuses to open once already cancelled", async () => {
@@ -395,15 +482,15 @@ describe("BleLink", () => {
         signal: controller.signal,
       }),
     ).rejects.toBeInstanceOf(BleLinkAbortedError);
-    expect(BluetoothLowEnergy.connect).not.toHaveBeenCalled();
+    expect(BluetoothLe.connect).not.toHaveBeenCalled();
   });
 
   it("ends a waiting step when cancelled and cleans up", async () => {
-    vi.mocked(BluetoothLowEnergy.discoverServices).mockImplementation(
-      () => new Promise<void>(() => undefined),
+    vi.mocked(BluetoothLe.getMtu).mockImplementation(
+      () => new Promise<never>(() => undefined),
     );
     const controller = new AbortController();
-    vi.mocked(BluetoothLowEnergy.connect).mockImplementation(async () => {
+    vi.mocked(BluetoothLe.connect).mockImplementation(async () => {
       queueMicrotask(() => controller.abort());
     });
 
@@ -413,13 +500,13 @@ describe("BleLink", () => {
         signal: controller.signal,
       }),
     ).rejects.toBeInstanceOf(BleLinkAbortedError);
-    expect(BluetoothLowEnergy.readCharacteristic).not.toHaveBeenCalled();
-    expect(BluetoothLowEnergy.disconnect).toHaveBeenCalled();
-    expect(__bluetoothListenerCount("deviceDisconnected")).toBe(0);
+    expect(BluetoothLe.read).not.toHaveBeenCalled();
+    expect(BluetoothLe.disconnect).toHaveBeenCalled();
+    expect(__bluetoothListenerCount("disconnected|")).toBe(0);
   });
 
   it("leaves nothing behind when cancelled while its listeners are added", async () => {
-    const addListener = vi.mocked(BluetoothLowEnergy.addListener);
+    const addListener = vi.mocked(BluetoothLe.addListener);
     const add = addListener.getMockImplementation()!;
     const controller = new AbortController();
     let finishAdding = () => {};
@@ -441,40 +528,62 @@ describe("BleLink", () => {
       }),
     ).rejects.toBeInstanceOf(BleLinkAbortedError);
     finishAdding();
-    await new Promise((resolve) => setTimeout(resolve));
+    const late = (await addListener.mock.results[1]!.value) as {
+      remove: ReturnType<typeof vi.fn>;
+    };
 
-    expect(__bluetoothListenerCount("deviceDisconnected")).toBe(0);
-    expect(__bluetoothListenerCount("characteristicChanged")).toBe(0);
-    expect(BluetoothLowEnergy.connect).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(late.remove).toHaveBeenCalled());
+    expect(__bluetoothListenerCount("disconnected|")).toBe(0);
+    expect(__bluetoothListenerCount("notification|")).toBe(0);
+    expect(BluetoothLe.connect).not.toHaveBeenCalled();
   });
 
-  it("goes no further when cancelled while the peripheral connects", async () => {
+  it("disconnects a connect that completes after the link was cancelled", async () => {
+    // The plugin's disconnect cannot end a connect still under way, so the
+    // cancel's own disconnect may come too early.
     const controller = new AbortController();
-    let finishConnecting = () => {};
-    vi.mocked(BluetoothLowEnergy.connect).mockImplementation(
-      () =>
-        new Promise<void>((resolve) => {
-          finishConnecting = resolve;
-          controller.abort();
-        }),
+    const connect = pendingConnect();
+    const opening = BleLink.open(PERIPHERAL, handlers(), {
+      tag: TAG,
+      signal: controller.signal,
+    });
+    await connect.started;
+
+    controller.abort();
+    await expect(opening).rejects.toBeInstanceOf(BleLinkAbortedError);
+    expect(BluetoothLe.disconnect).toHaveBeenCalledTimes(1);
+    connect.finish();
+
+    await vi.waitFor(() =>
+      expect(BluetoothLe.disconnect).toHaveBeenCalledTimes(2),
     );
-
-    await expect(
-      BleLink.open(PERIPHERAL, handlers(), {
-        tag: TAG,
-        signal: controller.signal,
-      }),
-    ).rejects.toBeInstanceOf(BleLinkAbortedError);
-    finishConnecting();
-    await new Promise((resolve) => setTimeout(resolve));
-
-    // The cancel asked for the one disconnect; setup adds neither another
-    // nor any further step once the connect it was waiting on returns.
-    expect(BluetoothLowEnergy.disconnect).toHaveBeenCalledExactlyOnceWith({
+    expect(BluetoothLe.disconnect).toHaveBeenLastCalledWith({
       deviceId: PERIPHERAL,
     });
-    expect(BluetoothLowEnergy.requestMtu).not.toHaveBeenCalled();
-    expect(BluetoothLowEnergy.discoverServices).not.toHaveBeenCalled();
+    expect(BluetoothLe.getMtu).not.toHaveBeenCalled();
+    expect(BluetoothLe.read).not.toHaveBeenCalled();
+  });
+
+  it("leaves a late connect alone once a newer link to the peripheral has started", async () => {
+    const controller = new AbortController();
+    const stale = pendingConnect();
+    const opening = BleLink.open(PERIPHERAL, handlers(), {
+      tag: TAG,
+      signal: controller.signal,
+    });
+    await stale.started;
+    controller.abort();
+    await expect(opening).rejects.toBeInstanceOf(BleLinkAbortedError);
+
+    const h = handlers();
+    const newer = await BleLink.open(PERIPHERAL, h, { tag: TAG });
+    const disconnects = vi.mocked(BluetoothLe.disconnect).mock.calls.length;
+    stale.finish();
+    await flushPromises();
+
+    expect(BluetoothLe.disconnect).toHaveBeenCalledTimes(disconnects);
+    expect(newer.closed).toBe(false);
+    expect(h.onClose).not.toHaveBeenCalled();
   });
 
   it("ignores a cancel that comes after the link opened", async () => {
@@ -492,16 +601,57 @@ describe("BleLink", () => {
   });
 
   it("reports a drop when a step fails because the peripheral dropped", async () => {
-    vi.mocked(BluetoothLowEnergy.discoverServices).mockImplementation(
-      async () => {
-        __simulateDeviceDisconnected(PERIPHERAL);
-        throw new Error("Peripheral disconnected");
-      },
-    );
+    vi.mocked(BluetoothLe.startNotifications).mockImplementation(async () => {
+      __simulateDisconnected(PERIPHERAL);
+      throw new Error("Not connected.");
+    });
 
     await expect(
       BleLink.open(PERIPHERAL, handlers(), { tag: TAG }),
     ).rejects.toBeInstanceOf(BleLinkDroppedError);
+  });
+
+  it("runs one GATT request at a time", async () => {
+    const link = await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
+    let finishRead = () => {};
+    vi.mocked(BluetoothLe.read).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRead = () => resolve(infoRead());
+        }),
+    );
+
+    const reading = link.readInfo();
+    const sending = link.send(text("hi"));
+    await flushPromises();
+    expect(BluetoothLe.write).not.toHaveBeenCalled();
+
+    finishRead();
+    await reading;
+    await sending;
+    expect(BluetoothLe.write).toHaveBeenCalledTimes(1);
+  });
+
+  it("never starts GATT work queued before the link dropped", async () => {
+    const link = await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
+    let finishRead = () => {};
+    vi.mocked(BluetoothLe.read).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRead = () => resolve(infoRead());
+        }),
+    );
+
+    const reading = link.readInfo();
+    const sending = link.send(text("hi"));
+    await flushPromises();
+    __simulateDisconnected(PERIPHERAL);
+    finishRead();
+    await reading.catch(() => undefined);
+    await expect(sending).rejects.toThrow("closed");
+    await flushPromises();
+
+    expect(BluetoothLe.write).not.toHaveBeenCalled();
   });
 
   it("hands messages and closes to new handlers after rebind", async () => {
@@ -511,7 +661,7 @@ describe("BleLink", () => {
 
     expect(link.rebind(next)).toBe(true);
     for (const chunk of new Chunker(TAG).split(text("hi"), 23)) notify(chunk);
-    __simulateDeviceDisconnected(PERIPHERAL);
+    __simulateDisconnected(PERIPHERAL);
 
     expect(next.onMessage).toHaveBeenCalledWith(text("hi"));
     expect(next.onClose).toHaveBeenCalledWith("peripheral disconnected");
@@ -528,9 +678,9 @@ describe("BleLink", () => {
 
   it("reads Info again", async () => {
     const link = await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
-    vi.mocked(BluetoothLowEnergy.readCharacteristic).mockResolvedValueOnce({
-      value: infoBytes({ deviceId: "core-2" }),
-    });
+    vi.mocked(BluetoothLe.read).mockResolvedValueOnce(
+      infoRead({ deviceId: "core-2" }),
+    );
 
     await expect(link.readInfo()).resolves.toMatchObject({
       deviceId: "core-2",
@@ -541,9 +691,7 @@ describe("BleLink", () => {
   it("closes the link when reading Info fails", async () => {
     const h = handlers();
     const link = await BleLink.open(PERIPHERAL, h, { tag: TAG });
-    vi.mocked(BluetoothLowEnergy.readCharacteristic).mockRejectedValueOnce(
-      new Error("timed out"),
-    );
+    vi.mocked(BluetoothLe.read).mockRejectedValueOnce(new Error("timed out"));
 
     await expect(link.readInfo()).rejects.toThrow("timed out");
     expect(link.closed).toBe(true);
@@ -584,15 +732,17 @@ describe("BleLink", () => {
     expect(chunks.length).toBeGreaterThanOrEqual(4);
 
     notify(chunks[0]!);
-    expect(BluetoothLowEnergy.writeCharacteristic).not.toHaveBeenCalled();
+    expect(BluetoothLe.write).not.toHaveBeenCalled();
     notify(chunks[1]!);
 
     await vi.waitFor(() =>
       expect(writtenChunks()).toEqual([encodeAck(TAG, 2)]),
     );
-    expect(BluetoothLowEnergy.writeCharacteristic).toHaveBeenCalledWith(
+    expect(BluetoothLe.write).toHaveBeenCalledWith(
       expect.objectContaining({
-        characteristicId: BLE_RX_CHAR_UUID,
+        deviceId: PERIPHERAL,
+        service: BLE_SERVICE_UUID,
+        characteristic: BLE_RX_CHAR_UUID,
         timeout: BLE_WRITE_TIMEOUT_MS,
       }),
     );
@@ -601,7 +751,7 @@ describe("BleLink", () => {
   it("never sends acknowledgements out of order", async () => {
     await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
     let finishWrite: () => void = () => undefined;
-    vi.mocked(BluetoothLowEnergy.writeCharacteristic).mockImplementationOnce(
+    vi.mocked(BluetoothLe.write).mockImplementationOnce(
       () =>
         new Promise<void>((resolve) => {
           finishWrite = resolve;
@@ -612,6 +762,8 @@ describe("BleLink", () => {
 
     // The first acknowledgement is in flight while two more come due.
     for (const chunk of chunks.slice(0, 6)) notify(chunk);
+    // The write starts once the link's GATT queue reaches it.
+    await vi.waitFor(() => expect(BluetoothLe.write).toHaveBeenCalledTimes(1));
     finishWrite();
 
     await vi.waitFor(() =>
@@ -646,7 +798,7 @@ describe("BleLink", () => {
       expect.stringContaining("framing error"),
     );
     await vi.waitFor(() =>
-      expect(__bluetoothListenerCount("characteristicChanged")).toBe(0),
+      expect(__bluetoothListenerCount("notification|")).toBe(0),
     );
   });
 
@@ -654,7 +806,7 @@ describe("BleLink", () => {
     const h = handlers();
     const link = await BleLink.open(PERIPHERAL, h, { tag: TAG });
 
-    __simulateDeviceDisconnected(PERIPHERAL);
+    __simulateDisconnected(PERIPHERAL);
 
     expect(h.onClose).toHaveBeenCalledWith("peripheral disconnected");
     expect(link.closed).toBe(true);
@@ -679,9 +831,7 @@ describe("BleLink", () => {
   it("closes the link when a write fails", async () => {
     const h = handlers();
     const link = await BleLink.open(PERIPHERAL, h, { tag: TAG });
-    vi.mocked(BluetoothLowEnergy.writeCharacteristic).mockRejectedValue(
-      new Error("gatt error"),
-    );
+    vi.mocked(BluetoothLe.write).mockRejectedValue(new Error("gatt error"));
 
     await expect(link.send(text("hi"))).rejects.toThrow("gatt error");
     expect(h.onClose).toHaveBeenCalledWith("write failed");
@@ -693,11 +843,11 @@ describe("BleLink", () => {
     const link = await BleLink.open(PERIPHERAL, h, { tag: TAG });
 
     await link.close();
-    __simulateDeviceDisconnected(PERIPHERAL);
+    __simulateDisconnected(PERIPHERAL);
 
     expect(h.onClose).not.toHaveBeenCalled();
-    expect(__bluetoothListenerCount("deviceDisconnected")).toBe(0);
-    expect(BluetoothLowEnergy.disconnect).toHaveBeenCalledWith({
+    expect(__bluetoothListenerCount("disconnected|")).toBe(0);
+    expect(BluetoothLe.disconnect).toHaveBeenCalledWith({
       deviceId: PERIPHERAL,
     });
   });

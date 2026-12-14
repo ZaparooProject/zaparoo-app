@@ -701,7 +701,7 @@ describe("ConnectionProvider", () => {
       const bridge = await import("@/lib/capacitorBridge");
       vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
       vi.mocked(bridge.isNativePluginAvailable).mockImplementation(
-        (pluginName: string) => pluginName !== "BluetoothLowEnergy",
+        (pluginName: string) => pluginName !== "BluetoothLe",
       );
       await deviceRegistry.noteBluetoothIdentity(RECORD_ID, {
         coreDeviceId: "core-1",

@@ -4,14 +4,11 @@
  * Core serves itself have no radio access.
  */
 
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, type PermissionState } from "@capacitor/core";
 import { Device } from "@capacitor/device";
-import {
-  BluetoothLowEnergy,
-  type BluetoothLowEnergyPermissionType,
-} from "@capawesome-team/capacitor-bluetooth-low-energy";
 import { isNativePluginAvailable } from "@/lib/capacitorBridge";
 import { logger } from "@/lib/logger";
+import { BLUETOOTH_PLUGIN, BluetoothLe } from "./plugin";
 
 export type BluetoothReadiness =
   /** Scanning and connecting can start. */
@@ -27,9 +24,6 @@ export type BluetoothReadiness =
 
 let initialized: Promise<void> | null = null;
 
-// The name the plugin registers with the native bridge.
-const BLUETOOTH_PLUGIN = "BluetoothLowEnergy";
-
 /**
  * True only where the native Bluetooth plugin is built into the app. A live
  * update can run this code on an app binary that predates the plugin; there
@@ -39,13 +33,17 @@ export function isBluetoothTransportSupported(): boolean {
   return isNativePluginAvailable(BLUETOOTH_PLUGIN);
 }
 
+/**
+ * Starts the plugin. On Android this also asks for any Bluetooth permission
+ * not yet granted, so callers that must not prompt check permissions first.
+ */
 function initialize(): Promise<void> {
-  initialized ??= BluetoothLowEnergy.initialize({ mode: "central" }).catch(
-    (error: unknown) => {
-      initialized = null;
-      throw error;
-    },
-  );
+  initialized ??= BluetoothLe.initialize({
+    androidNeverForLocation: true,
+  }).catch((error: unknown) => {
+    initialized = null;
+    throw error;
+  });
   return initialized;
 }
 
@@ -58,24 +56,52 @@ async function androidSdk(): Promise<number> {
   }
 }
 
-/** The runtime permissions scanning and connecting need on this Android. */
-function permissionsFor(sdk: number): BluetoothLowEnergyPermissionType[] {
+/**
+ * The plugin's permission aliases scanning and connecting need on this
+ * Android, as the plugin's own initialize asks for them.
+ */
+function permissionsFor(sdk: number): string[] {
   return sdk >= 31
-    ? ["bluetoothScan", "bluetoothConnect"]
-    : ["bluetooth", "bluetoothAdmin", "location"];
+    ? ["BLUETOOTH_SCAN", "BLUETOOTH_CONNECT"]
+    : [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "BLUETOOTH",
+        "BLUETOOTH_ADMIN",
+      ];
+}
+
+/**
+ * Reads the permission states without asking. Every Capacitor plugin answers
+ * checkPermissions for the aliases it declares, though this one leaves it out
+ * of its types.
+ */
+async function checkPermissions(): Promise<Record<string, PermissionState>> {
+  const plugin = BluetoothLe as unknown as {
+    checkPermissions: () => Promise<Record<string, PermissionState>>;
+  };
+  return plugin.checkPermissions();
 }
 
 function allGranted(
-  status: Record<string, string | undefined>,
-  permissions: BluetoothLowEnergyPermissionType[],
+  status: Record<string, PermissionState | undefined>,
+  permissions: string[],
 ): boolean {
   return permissions.every((permission) => status[permission] === "granted");
 }
 
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "object" && error !== null && "message" in error) {
+    return String((error as { message: unknown }).message);
+  }
+  return String(error);
+}
+
 /** Maps the iOS initialization failure, which is how iOS reports state. */
 function iosReadinessFromError(error: unknown): BluetoothReadiness {
-  const message = error instanceof Error ? error.message : String(error);
-  if (/unauthori[sz]ed/i.test(message)) return "denied";
+  const message = errorMessage(error);
+  if (/unauthori[sz]ed|permission denied/i.test(message)) return "denied";
   if (/powered off|bluetooth.*off/i.test(message)) return "disabled";
   if (/unsupported/i.test(message)) return "unsupported";
   return "disabled";
@@ -92,6 +118,39 @@ export async function getBluetoothReadiness(
   if (!isBluetoothTransportSupported()) return "unsupported";
   const platform = Capacitor.getPlatform();
 
+  if (platform === "android") {
+    try {
+      const sdk = await androidSdk();
+      const permissions = permissionsFor(sdk);
+      const status = await checkPermissions();
+      if (!allGranted(status, permissions) && !options.request) {
+        return "denied";
+      }
+      try {
+        await initialize();
+      } catch (error) {
+        if (/permission denied/i.test(errorMessage(error))) return "denied";
+        logger.warn("Bluetooth initialization failed", error, {
+          category: "bluetooth",
+          action: "initialize",
+        });
+        return "unsupported";
+      }
+      if (sdk < 31) {
+        const { value: locationOn } = await BluetoothLe.isLocationEnabled();
+        if (!locationOn) return "location_off";
+      }
+      const { value: enabled } = await BluetoothLe.isEnabled();
+      return enabled ? "ready" : "disabled";
+    } catch (error) {
+      logger.warn("Bluetooth readiness check failed", error, {
+        category: "bluetooth",
+        action: "readiness",
+      });
+      return "unsupported";
+    }
+  }
+
   try {
     await initialize();
   } catch (error) {
@@ -104,29 +163,7 @@ export async function getBluetoothReadiness(
   }
 
   try {
-    const { isAvailable } = await BluetoothLowEnergy.isAvailable();
-    if (!isAvailable) return "unsupported";
-
-    if (platform === "android") {
-      const sdk = await androidSdk();
-      const permissions = permissionsFor(sdk);
-      let status = (await BluetoothLowEnergy.checkPermissions()) as Record<
-        string,
-        string | undefined
-      >;
-      if (!allGranted(status, permissions) && options.request) {
-        status = (await BluetoothLowEnergy.requestPermissions({
-          permissions,
-        })) as Record<string, string | undefined>;
-      }
-      if (!allGranted(status, permissions)) return "denied";
-      if (sdk < 31) {
-        const { enabled } = await BluetoothLowEnergy.isLocationEnabled();
-        if (!enabled) return "location_off";
-      }
-    }
-
-    const { enabled } = await BluetoothLowEnergy.isEnabled();
+    const { value: enabled } = await BluetoothLe.isEnabled();
     return enabled ? "ready" : "disabled";
   } catch (error) {
     logger.warn("Bluetooth readiness check failed", error, {
@@ -144,11 +181,11 @@ export async function openBluetoothFixSettings(
   const platform = Capacitor.getPlatform();
   try {
     if (readiness === "denied") {
-      await BluetoothLowEnergy.openAppSettings();
+      await BluetoothLe.openAppSettings();
     } else if (readiness === "disabled" && platform === "android") {
-      await BluetoothLowEnergy.openBluetoothSettings();
+      await BluetoothLe.openBluetoothSettings();
     } else if (readiness === "location_off" && platform === "android") {
-      await BluetoothLowEnergy.openLocationSettings();
+      await BluetoothLe.openLocationSettings();
     }
   } catch (error) {
     logger.warn("Could not open Bluetooth settings", error, {

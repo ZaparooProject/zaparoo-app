@@ -107,7 +107,7 @@ export function ReaderActivityStatus({
         className={
           state === "error"
             ? "text-error min-w-0 flex-1"
-            : "text-muted-foreground min-w-0 flex-1"
+            : "text-warning min-w-0 flex-1 font-medium"
         }
       >
         {t(messageKey(state, null))}
