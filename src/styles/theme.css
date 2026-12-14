@@ -40,6 +40,11 @@
   /* Arcade caps keep one face in both themes; only their ink differs. */
   --cap-primary: linear-gradient(180deg, #3cb0ff 0%, #0090fe 50%, #0070cc 100%);
   --cap-primary-edge: #005599;
+  --cap-primary-ink: var(--cap-ink);
+  /* White labels need a dark halo against the bright cap. */
+  --cap-primary-shadow:
+    0 -1px 0 var(--cap-primary-edge), 0 1px 0 var(--cap-primary-edge),
+    -1px 0 0 var(--cap-primary-edge), 1px 0 0 var(--cap-primary-edge);
   --cap-pro: linear-gradient(180deg, #ffd980 0%, #f5b418 50%, #dc9a00 100%);
   --cap-pro-edge: #9a6a00;
   --cap-pro-ink: #2a1c00;

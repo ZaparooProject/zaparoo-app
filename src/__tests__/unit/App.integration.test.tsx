@@ -306,6 +306,8 @@ describe("App Integration", () => {
       theme: "system",
       resolvedTheme: "dark",
       setTheme: vi.fn(),
+      colorScheme: "zaparoo",
+      setColorScheme: vi.fn(),
     });
     vi.useRealTimers();
     vi.clearAllMocks();
@@ -501,6 +503,8 @@ describe("App Integration", () => {
       theme: "light",
       resolvedTheme: "light",
       setTheme: vi.fn(),
+      colorScheme: "zaparoo",
+      setColorScheme: vi.fn(),
     });
     rerender(<App />);
     await waitFor(() => {

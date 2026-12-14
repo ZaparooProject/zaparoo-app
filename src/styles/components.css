@@ -33,14 +33,9 @@
     /* A cap has a visible rim in its own edge colour, so it is framed like
        the secondary button beside it rather than looking a pixel smaller. */
     border-color: var(--button-edge);
-    color: var(--cap-ink);
+    color: var(--cap-primary-ink);
     background: var(--cap-primary);
-    /* White labels need a dark halo against the bright cap. */
-    text-shadow:
-      0 -1px 0 var(--cap-primary-edge),
-      0 1px 0 var(--cap-primary-edge),
-      -1px 0 0 var(--cap-primary-edge),
-      1px 0 0 var(--cap-primary-edge);
+    text-shadow: var(--cap-primary-shadow);
   }
   .wui-button[data-variant="secondary"],
   .zaparoo-tour-step .shepherd-button.shepherd-button-secondary {

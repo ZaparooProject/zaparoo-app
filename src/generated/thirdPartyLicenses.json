@@ -1,5 +1,5 @@
 {
-  "noticesFile": "thirdPartyLicenseNotices.49818ec13299.json",
+  "noticesFile": "thirdPartyLicenseNotices.6f0b2f3f8669.json",
   "packages": [
     {
       "name": "@alloc/quick-lru",
@@ -1444,6 +1444,13 @@
       "noticeId": "f02e65819ea320eb"
     },
     {
+      "name": "Dracula palette",
+      "version": "",
+      "license": "MIT",
+      "repository": "https://github.com/dracula/dracula-theme",
+      "noticeId": "ee915f9d78cc92d8"
+    },
+    {
       "name": "dunder-proto",
       "version": "1.0.1",
       "license": "MIT",
@@ -1514,6 +1521,13 @@
       "noticeId": "0e99f2710dd25758"
     },
     {
+      "name": "Everforest palette",
+      "version": "",
+      "license": "MIT",
+      "repository": "https://github.com/sainnhe/everforest",
+      "noticeId": "aebdfdc011a9c7cf"
+    },
+    {
       "name": "extend",
       "version": "3.0.2",
       "license": "MIT",
@@ -1540,6 +1554,13 @@
       "license": "Apache-2.0",
       "repository": "https://github.com/firebase/firebase-js-sdk",
       "noticeId": "14e2d607182e567b"
+    },
+    {
+      "name": "Flexoki palette",
+      "version": "",
+      "license": "MIT",
+      "repository": "https://github.com/kepano/flexoki",
+      "noticeId": "cbcf4946c060e937"
     },
     {
       "name": "follow-redirects",
@@ -1610,6 +1631,13 @@
       "license": "ISC",
       "repository": "https://github.com/isaacs/node-graceful-fs",
       "noticeId": "740bb4e91297defa"
+    },
+    {
+      "name": "Gruvbox palette",
+      "version": "",
+      "license": "MIT",
+      "repository": "https://github.com/morhetz/gruvbox",
+      "noticeId": "fc2ac7a3686db4ab"
     },
     {
       "name": "has-property-descriptors",
@@ -2117,10 +2145,17 @@
     },
     {
       "name": "nanoid",
-      "version": "3.3.16",
+      "version": "3.3.20",
       "license": "MIT",
       "repository": "https://github.com/ai/nanoid",
       "noticeId": "33dc6a453e22e1f8"
+    },
+    {
+      "name": "Nord palette",
+      "version": "",
+      "license": "MIT",
+      "repository": "https://github.com/nordtheme/nord",
+      "noticeId": "18dfc387483d353a"
     },
     {
       "name": "object-assign",
@@ -2142,6 +2177,13 @@
       "license": "MIT",
       "repository": "https://github.com/ljharb/object-keys",
       "noticeId": "5640e5cbe2e9f57f"
+    },
+    {
+      "name": "Oxocarbon palette",
+      "version": "",
+      "license": "MIT",
+      "repository": "https://github.com/nyoom-engineering/oxocarbon.nvim",
+      "noticeId": "803eb89dd707ead3"
     },
     {
       "name": "parse-entities",
@@ -2319,6 +2361,13 @@
       "noticeId": "93a675c915fd5846"
     },
     {
+      "name": "Rosé Pine palette",
+      "version": "",
+      "license": "MIT",
+      "repository": "https://github.com/rose-pine/rose-pine-theme",
+      "noticeId": "9cfabc6fbb5ae461"
+    },
+    {
       "name": "rrdom",
       "version": "2.0.0-alpha.20",
       "license": "MIT",
@@ -2389,6 +2438,13 @@
       "noticeId": "d6d0b29b55171b92"
     },
     {
+      "name": "Solarized palette",
+      "version": "",
+      "license": "MIT",
+      "repository": "https://github.com/altercation/solarized",
+      "noticeId": "7d5df3a2bd6a6a8c"
+    },
+    {
       "name": "source-map",
       "version": "0.5.7",
       "license": "BSD-3-Clause",
@@ -2457,6 +2513,13 @@
       "license": "MIT",
       "repository": "https://github.com/remarkablemark/style-to-object",
       "noticeId": "20b25fb4d9ba5aab"
+    },
+    {
+      "name": "Synthwave '84 palette",
+      "version": "",
+      "license": "MIT",
+      "repository": "https://github.com/robb0wen/synthwave-vscode",
+      "noticeId": "257ddafbdd9ae4ee"
     },
     {
       "name": "tailwind-merge",

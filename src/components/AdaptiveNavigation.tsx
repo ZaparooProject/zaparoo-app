@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useTheme } from "@/components/theme-provider";
+import { DEFAULT_COLOR_SCHEME } from "@/lib/colorSchemes";
 import { useNavigationMode } from "@/hooks/useNavigationMode";
 import { usePreferencesStore } from "@/lib/preferencesStore";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
@@ -46,7 +47,7 @@ export function AdaptiveNavigation({ children }: { children: ReactNode }) {
     (state) => state.setSidebarCollapsed,
   );
   const setFullScreen = usePreferencesStore((state) => state.setFullScreen);
-  const { resolvedTheme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme, colorScheme } = useTheme();
   const inbox = useCoreFeature("inbox");
   const inboxCount = useStatusStore((state) => state.inboxMessages.length);
   const inboxOpen = useStatusStore((state) => state.inboxModalOpen);
@@ -320,39 +321,42 @@ export function AdaptiveNavigation({ children }: { children: ReactNode }) {
                   </button>
                 )}
                 {/* One button flips what is showing now; "System" stays under
-                    Settings > Accessibility. It names the mode it switches to. */}
-                <button
-                  type="button"
-                  className="sidebar-action"
-                  aria-label={
-                    listed
-                      ? undefined
-                      : t(
+                    Settings > Accessibility. It names the mode it switches to.
+                    Other colour schemes are light or dark by design. */}
+                {colorScheme === DEFAULT_COLOR_SCHEME && (
+                  <button
+                    type="button"
+                    className="sidebar-action"
+                    aria-label={
+                      listed
+                        ? undefined
+                        : t(
+                            resolvedTheme === "dark"
+                              ? "nav.lightMode"
+                              : "nav.darkMode",
+                          )
+                    }
+                    onClick={() => {
+                      impact("light");
+                      setTheme(resolvedTheme === "dark" ? "light" : "dark");
+                    }}
+                  >
+                    {resolvedTheme === "dark" ? (
+                      <SunIcon size={22} aria-hidden="true" />
+                    ) : (
+                      <MoonIcon size={22} aria-hidden="true" />
+                    )}
+                    {listed && (
+                      <span>
+                        {t(
                           resolvedTheme === "dark"
                             ? "nav.lightMode"
                             : "nav.darkMode",
-                        )
-                  }
-                  onClick={() => {
-                    impact("light");
-                    setTheme(resolvedTheme === "dark" ? "light" : "dark");
-                  }}
-                >
-                  {resolvedTheme === "dark" ? (
-                    <SunIcon size={22} aria-hidden="true" />
-                  ) : (
-                    <MoonIcon size={22} aria-hidden="true" />
-                  )}
-                  {listed && (
-                    <span>
-                      {t(
-                        resolvedTheme === "dark"
-                          ? "nav.lightMode"
-                          : "nav.darkMode",
-                      )}
-                    </span>
-                  )}
-                </button>
+                        )}
+                      </span>
+                    )}
+                  </button>
+                )}
                 <button
                   ref={fullScreenToggleRef}
                   type="button"

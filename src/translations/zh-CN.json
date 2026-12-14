@@ -1744,7 +1744,29 @@
         "appearance": "外观",
         "appearanceSystem": "系统",
         "appearanceLight": "浅色",
-        "appearanceDark": "深色"
+        "appearanceDark": "深色",
+        "colorScheme": "配色方案",
+        "colorSchemes": {
+          "zaparoo": "Zaparoo",
+          "true-black": "纯黑",
+          "classic-purple": "经典紫",
+          "amber-phosphor": "琥珀荧光",
+          "game-boy": "Game Boy",
+          "green-phosphor": "绿色荧光",
+          "neo-geo": "Neo Geo",
+          "nes": "NES",
+          "virtual-boy": "Virtual Boy",
+          "dracula": "Dracula",
+          "everforest": "Everforest",
+          "gruvbox": "Gruvbox",
+          "nord": "Nord",
+          "oxocarbon": "Oxocarbon",
+          "rose-pine": "Rosé Pine",
+          "solarized-dark": "Solarized 深色",
+          "synthwave-84": "Synthwave '84",
+          "flexoki-paper": "Flexoki Paper",
+          "solarized-light": "Solarized 浅色"
+        }
       },
       "help": {
         "title": "帮助",
