@@ -208,7 +208,9 @@ export function ThirdPartyLicenses() {
                           {packageInfo.name}
                         </span>
                         <span className="text-muted-foreground text-xs font-normal">
-                          {packageInfo.version} · {packageInfo.license}
+                          {[packageInfo.version, packageInfo.license]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </span>
                       </span>
                     </AccordionTrigger>

@@ -1744,7 +1744,29 @@
         "appearance": "Apparence",
         "appearanceSystem": "Système",
         "appearanceLight": "Clair",
-        "appearanceDark": "Sombre"
+        "appearanceDark": "Sombre",
+        "colorScheme": "Jeu de couleurs",
+        "colorSchemes": {
+          "zaparoo": "Zaparoo",
+          "true-black": "Noir pur",
+          "classic-purple": "Violet classique",
+          "amber-phosphor": "Phosphore ambre",
+          "game-boy": "Game Boy",
+          "green-phosphor": "Phosphore vert",
+          "neo-geo": "Neo Geo",
+          "nes": "NES",
+          "virtual-boy": "Virtual Boy",
+          "dracula": "Dracula",
+          "everforest": "Everforest",
+          "gruvbox": "Gruvbox",
+          "nord": "Nord",
+          "oxocarbon": "Oxocarbon",
+          "rose-pine": "Rosé Pine",
+          "solarized-dark": "Solarized sombre",
+          "synthwave-84": "Synthwave '84",
+          "flexoki-paper": "Flexoki Paper",
+          "solarized-light": "Solarized clair"
+        }
       },
       "help": {
         "title": "Aide",

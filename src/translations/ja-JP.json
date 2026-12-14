@@ -1744,7 +1744,29 @@
         "appearance": "外観",
         "appearanceSystem": "システム",
         "appearanceLight": "ライト",
-        "appearanceDark": "ダーク"
+        "appearanceDark": "ダーク",
+        "colorScheme": "カラースキーム",
+        "colorSchemes": {
+          "zaparoo": "Zaparoo",
+          "true-black": "トゥルーブラック",
+          "classic-purple": "クラシックパープル",
+          "amber-phosphor": "アンバー蛍光体",
+          "game-boy": "Game Boy",
+          "green-phosphor": "グリーン蛍光体",
+          "neo-geo": "Neo Geo",
+          "nes": "NES",
+          "virtual-boy": "Virtual Boy",
+          "dracula": "Dracula",
+          "everforest": "Everforest",
+          "gruvbox": "Gruvbox",
+          "nord": "Nord",
+          "oxocarbon": "Oxocarbon",
+          "rose-pine": "Rosé Pine",
+          "solarized-dark": "Solarized ダーク",
+          "synthwave-84": "Synthwave '84",
+          "flexoki-paper": "Flexoki Paper",
+          "solarized-light": "Solarized ライト"
+        }
       },
       "help": {
         "title": "ヘルプ",

@@ -1744,7 +1744,29 @@
         "appearance": "테마",
         "appearanceSystem": "시스템",
         "appearanceLight": "라이트",
-        "appearanceDark": "다크"
+        "appearanceDark": "다크",
+        "colorScheme": "색 구성표",
+        "colorSchemes": {
+          "zaparoo": "Zaparoo",
+          "true-black": "트루 블랙",
+          "classic-purple": "클래식 퍼플",
+          "amber-phosphor": "앰버 형광체",
+          "game-boy": "Game Boy",
+          "green-phosphor": "그린 형광체",
+          "neo-geo": "Neo Geo",
+          "nes": "NES",
+          "virtual-boy": "Virtual Boy",
+          "dracula": "Dracula",
+          "everforest": "Everforest",
+          "gruvbox": "Gruvbox",
+          "nord": "Nord",
+          "oxocarbon": "Oxocarbon",
+          "rose-pine": "Rosé Pine",
+          "solarized-dark": "Solarized 다크",
+          "synthwave-84": "Synthwave '84",
+          "flexoki-paper": "Flexoki Paper",
+          "solarized-light": "Solarized 라이트"
+        }
       },
       "help": {
         "title": "도움말",

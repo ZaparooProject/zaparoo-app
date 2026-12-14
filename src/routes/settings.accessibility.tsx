@@ -13,6 +13,12 @@ import { appBackNavigationOptions } from "@/lib/tabSessionStore";
 import { useTheme } from "@/components/theme-provider";
 import { RadioGroup } from "@/components/wui/RadioGroup";
 import { Card } from "@/components/wui/Card";
+import { Select } from "@/components/wui/Select";
+import {
+  COLOR_SCHEMES,
+  DEFAULT_COLOR_SCHEME,
+  isColorScheme,
+} from "@/lib/colorSchemes";
 
 export const Route = createFileRoute("/settings/accessibility")({
   component: AccessibilitySettings,
@@ -27,7 +33,7 @@ const TEXT_ZOOM_PRESETS = [
 
 export function AccessibilitySettings() {
   const { t } = useTranslation();
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, colorScheme, setColorScheme } = useTheme();
   const headingRef = usePageHeadingFocus<HTMLHeadingElement>(
     t("settings.accessibility.title"),
   );
@@ -79,20 +85,39 @@ export function AccessibilitySettings() {
       }
     >
       <Card className="settings-form-rows flex flex-col gap-4">
-        <RadioGroup
-          label={t("settings.accessibility.appearance")}
-          value={theme}
-          options={(["system", "light", "dark"] as const).map((value) => ({
-            value,
-            label: t(
-              `settings.accessibility.appearance${value.charAt(0).toUpperCase() + value.slice(1)}`,
-            ),
-          }))}
-          onChange={(value) => {
-            impact("light");
-            setTheme(value);
+        <Select
+          id="settings-color-scheme"
+          label={t("settings.accessibility.colorScheme")}
+          value={colorScheme}
+          onChange={(event) => {
+            if (isColorScheme(event.target.value)) {
+              setColorScheme(event.target.value);
+            }
           }}
-        />
+        >
+          {COLOR_SCHEMES.map((scheme) => (
+            <option key={scheme} value={scheme}>
+              {t(`settings.accessibility.colorSchemes.${scheme}`)}
+            </option>
+          ))}
+        </Select>
+        {/* Other schemes are light or dark by their own colours. */}
+        {colorScheme === DEFAULT_COLOR_SCHEME && (
+          <RadioGroup
+            label={t("settings.accessibility.appearance")}
+            value={theme}
+            options={(["system", "light", "dark"] as const).map((value) => ({
+              value,
+              label: t(
+                `settings.accessibility.appearance${value.charAt(0).toUpperCase() + value.slice(1)}`,
+              ),
+            }))}
+            onChange={(value) => {
+              impact("light");
+              setTheme(value);
+            }}
+          />
+        )}
         {/* Text Size - native only */}
         {appUi.enabled && (textZoomAvailable || appUi.preview) && (
           <RadioGroup

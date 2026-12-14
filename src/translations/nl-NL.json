@@ -1744,7 +1744,29 @@
         "appearance": "Weergave",
         "appearanceSystem": "Systeem",
         "appearanceLight": "Licht",
-        "appearanceDark": "Donker"
+        "appearanceDark": "Donker",
+        "colorScheme": "Kleurenschema",
+        "colorSchemes": {
+          "zaparoo": "Zaparoo",
+          "true-black": "Echt zwart",
+          "classic-purple": "Klassiek paars",
+          "amber-phosphor": "Amberfosfor",
+          "game-boy": "Game Boy",
+          "green-phosphor": "Groenfosfor",
+          "neo-geo": "Neo Geo",
+          "nes": "NES",
+          "virtual-boy": "Virtual Boy",
+          "dracula": "Dracula",
+          "everforest": "Everforest",
+          "gruvbox": "Gruvbox",
+          "nord": "Nord",
+          "oxocarbon": "Oxocarbon",
+          "rose-pine": "Rosé Pine",
+          "solarized-dark": "Solarized donker",
+          "synthwave-84": "Synthwave '84",
+          "flexoki-paper": "Flexoki Paper",
+          "solarized-light": "Solarized licht"
+        }
       },
       "help": {
         "title": "Help",

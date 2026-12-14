@@ -182,6 +182,73 @@ for (const [packagePath, lockPackage] of Object.entries(lockfile.packages)) {
   });
 }
 
+// Colour scheme palettes in src/lib/colorSchemes.ts. They ship as colour
+// values, not npm packages, so they are credited here by hand.
+const paletteCredits = [
+  [
+    "Dracula",
+    "Copyright (c) 2023 Dracula Theme",
+    "https://github.com/dracula/dracula-theme",
+  ],
+  [
+    "Everforest",
+    "Copyright (c) 2019 sainnhe",
+    "https://github.com/sainnhe/everforest",
+  ],
+  [
+    "Flexoki",
+    "Copyright (c) 2023 Steph Ango",
+    "https://github.com/kepano/flexoki",
+  ],
+  [
+    "Gruvbox",
+    "Copyright (c) Pavel Pertsev (morhetz)",
+    "https://github.com/morhetz/gruvbox",
+  ],
+  [
+    "Nord",
+    "Copyright (c) 2016-present Sven Greb",
+    "https://github.com/nordtheme/nord",
+  ],
+  [
+    "Oxocarbon",
+    "Copyright (c) 2022 Riccardo Mazzarini",
+    "https://github.com/nyoom-engineering/oxocarbon.nvim",
+  ],
+  [
+    "Rosé Pine",
+    "Copyright (c) 2023 Rosé Pine",
+    "https://github.com/rose-pine/rose-pine-theme",
+  ],
+  [
+    "Solarized",
+    "Copyright (c) 2011 Ethan Schoonover",
+    "https://github.com/altercation/solarized",
+  ],
+  [
+    "Synthwave '84",
+    "Copyright (c) 2019 Robb Owen",
+    "https://github.com/robb0wen/synthwave-vscode",
+  ],
+];
+
+for (const [palette, copyright, repository] of paletteCredits) {
+  const name = `${palette} palette`;
+  const noticeText = `${copyright}\n\n${mitLicense}`;
+  const noticeId = createHash("sha256")
+    .update(noticeText)
+    .digest("hex")
+    .slice(0, 16);
+  notices[noticeId] = noticeText;
+  packagesByKey.set(name, {
+    name,
+    version: "",
+    license: "MIT",
+    repository,
+    noticeId,
+  });
+}
+
 const packages = [...packagesByKey.values()].sort((left, right) =>
   left.name.localeCompare(right.name, "en"),
 );

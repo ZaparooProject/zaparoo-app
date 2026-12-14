@@ -18,6 +18,11 @@ import {
   readLegacyAppearance,
   type Appearance,
 } from "./appearance";
+import {
+  DEFAULT_COLOR_SCHEME,
+  isColorScheme,
+  type ColorScheme,
+} from "./colorSchemes";
 import { sessionManager } from "./nfc";
 import {
   isCapacitorPluginUnavailableError,
@@ -265,6 +270,7 @@ export interface PreferencesState {
 
   // Null means appearance has not been migrated/hydrated yet.
   appearance: Appearance | null;
+  colorScheme: ColorScheme;
 
   /**
    * Which scan mode last produced a token, so the home page can lead with it.
@@ -363,6 +369,7 @@ export interface PreferencesActions {
   markWhatsNewSeen: (announcementId: string, runtimeKey: string) => void;
   setLogLevelFilters: (filters: PreferencesState["logLevelFilters"]) => void;
   setAppearance: (value: Appearance) => void;
+  setColorScheme: (value: ColorScheme) => void;
   setLastScanMode: (value: ScanMode) => void;
   setShowFilenames: (value: boolean) => void;
   setSystemNameRegion: (value: SystemNameRegionPreference) => void;
@@ -434,6 +441,7 @@ const DEFAULT_PREFERENCES: Omit<
     error: true,
   },
   appearance: null,
+  colorScheme: DEFAULT_COLOR_SCHEME,
   lastScanMode: null,
   showFilenames: false,
   systemNameRegion: "auto",
@@ -473,6 +481,7 @@ function persistedPreferences(state: PreferencesStore) {
     seenWhatsNewAnnouncementIds: state.seenWhatsNewAnnouncementIds,
     logLevelFilters: state.logLevelFilters,
     appearance: state.appearance,
+    colorScheme: state.colorScheme,
     lastScanMode: state.lastScanMode,
     showFilenames: state.showFilenames,
     systemNameRegion: state.systemNameRegion,
@@ -641,6 +650,11 @@ export const usePreferencesStore = create<PreferencesStore>()(
         // persistence promise attached to an input event.
         void Promise.resolve(set({ appearance: value })).catch((error) => {
           logger.warn("Failed to persist appearance preference", error);
+        });
+      },
+      setColorScheme: (value) => {
+        void Promise.resolve(set({ colorScheme: value })).catch((error) => {
+          logger.warn("Failed to persist colour scheme preference", error);
         });
       },
       setLastScanMode: (value) => set({ lastScanMode: value }),
@@ -846,6 +860,9 @@ export const usePreferencesStore = create<PreferencesStore>()(
           appearance: isAppearance(merged.appearance)
             ? merged.appearance
             : (readLegacyAppearance() ?? "system"),
+          colorScheme: isColorScheme(merged.colorScheme)
+            ? merged.colorScheme
+            : DEFAULT_COLOR_SCHEME,
           // Never persist the hydration flags or runtime-checked values.
           // A store ownership fallback is durable because Google or Apple has
           // already confirmed the non-consumable is owned on this device.
