@@ -9,6 +9,10 @@ updates:
         patterns:
           - "vitest"
           - "@vitest/*"
+    ignore:
+      # 13.0.3 is the last MIT release; later majors are AGPL-3.0.
+      - dependency-name: "shepherd.js"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
