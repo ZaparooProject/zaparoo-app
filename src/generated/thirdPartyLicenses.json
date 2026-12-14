@@ -1,5 +1,5 @@
 {
-  "noticesFile": "thirdPartyLicenseNotices.6f0b2f3f8669.json",
+  "noticesFile": "thirdPartyLicenseNotices.ec72002b00c0.json",
   "packages": [
     {
       "name": "@alloc/quick-lru",
@@ -1879,10 +1879,10 @@
     },
     {
       "name": "lucide-react",
-      "version": "0.555.0",
+      "version": "1.90.0",
       "license": "ISC",
       "repository": "https://github.com/lucide-icons/lucide",
-      "noticeId": "17bc7bb807c1ef60"
+      "noticeId": "ee35498e6684b30c"
     },
     {
       "name": "magic-string",
@@ -2663,7 +2663,7 @@
     },
     {
       "name": "uuid",
-      "version": "14.0.0",
+      "version": "14.0.3",
       "license": "MIT",
       "repository": "https://github.com/uuidjs/uuid",
       "noticeId": "19f9e00b8c981751"
