@@ -708,6 +708,62 @@ describe("usePassiveNfcListener", () => {
       await Promise.resolve();
       expect(mockRunToken).not.toHaveBeenCalled();
     });
+
+    it("gives way to a scan the user starts while it waits", async () => {
+      mockStoreState.connected = false;
+      renderHook(() => usePassiveNfcListener());
+      await vi.waitFor(() => {
+        expect(nfcTagScannedCallback).not.toBeNull();
+      });
+
+      act(() => {
+        nfcTagScannedCallback!({
+          nfcTag: { id: [1, 2, 3] },
+          launchedApp: true,
+        } as NfcTagScannedEvent);
+      });
+      // The scan screen's own handler runs the newer tag.
+      mockSessionManager.isScanning = true;
+      act(() => {
+        nfcTagScannedCallback!({
+          nfcTag: { id: [4, 5, 6] },
+        } as NfcTagScannedEvent);
+      });
+      act(() => {
+        setConnected(true);
+      });
+
+      await Promise.resolve();
+      expect(mockRunToken).not.toHaveBeenCalled();
+    });
+
+    it("still runs when the tag is held against the phone after launch", async () => {
+      mockStoreState.connected = false;
+      renderHook(() => usePassiveNfcListener());
+      await vi.waitFor(() => {
+        expect(nfcTagScannedCallback).not.toBeNull();
+      });
+
+      act(() => {
+        nfcTagScannedCallback!({
+          nfcTag: { id: [1, 2, 3] },
+          launchedApp: true,
+        } as NfcTagScannedEvent);
+      });
+      // Reader mode finds the same tag again once the app is in front.
+      act(() => {
+        nfcTagScannedCallback!({
+          nfcTag: { id: [1, 2, 3] },
+        } as NfcTagScannedEvent);
+      });
+      act(() => {
+        setConnected(true);
+      });
+
+      await vi.waitFor(() => {
+        expect(mockRunToken).toHaveBeenCalledTimes(1);
+      });
+    });
   });
 
   describe("appStateChange state tracking", () => {

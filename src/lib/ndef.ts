@@ -80,12 +80,15 @@ export function createNdefTextRecord(
 ): NdefRecord {
   const encoder = new TextEncoder();
   const languageBytes = Array.from(encoder.encode(language));
+  if (languageBytes.length > 0x3f) {
+    throw new RangeError("NDEF Text language code is longer than 63 bytes");
+  }
   return {
     id: [],
     tnf: TypeNameFormat.WellKnown,
     type: [RTD_TEXT],
     payload: [
-      languageBytes.length & 0x3f,
+      languageBytes.length,
       ...languageBytes,
       ...Array.from(encoder.encode(text)),
     ],
@@ -103,10 +106,17 @@ function isWellKnownType(record: NdefRecordLike, type: number): boolean {
 function decodeTextPayload(payload: number[]): string {
   const status = payload[0] ?? 0;
   const languageLength = status & 0x3f;
-  const encoding = status & 0x80 ? "utf-16be" : "utf-8";
   const bytes = new Uint8Array(payload.slice(1 + languageLength));
   try {
-    return new TextDecoder(encoding).decode(bytes);
+    if (status & 0x80) {
+      // UTF-16 is big-endian unless a byte-order mark says otherwise.
+      const littleEndian = bytes[0] === 0xff && bytes[1] === 0xfe;
+      return new TextDecoder(littleEndian ? "utf-16le" : "utf-16be").decode(
+        bytes,
+      );
+    }
+    // A leading U+FEFF in UTF-8 is part of the text, as the encoder wrote it.
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
   } catch {
     return new TextDecoder().decode(bytes);
   }

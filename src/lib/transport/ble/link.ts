@@ -426,7 +426,12 @@ export class BleLink {
 
   /** Runs a GATT request once every earlier one on this link has finished. */
   private gatt<T>(request: () => Promise<T>): Promise<T> {
-    const run = this.gattQueue.then(request, request);
+    // Work queued behind a request the link's drop interrupted never starts.
+    const start = () => {
+      this.throwIfClosed();
+      return request();
+    };
+    const run = this.gattQueue.then(start, start);
     this.gattQueue = run.catch(() => undefined);
     return run;
   }

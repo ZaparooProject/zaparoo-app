@@ -632,6 +632,28 @@ describe("BleLink", () => {
     expect(BluetoothLe.write).toHaveBeenCalledTimes(1);
   });
 
+  it("never starts GATT work queued before the link dropped", async () => {
+    const link = await BleLink.open(PERIPHERAL, handlers(), { tag: TAG });
+    let finishRead = () => {};
+    vi.mocked(BluetoothLe.read).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRead = () => resolve(infoRead());
+        }),
+    );
+
+    const reading = link.readInfo();
+    const sending = link.send(text("hi"));
+    await flushPromises();
+    __simulateDisconnected(PERIPHERAL);
+    finishRead();
+    await reading.catch(() => undefined);
+    await expect(sending).rejects.toThrow("closed");
+    await flushPromises();
+
+    expect(BluetoothLe.write).not.toHaveBeenCalled();
+  });
+
   it("hands messages and closes to new handlers after rebind", async () => {
     const first = handlers();
     const link = await BleLink.open(PERIPHERAL, first, { tag: TAG });

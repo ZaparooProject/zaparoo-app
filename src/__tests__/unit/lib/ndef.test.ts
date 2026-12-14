@@ -213,6 +213,17 @@ describe("ndef", () => {
       expect(decodeNdefRecordText(record)).toBe("hi");
     });
 
+    it("should decode a little-endian UTF-16 text record by its byte-order mark", () => {
+      const text = [0xff, 0xfe, 0x68, 0x00, 0x69, 0x00]; // BOM, "hi"
+      const record = {
+        tnf: 1,
+        type: [0x54],
+        payload: [0x80 | 2, 0x65, 0x6e, ...text],
+      };
+
+      expect(decodeNdefRecordText(record)).toBe("hi");
+    });
+
     it("should prepend the URI prefix for its identifier code", () => {
       const rest = Array.from("zaparoo.org").map((c) => c.charCodeAt(0));
       const record = { tnf: 1, type: [0x55], payload: [0x04, ...rest] };
@@ -247,6 +258,19 @@ describe("ndef", () => {
       const text = "Pokémon 🎮";
 
       expect(decodeNdefRecordText(createNdefTextRecord(text))).toBe(text);
+    });
+
+    it("should round-trip text that starts with U+FEFF", () => {
+      const text = "\ufeffhi";
+
+      expect(decodeNdefRecordText(createNdefTextRecord(text))).toBe(text);
+    });
+
+    it("should reject a language code too long for the length field", () => {
+      expect(() => createNdefTextRecord("hi", "x".repeat(64))).toThrow(
+        RangeError,
+      );
+      expect(createNdefTextRecord("hi", "x".repeat(63)).payload?.[0]).toBe(63);
     });
 
     it("should be read back by write verification", () => {

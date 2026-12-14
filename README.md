@@ -18,8 +18,6 @@ Zaparoo App is released under the [Apache 2.0 license](./LICENSE) including its 
 - Android Studio (if building for Android)
 - Xcode (if building for iOS)
 
-This project also depends on the Capacitor plugin [Capawesome NFC](https://capawesome.io/plugins/nfc/) which requires a license. Please contact [wizzo](https://github.com/wizzomafizzo) for a development copy of this plugin. The app will compile and run without it. NFC features are automatically disabled at runtime if the plugin is not present.
-
 ## Development
 
 After checking out, run `npm install` to install dependencies.

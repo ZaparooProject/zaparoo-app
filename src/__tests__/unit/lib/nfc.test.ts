@@ -1364,6 +1364,23 @@ describe("nfc", () => {
         expect(mockConnect).not.toHaveBeenCalled();
       });
 
+      it("should verify a re-scan that arrives while the alert message is being set", async () => {
+        mockSetAlertMessage.mockImplementationOnce(() => {
+          mockState.nfcTagScannedCallback?.(
+            textTagEvent([1, 2, 3, 4], "test content"),
+          );
+          return Promise.resolve();
+        });
+
+        const writePromise = writeTag("test content", IOS_OPTIONS);
+        await fireInitialScan([1, 2, 3, 4]);
+        const result = await writePromise;
+
+        expect(result.status).toBe(Status.Success);
+        expect(result.info.tag?.text).toBe("test content");
+        expect(mockStopScanSession).toHaveBeenCalledWith();
+      });
+
       it("should reject and stop the session with an error message on mismatch", async () => {
         const writePromise = writeTag("test content", IOS_OPTIONS);
         await fireInitialScan([1, 2, 3, 4]);

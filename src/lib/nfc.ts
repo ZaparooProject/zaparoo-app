@@ -929,6 +929,9 @@ async function verifyWrittenTagIos(
   timeoutMs: number,
   verifyingMessage?: string,
 ): Promise<VerifyOutcome> {
+  // iOS reports the written tag again shortly after the write; capture it
+  // even if it arrives while the alert message is still being set.
+  let waitForTag = session.captureNextTag();
   if (verifyingMessage) {
     try {
       await Nfc.setAlertMessage({ message: verifyingMessage });
@@ -943,7 +946,8 @@ async function verifyWrittenTagIos(
     if (remaining <= 0) {
       return { kind: "skipped", reason: "verify-timeout" };
     }
-    const event = await session.waitForNextTag(remaining);
+    const event = await waitForTag(remaining);
+    waitForTag = session.waitForNextTag;
     if (!event) {
       return { kind: "skipped", reason: "verify-timeout" };
     }

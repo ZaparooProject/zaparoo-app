@@ -76,6 +76,9 @@ public class ZaparooNfcPlugin extends Plugin {
     private volatile boolean sessionActive = false;
     private boolean paused = false;
     private volatile Tag currentTag;
+    // Bumped when a scan session starts or stops, so tag work queued for one
+    // session never runs after it ends.
+    private volatile int sessionGeneration = 0;
     // The technology connect() opened. Only touched on the io thread.
     private TagTechnology connectedTech;
 
@@ -187,6 +190,7 @@ public class ZaparooNfcPlugin extends Plugin {
         }
         getBridge().executeOnMainThread(() -> {
             sessionActive = true;
+            sessionGeneration++;
             if (!paused) {
                 // Normally on already; NFC may have been switched on since.
                 enableReaderMode();
@@ -200,6 +204,7 @@ public class ZaparooNfcPlugin extends Plugin {
         getBridge().executeOnMainThread(() -> {
             // Reader mode stays on: see the class comment.
             sessionActive = false;
+            sessionGeneration++;
             io.execute(this::closeConnectedTech);
             call.resolve();
         });
@@ -240,15 +245,18 @@ public class ZaparooNfcPlugin extends Plugin {
                 return;
             }
             try {
+                // A failed connect means format never ran, so it rejects.
                 formatable.connect();
-                formatable.format(emptyMessage());
-            } catch (TagLostException e) {
-                throw e;
-            } catch (IOException e) {
-                // MIFARE Classic cards can format fine and then fail the NDEF
-                // check Android runs on the same activation. The write flow
-                // reads the tag again on the next tap, which confirms it.
-                Logger.warn(TAG, "Format reported an I/O error; the next scan confirms it: " + e);
+                try {
+                    formatable.format(emptyMessage());
+                } catch (TagLostException e) {
+                    throw e;
+                } catch (IOException e) {
+                    // MIFARE Classic cards can format fine and then fail the
+                    // NDEF check Android runs on the same activation. The write
+                    // flow reads the tag again on the next tap, which confirms it.
+                    Logger.warn(TAG, "Format reported an I/O error; the next scan confirms it: " + e);
+                }
             } finally {
                 closeQuietly(formatable);
             }
@@ -520,12 +528,21 @@ public class ZaparooNfcPlugin extends Plugin {
         void run(Tag tag) throws IOException, FormatException;
     }
 
-    /** Runs a tag operation on the io thread and rejects with its failure. */
+    /**
+     * Runs a tag operation on the io thread and rejects with its failure. The
+     * operation acts on the tag present when it was called, and only while the
+     * scan session it was called in is still open.
+     */
     private void runOnTag(PluginCall call, TagOperation operation) {
+        Tag tag = currentTag;
+        int generation = sessionGeneration;
         io.execute(() -> {
-            Tag tag = currentTag;
             if (tag == null) {
                 call.reject("No NFC tag was detected.");
+                return;
+            }
+            if (generation != sessionGeneration) {
+                call.reject("The scan session ended.");
                 return;
             }
             try {

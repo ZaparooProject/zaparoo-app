@@ -115,8 +115,16 @@ export function usePassiveNfcListener() {
         wasInBackground: wasInBackgroundRef.current,
       });
 
+      // A tap that started the app and is still waiting for Core is older
+      // than a scan accepted now, so that scan replaces it.
+      const dropLaunchWait = () => {
+        cancelLaunchWaitRef.current?.();
+        cancelLaunchWaitRef.current = null;
+      };
+
       // If an explicit scan session is active, let that handler deal with it
       if (sessionManager.isScanning) {
+        dropLaunchWait();
         logger.debug("Passive NFC listener: scan session active, ignoring", {
           category: "nfc",
           action: "passiveListener",
@@ -137,6 +145,7 @@ export function usePassiveNfcListener() {
 
       // Reset the flag now that we're processing
       wasInBackgroundRef.current = false;
+      dropLaunchWait();
 
       logger.log("Passive NFC listener: processing tag from background", {
         category: "nfc",
@@ -190,7 +199,6 @@ export function usePassiveNfcListener() {
       }
 
       // The tap started the app, so Core is usually still connecting.
-      cancelLaunchWaitRef.current?.();
       const wait = waitForConnection(LAUNCH_CONNECT_DEADLINE_MS);
       cancelLaunchWaitRef.current = wait.cancel;
       void wait.done.then(() => {
