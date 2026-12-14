@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { CoreAPI, isRequestCancelledError } from "@/lib/coreApi";
 import { isCoreFeatureAvailable } from "@/lib/featureGates";
 import { useStatusStore } from "@/lib/store";
@@ -24,6 +25,36 @@ export const LIBRARY_QUERY_KEYS = {
   meta: "mediaMeta",
   image: "mediaImage",
 } as const;
+
+/**
+ * Refetches the Library lists that show a game's tags, name or preferences
+ * after one of them changed on Core.
+ */
+export async function refreshLibraryMediaQueries(
+  queryClient: QueryClient,
+  deviceKey: string,
+): Promise<void> {
+  // Collections are built from the browse index, so it goes first.
+  await queryClient.invalidateQueries({
+    queryKey: [LIBRARY_QUERY_KEYS.browseIndex, deviceKey],
+  });
+  await Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: [LIBRARY_QUERY_KEYS.favorites, deviceKey],
+    }),
+    queryClient.invalidateQueries({
+      queryKey: [LIBRARY_QUERY_KEYS.collections, deviceKey],
+    }),
+    queryClient.invalidateQueries({
+      queryKey: [LIBRARY_QUERY_KEYS.browse, deviceKey],
+    }),
+    queryClient.invalidateQueries({
+      queryKey: [LIBRARY_QUERY_KEYS.meta, deviceKey],
+    }),
+    queryClient.invalidateQueries({ queryKey: ["infiniteMediaSearch"] }),
+    queryClient.invalidateQueries({ queryKey: ["tags"] }),
+  ]);
+}
 
 export const MEDIA_PREFERENCES = {
   favorite: "user:favorite",

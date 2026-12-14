@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ListPlusIcon } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ListPlusIcon, PencilIcon } from "lucide-react";
 import type { MetadataLinkTarget } from "@/components/library/LibraryMetadataLink";
 import {
   DetailRow,
@@ -11,21 +12,32 @@ import {
 import {
   useLibraryFactValueLabel,
   useLibraryMediaMeta,
+  useLibraryMediaMetaKey,
   useLibraryMultiDiscSet,
 } from "@/components/library/useLibraryMediaFacts";
 import { CoreAPI, logRunFailure } from "@/lib/coreApi";
 import { logger } from "@/lib/logger";
 import {
   collectLibraryMetadata,
+  LIBRARY_QUERY_KEYS,
   libraryEntryDisplayName,
   mediaRefKey,
   mergeLibraryTags,
   organizeLibraryDetailTags,
+  refreshLibraryMediaQueries,
   type LibraryDetailFactType,
   resolveLibraryLaunchText,
   resolveLibraryWriteText,
 } from "@/lib/libraryMedia";
-import type { MediaBrowseEntry } from "@/lib/models";
+import {
+  EDITABLE_MEDIA_TAG_TYPES,
+  type MediaBrowseEntry,
+  type MediaMetaResponse,
+  type TagInfo,
+} from "@/lib/models";
+import { invalidateLibraryImageCacheForMedia } from "@/lib/libraryImageCache";
+import { libraryImageMediaIdentity } from "@/lib/libraryImages";
+import { useCoreFeature } from "@/hooks/useCoreFeature";
 import { usePreferencesStore } from "@/lib/preferencesStore";
 import {
   localEntryForPath,
@@ -50,6 +62,7 @@ import {
 import { LibraryAddToDeckModals } from "@/components/library/LibraryAddToDeck";
 import { useLibraryAddToDeck } from "@/components/library/useLibraryAddToDeck";
 import { LibraryDetailArtwork } from "@/components/library/LibraryDetailArtwork";
+import { LibraryMediaEditModal } from "@/components/library/LibraryMediaEditModal";
 import { MediaPreferenceActions } from "@/components/library/MediaPreferenceActions";
 import { MediaWriteTargetModal } from "@/components/MediaWriteTargetModal";
 import {
@@ -90,6 +103,11 @@ export function LibraryMediaDetailsModal(props: {
     null,
   );
   const [activeDisc, setActiveDisc] = useState<MediaBrowseEntry | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const editFeature = useCoreFeature("mediaMetaEdit", {
+    requireKnownSupport: true,
+  });
   const launchControllerRef = useRef<AbortController | null>(null);
   const writeControllerRef = useRef<AbortController | null>(null);
   const [retainedSelection, setRetainedSelection] = useState<{
@@ -136,6 +154,11 @@ export function LibraryMediaDetailsModal(props: {
   );
   const discs = discSetQuery.data ?? [];
   const writeAvailable = useNfcWriteAvailable(props.deviceKey, props.isOpen);
+  const metadataQueryKey = useLibraryMediaMetaKey(
+    entry,
+    systemId,
+    props.deviceKey,
+  );
   const metadata = metadataQuery.data?.media;
   const metadataWritePath =
     entry?.type !== "media" && metadata?.path !== entry?.path
@@ -180,6 +203,7 @@ export function LibraryMediaDetailsModal(props: {
     setWriteOptionsOpen(false);
     setResolvedWritePath(null);
     setActiveDisc(null);
+    setEditOpen(false);
     launchControllerRef.current?.abort();
     launchControllerRef.current = null;
     writeControllerRef.current?.abort();
@@ -195,6 +219,7 @@ export function LibraryMediaDetailsModal(props: {
     setPreparingWrite(false);
     setWriteOptionsOpen(false);
     setActiveDisc(null);
+    setEditOpen(false);
   }, [props.isOpen]);
 
   useEffect(
@@ -339,11 +364,39 @@ export function LibraryMediaDetailsModal(props: {
     }
   };
 
+  const mediaUpdated = (
+    response: MediaMetaResponse,
+    imagesChanged: boolean,
+  ) => {
+    queryClient.setQueryData(metadataQueryKey, response);
+    void refreshLibraryMediaQueries(queryClient, props.deviceKey);
+    if (!imagesChanged || !entry) return;
+    const identities = [
+      libraryImageMediaIdentity(entry, systemId),
+      `path:${response.media.title.system.id}\u0000${response.media.path}`,
+    ].filter((identity): identity is string => identity !== null);
+    void invalidateLibraryImageCacheForMedia(props.deviceKey, identities).then(
+      () =>
+        queryClient.invalidateQueries({
+          queryKey: [LIBRARY_QUERY_KEYS.image, props.deviceKey],
+        }),
+    );
+  };
+
+  // Once metadata loads it is authoritative for the editable tag types, so
+  // the list row's copies cannot bring back a value the user just changed.
+  const rowTags = (tags: readonly TagInfo[] | undefined) =>
+    metadataView
+      ? (tags ?? []).filter(
+          (tag) =>
+            !(EDITABLE_MEDIA_TAG_TYPES as readonly string[]).includes(tag.type),
+        )
+      : (tags ?? []);
   const detailTagView = organizeLibraryDetailTags(
     mergeLibraryTags(
-      entry?.disambiguatingTags ?? [],
+      rowTags(entry?.disambiguatingTags),
       metadataView?.tags ?? [],
-      entry?.tags ?? [],
+      rowTags(entry?.tags),
     ),
   );
   const summaryFacts = detailTagView.facts.filter((fact) =>
@@ -404,6 +457,17 @@ export function LibraryMediaDetailsModal(props: {
           onClick={deckFlow.openPicker}
         />
       )}
+      {editFeature.available && !isLocal && metadata && (
+        <Button
+          label={t("library.edit.action")}
+          icon={<PencilIcon size={20} />}
+          variant="text"
+          layout="responsive"
+          className="whitespace-nowrap"
+          disabled={!liveConnected || writeActivity.active}
+          onClick={() => setEditOpen(true)}
+        />
+      )}
     </ContextualWriteRail>
   ) : undefined;
 
@@ -415,7 +479,10 @@ export function LibraryMediaDetailsModal(props: {
         isOpen={
           props.isOpen &&
           (props.docked ||
-            (!writeOptionsOpen && !deckFlow.pickerOpen && !activeDisc))
+            (!writeOptionsOpen &&
+              !deckFlow.pickerOpen &&
+              !activeDisc &&
+              !editOpen))
         }
         presentation={props.docked ? "pane" : "modal"}
         suspendWhenCovered
@@ -559,6 +626,17 @@ export function LibraryMediaDetailsModal(props: {
         )}
       </SlideModal>
       <LibraryAddToDeckModals flow={deckFlow} />
+      {editOpen && entry && metadata && (
+        <LibraryMediaEditModal
+          isOpen={props.isOpen && editOpen}
+          close={() => setEditOpen(false)}
+          entry={entry}
+          systemId={systemId}
+          deviceKey={props.deviceKey}
+          metadata={metadata}
+          onUpdated={mediaUpdated}
+        />
+      )}
       {discs.length > 1 && (
         <LibraryMediaDetailsModal
           isOpen={props.isOpen && activeDisc !== null}

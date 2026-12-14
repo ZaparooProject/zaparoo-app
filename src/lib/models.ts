@@ -22,6 +22,12 @@ export enum Method {
   MediaHistoryTop = "media.history.top",
   MediaTags = "media.tags",
   MediaTagsUpdate = "media.tags.update",
+  MediaMetaUpdate = "media.meta.update",
+  UploadsBegin = "uploads.begin",
+  UploadsChunk = "uploads.chunk",
+  UploadsStatus = "uploads.status",
+  UploadsFinish = "uploads.finish",
+  UploadsCancel = "uploads.cancel",
   Decks = "decks",
   DecksGet = "decks.get",
   DecksNew = "decks.new",
@@ -520,6 +526,8 @@ export interface MediaMetaTitle {
   tags: TagInfo[];
   properties: Record<string, MediaMetaProperty>;
   availableImageTypes?: string[];
+  /** Title fields set by hand: `name`, `description`, `tags.<type>`. */
+  userEdited?: string[];
 }
 
 export interface MediaMeta {
@@ -530,11 +538,74 @@ export interface MediaMeta {
   properties: Record<string, MediaMetaProperty>;
   launcherOverride?: string;
   availableImageTypes?: string[];
+  /** Images of this file set by hand, as `images.<kind>`. */
+  userEdited?: string[];
   title: MediaMetaTitle;
 }
 
 export interface MediaMetaResponse {
   media: MediaMeta;
+}
+
+/** Title tag types media.meta.update can edit. */
+export const EDITABLE_MEDIA_TAG_TYPES = [
+  "developer",
+  "publisher",
+  "year",
+  "genre",
+  "players",
+] as const;
+export type EditableMediaTagType = (typeof EDITABLE_MEDIA_TAG_TYPES)[number];
+
+/** Image kinds the App lets a user set, the cover first. */
+export const EDITABLE_MEDIA_IMAGE_KINDS = [
+  "image",
+  "boxart",
+  "screenshot",
+  "titleshot",
+  "wheel",
+] as const;
+export type EditableMediaImageKind =
+  (typeof EDITABLE_MEDIA_IMAGE_KINDS)[number];
+
+/** A finished upload of purpose `media-image`. */
+export interface MediaImageInput {
+  kind: "upload";
+  uploadId: string;
+}
+
+/** A field left out is untouched; `null` resets it. */
+export interface MediaMetaPatch {
+  name?: string | null;
+  description?: string | null;
+  tags?: Partial<Record<EditableMediaTagType, string[] | null>>;
+  images?: Partial<Record<EditableMediaImageKind, MediaImageInput | null>>;
+}
+
+export type MediaMetaUpdateParams = MediaRef & { media: MediaMetaPatch };
+
+export const UPLOAD_PURPOSE_MEDIA_IMAGE = "media-image";
+
+export interface UploadsBeginParams {
+  purpose: string;
+  size: number;
+  sha256: string;
+}
+
+export interface UploadsChunkParams {
+  uploadId: string;
+  offset: number;
+  /** The chunk's bytes, base64 encoded. */
+  data: string;
+}
+
+export interface UploadInfo {
+  uploadId: string;
+  purpose: string;
+  size: number;
+  received: number;
+  chunkSize: number;
+  finished: boolean;
 }
 
 export type MediaImageParams = MediaRef & {

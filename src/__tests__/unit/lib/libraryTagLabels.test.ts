@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { libraryTagDisplayLabel } from "@/lib/libraryTagLabels";
+import {
+  libraryTagDisplayLabel,
+  libraryTagVocabulary,
+} from "@/lib/libraryTagLabels";
 import { validateLibraryMetadataSearch } from "@/lib/libraryMetadataSearch";
 import enUS from "@/translations/en-US.json";
 
@@ -235,6 +238,53 @@ describe("expanded Library tag labels", () => {
         expect(label(type, tag)).toBe(tag);
       },
     );
+  });
+});
+
+describe("editable tag vocabularies", () => {
+  it("offers genres as the values Core stores", () => {
+    const genres = libraryTagVocabulary("genre");
+    expect(genres).toContain("action");
+    expect(genres).toContain("action:platformer");
+    expect(genres.some((value) => value.includes("_"))).toBe(false);
+    expect(new Set(genres).size).toBe(genres.length);
+  });
+
+  it("offers Core's player counts before the named player modes", () => {
+    const players = libraryTagVocabulary("players");
+    expect(players.slice(0, 12)).toEqual([
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10",
+      "12",
+      "16",
+    ]);
+    expect(players).toEqual(
+      expect.arrayContaining([
+        "vs",
+        "coop",
+        "alt",
+        "simultaneous",
+        "splitscreen",
+        "mmo",
+      ]),
+    );
+  });
+
+  it("names every vocabulary value", () => {
+    for (const type of ["genre", "players"] as const) {
+      for (const value of libraryTagVocabulary(type)) {
+        if (/^\d+$/.test(value)) continue;
+        expect(label(type, value)).not.toBe(value);
+      }
+    }
   });
 });
 

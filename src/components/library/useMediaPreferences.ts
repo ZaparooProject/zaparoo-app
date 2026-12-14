@@ -9,9 +9,9 @@ import {
 import { logger } from "@/lib/logger";
 import {
   hasMediaPreference,
-  LIBRARY_QUERY_KEYS,
   mediaRefKey,
   preferenceUpdateParams,
+  refreshLibraryMediaQueries,
   type MediaPreference,
 } from "@/lib/libraryMedia";
 import type { MediaBrowseEntry, TagInfo } from "@/lib/models";
@@ -127,27 +127,7 @@ export function useMediaPreferences(props: {
           flags: flagsFromTags(response.tags),
         });
       }
-      void (async () => {
-        await queryClient.invalidateQueries({
-          queryKey: [LIBRARY_QUERY_KEYS.browseIndex, request.deviceKey],
-        });
-        await Promise.all([
-          queryClient.invalidateQueries({
-            queryKey: [LIBRARY_QUERY_KEYS.favorites, request.deviceKey],
-          }),
-          queryClient.invalidateQueries({
-            queryKey: [LIBRARY_QUERY_KEYS.collections, request.deviceKey],
-          }),
-          queryClient.invalidateQueries({
-            queryKey: [LIBRARY_QUERY_KEYS.browse, request.deviceKey],
-          }),
-          queryClient.invalidateQueries({
-            queryKey: [LIBRARY_QUERY_KEYS.meta, request.deviceKey],
-          }),
-          queryClient.invalidateQueries({ queryKey: ["infiniteMediaSearch"] }),
-          queryClient.invalidateQueries({ queryKey: ["tags"] }),
-        ]);
-      })();
+      void refreshLibraryMediaQueries(queryClient, request.deviceKey);
     },
     onError: (error, request) => {
       if (identityRef.current === request.identity) {

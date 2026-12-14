@@ -42,6 +42,10 @@ import {
   MediaImageResponse,
   MediaMetaParams,
   MediaMetaResponse,
+  MediaMetaUpdateParams,
+  UploadInfo,
+  UploadsBeginParams,
+  UploadsChunkParams,
   MediaScrapeCancelResponse,
   MediaScrapeParams,
   MediaScrapeResumeResponse,
@@ -1910,6 +1914,88 @@ class CoreApi {
       logMediaApiFailure("Media metadata API call failed", "mediaMeta", error);
       throw error;
     }
+  }
+
+  async mediaMetaUpdate(
+    params: MediaMetaUpdateParams,
+  ): Promise<MediaMetaResponse> {
+    try {
+      const result = await this.callConnected(Method.MediaMetaUpdate, params);
+      if (isCancelled(result)) {
+        throw new RequestCancelledError("Media metadata update was cancelled");
+      }
+      return result as MediaMetaResponse;
+    } catch (error) {
+      logMediaApiFailure(
+        "Media metadata update API call failed",
+        "mediaMetaUpdate",
+        error,
+        "warning",
+      );
+      throw error;
+    }
+  }
+
+  // Uploads never queue for a later connection: a chunk sent late would land
+  // at the wrong offset. The caller resumes from uploads.status instead.
+  private async uploadCall(
+    method: Method,
+    params: unknown,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    const result = await this.callConnected(method, params, signal);
+    if (isCancelled(result)) {
+      throw new RequestCancelledError(`${method} request was cancelled`);
+    }
+    return result;
+  }
+
+  async uploadsBegin(
+    params: UploadsBeginParams,
+    signal?: AbortSignal,
+  ): Promise<UploadInfo> {
+    return (await this.uploadCall(
+      Method.UploadsBegin,
+      params,
+      signal,
+    )) as UploadInfo;
+  }
+
+  async uploadsChunk(
+    params: UploadsChunkParams,
+    signal?: AbortSignal,
+  ): Promise<UploadInfo> {
+    return (await this.uploadCall(
+      Method.UploadsChunk,
+      params,
+      signal,
+    )) as UploadInfo;
+  }
+
+  async uploadsStatus(
+    uploadId: string,
+    signal?: AbortSignal,
+  ): Promise<UploadInfo> {
+    return (await this.uploadCall(
+      Method.UploadsStatus,
+      { uploadId },
+      signal,
+    )) as UploadInfo;
+  }
+
+  async uploadsFinish(
+    uploadId: string,
+    signal?: AbortSignal,
+  ): Promise<UploadInfo> {
+    return (await this.uploadCall(
+      Method.UploadsFinish,
+      { uploadId },
+      signal,
+    )) as UploadInfo;
+  }
+
+  async uploadsCancel(uploadId: string): Promise<void> {
+    await this.uploadCall(Method.UploadsCancel, { uploadId });
   }
 
   async mediaImage(
