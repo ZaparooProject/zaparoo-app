@@ -2,6 +2,7 @@ import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { Browser } from "@capacitor/browser";
 import { useTranslation } from "react-i18next";
 import {
+  ArchiveIcon,
   PersonStandingIcon,
   CheckIcon,
   CloudIcon,
@@ -76,6 +77,7 @@ export function Settings() {
   const appUi = useAppUi();
   const showNativePurchaseUI = appUi.enabled || purchasePreviewEnabled;
   const { available: showMediaScraper } = useKnownCoreFeature("mediaScrapers");
+  const { available: showBackups } = useKnownCoreFeature("backupManagement");
   // The sidebar already lists every settings page from this width, so the
   // landing page shows status panels instead of repeating those links.
   const sidebar = useFullSidebar();
@@ -123,6 +125,15 @@ export function Settings() {
                 to: "/settings/media" as const,
                 label: t("settings.media.title"),
                 icon: DatabaseIcon,
+              },
+            ]
+          : []),
+        ...(showBackups
+          ? [
+              {
+                to: "/settings/backups" as const,
+                label: t("settings.backups.title"),
+                icon: ArchiveIcon,
               },
             ]
           : []),

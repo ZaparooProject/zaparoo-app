@@ -42,7 +42,15 @@ export enum Method {
   SettingsAuthStatus = "settings.auth.status",
   SettingsAuthUnlink = "settings.auth.unlink",
   RemoteActivity = "remote.activity",
+  SettingsBackup = "settings.backup",
+  SettingsBackupList = "settings.backup.list",
+  SettingsBackupInspect = "settings.backup.inspect",
+  SettingsBackupDelete = "settings.backup.delete",
+  SettingsBackupRestore = "settings.backup.restore",
   SettingsBackupStatus = "settings.backup.status",
+  SettingsBackupRemoteRun = "settings.backup.remote.run",
+  SettingsBackupRemoteList = "settings.backup.remote.list",
+  SettingsBackupRemoteRestore = "settings.backup.remote.restore",
   SettingsLogsDownload = "settings.logs.download",
   Launchers = "launchers",
   LaunchersRefresh = "launchers.refresh",
@@ -98,6 +106,20 @@ export enum Notification {
   MediaScraping = "media.scraping",
   ClientsPaired = "clients.paired",
   RunFailed = "run.failed",
+  BackupState = "backup.state",
+}
+
+/**
+ * Payload of `backup.state` (Core 2.16+). Sent when a game starts or stops
+ * during a backup operation, and once with `finished` when a write operation
+ * (create, delete, restore, upload) ends, whatever its outcome.
+ */
+export interface BackupStateParams {
+  /** Operation kind, as in `settings.backup.status` (e.g. `remote-upload`). */
+  operation?: string;
+  paused: boolean;
+  throttled: boolean;
+  finished?: boolean;
 }
 
 /**
@@ -314,6 +336,89 @@ export interface BackupAttempt {
   at: string;
   status: string;
   reason: string;
+}
+
+/** A local backup archive in `settings.backup.list`, newest first. */
+export interface BackupListItem {
+  name: string;
+  createdAt: string;
+  path?: string;
+  size: number;
+}
+
+/** A local backup archive's manifest summary. */
+export interface BackupInfo extends BackupListItem {
+  /** `success` or `partial` (some files were skipped). */
+  status: string;
+  /** `valid` after a create, `unchecked` from inspect. */
+  integrity: string;
+  categories?: Record<string, BackupCategoryStatus>;
+  warnings?: BackupWarning[];
+  error?: string;
+}
+
+export interface BackupRestoreResponse {
+  restoredFrom: BackupInfo;
+  preRestoreBackup?: BackupInfo;
+}
+
+export interface RemoteBackupCategory {
+  files: number;
+  bytes: number;
+}
+
+export interface RemoteBackupSourceDevice {
+  id: string;
+  name: string;
+  linked: boolean;
+  /** True when this device made the backup. */
+  current: boolean;
+  platform?: string;
+}
+
+/** A cloud snapshot. The list covers every device on the account. */
+export interface RemoteBackup {
+  id: string;
+  backupType: string;
+  schemaVersion: number;
+  createdAt: string;
+  sizeBytes: number;
+  manifestHash: string;
+  categories: Record<string, RemoteBackupCategory>;
+  coreVersion?: string;
+  /** Core only restores a snapshot whose platform matches the device's. */
+  platform?: string;
+  verifiedAt?: string;
+  restoredAt?: string;
+  sourceDevice?: RemoteBackupSourceDevice;
+  /** Made with a newer schema than this Core can restore. */
+  incompatible?: boolean;
+}
+
+export interface RemoteBackupListResponse {
+  items: RemoteBackup[];
+  storageUsedBytes: number;
+  storageQuotaBytes: number;
+}
+
+export interface RemoteBackupRunResponse {
+  backup: RemoteBackup;
+  categories: Record<string, RemoteBackupCategory>;
+  warnings?: BackupWarning[];
+  uploadedFiles: number;
+  dedupedFiles: number;
+  skippedFiles?: number;
+  uploadedPacks: number;
+  uploadedBytes: number;
+  storageUsedBytes?: number;
+  storageQuotaBytes?: number;
+  /** The snapshot already matched the last one, so nothing was uploaded. */
+  noChanges?: boolean;
+}
+
+export interface RemoteBackupRestoreResponse {
+  restoredFrom: RemoteBackup;
+  preRestoreBackup?: BackupInfo;
 }
 
 export interface BackupStatusResponse {

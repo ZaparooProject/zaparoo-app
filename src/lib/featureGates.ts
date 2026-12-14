@@ -129,6 +129,13 @@ export const FEATURE_GATES: Record<string, FeatureGate> = {
     marquee: false,
     labelKey: "features.mediaMetaEdit",
   },
+  // Local and cloud backup create, list, inspect, delete and restore, and the
+  // backup.state notification. 2.15.0 had an incompatible user.db-only API.
+  backupManagement: {
+    since: "2.16.0",
+    marquee: false,
+    labelKey: "features.backupManagement",
+  },
   deviceLinking: {
     since: "2.16.0",
     marquee: false,

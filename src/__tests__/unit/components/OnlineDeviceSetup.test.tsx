@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import type { User } from "@capacitor-firebase/authentication";
+import type { ReactNode } from "react";
 import toast from "react-hot-toast";
 import { render, screen, waitFor, within } from "@/test-utils";
 import { seedActiveDevice } from "@/test-utils/deviceRegistry";
@@ -46,6 +47,19 @@ const signedInUser: User = {
 
 vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({ navigate: mockNavigate }),
+  Link: ({
+    to,
+    children,
+    className,
+  }: {
+    to: string;
+    children: ReactNode;
+    className?: string;
+  }) => (
+    <a href={to} className={className}>
+      {children}
+    </a>
+  ),
 }));
 
 vi.mock("@/hooks/useDeviceLinking", () => ({
@@ -828,6 +842,41 @@ describe("OnlineDeviceSetup", () => {
       screen.queryByText("online.features.lastProblem"),
     ).not.toBeInTheDocument();
   });
+
+  it("should link to the Backups page from the automatic backup section", async () => {
+    useStatusStore.setState({ connected: true });
+    mockUseDeviceLinking.mockReturnValue({
+      state: "linked",
+      linkDevice: vi.fn(),
+    });
+
+    render(<OnlineDeviceSetup connected warpActive />);
+
+    const link = await screen.findByRole("link", {
+      name: "settings.backups.manage",
+    });
+    expect(link).toHaveAttribute("href", "/settings/backups");
+  });
+
+  it.each([
+    [{ paused: true, throttled: false }, "online.features.backupPaused"],
+    [{ paused: false, throttled: true }, "online.features.backupSlowed"],
+  ])(
+    "should show the backup pace from backup.state %#",
+    async (pace, label) => {
+      mockUseDeviceLinking.mockReturnValue({
+        state: "linked",
+        linkDevice: vi.fn(),
+      });
+      useStatusStore.setState({
+        backupActivity: { operation: "remote-upload", ...pace },
+      });
+
+      render(<OnlineDeviceSetup connected warpActive />);
+
+      expect(await screen.findByText(label)).toBeInTheDocument();
+    },
+  );
 
   describe("on Core 2.18", () => {
     beforeEach(() => {
