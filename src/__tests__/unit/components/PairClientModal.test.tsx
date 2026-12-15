@@ -47,6 +47,14 @@ describe("PairClientModal", () => {
     expect(close).not.toHaveBeenCalled();
   });
 
+  it("names the PIN for screen readers", async () => {
+    mockStart();
+    render(<PairClientModal isOpen={true} close={close} />);
+
+    const pin = await screen.findByText("123 456");
+    expect(pin.parentElement).toHaveTextContent("pairClient.pinLabel 123 456");
+  });
+
   it("shows the expired state and gets a new PIN on demand", async () => {
     mockStart("123456", 1);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
@@ -147,6 +155,35 @@ describe("PairClientModal", () => {
 
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("123 456")).not.toBeInTheDocument();
+  });
+
+  it("sends one start and one cancel when reopened and closed while pending", async () => {
+    let resolveStart!: (value: { pin: string; expiresAt: number }) => void;
+    const start = vi.spyOn(CoreAPI, "clientsPairStart").mockReturnValue(
+      new Promise((resolve) => {
+        resolveStart = resolve;
+      }),
+    );
+    const cancel = vi
+      .spyOn(CoreAPI, "clientsPairCancel")
+      .mockResolvedValue(undefined);
+    const { rerender } = render(
+      <PairClientModal isOpen={true} close={close} />,
+    );
+
+    rerender(<PairClientModal isOpen={false} close={close} />);
+    rerender(<PairClientModal isOpen={true} close={close} />);
+    rerender(<PairClientModal isOpen={false} close={close} />);
+
+    await act(async () => {
+      resolveStart({
+        pin: "123456",
+        expiresAt: Math.floor(Date.now() / 1000) + 300,
+      });
+    });
+
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 
   it("shows notLocal without a retry for a forbidden error", async () => {

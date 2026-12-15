@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type Ref, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Select } from "@/components/wui/Select";
 import {
@@ -10,8 +10,8 @@ import {
 interface PairingGuideProps {
   /** Starting choice; the user can change it. */
   initialPlatform: PairingGuidePlatform;
-  /** Shown in the intro only when the parent wants it. */
-  showIntro?: boolean;
+  /** The platform picker, for a view that moves focus to it. */
+  selectRef?: Ref<HTMLSelectElement>;
 }
 
 /**
@@ -21,7 +21,7 @@ interface PairingGuideProps {
  */
 export function PairingGuide({
   initialPlatform,
-  showIntro = false,
+  selectRef,
 }: PairingGuideProps) {
   const { t } = useTranslation();
   const [platform, setPlatform] =
@@ -34,12 +34,8 @@ export function PairingGuide({
 
   return (
     <div className="flex flex-col gap-4">
-      {showIntro && (
-        <p className="text-muted-foreground text-sm">
-          {t("pairingGuide.intro")}
-        </p>
-      )}
       <Select
+        ref={selectRef}
         label={t("pairingGuide.platformLabel")}
         value={platform}
         onChange={(event) =>

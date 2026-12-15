@@ -2070,7 +2070,7 @@
     },
     "pairingGuide": {
       "title": "Show a PIN on {{device}}",
-      "intro": "Start pairing on the device first. It shows a 6-digit PIN for this app.",
+      "intro": "Start pairing on the device. It shows a 6-digit PIN to enter in this app.",
       "platformLabel": "Zaparoo runs on",
       "platforms": {
         "mister": "MiSTer",
@@ -2085,20 +2085,20 @@
         "batoceraOpen": "In Batocera, open Ports and start Zaparoo.",
         "otherOpen": "Open Zaparoo on the device.",
         "tuiPair": "Choose Settings, then Clients, then Pair.",
-        "tuiConfirm": "If it asks, choose Yes or pick a role.",
-        "windowsOpen": "Click the Zaparoo icon in the taskbar's notification area.",
+        "tuiConfirm": "If it asks, choose Yes. If it asks for a role, choose Member, or Admin for full control.",
+        "windowsOpen": "Click the Zaparoo icon near the clock on the taskbar. If it's hidden, click the ^ arrow first.",
         "macOpen": "Click the Zaparoo icon in the menu bar.",
-        "trayPair": "Choose Pair Device... A window shows the PIN.",
-        "linuxOpen": "Open Zaparoo Core on the device. It opens in a web browser.",
+        "trayPair": "Choose Pair Device. A window shows the PIN.",
+        "linuxOpen": "Open Zaparoo Core from the app menu. It opens in your web browser.",
         "linuxPair": "Go to Settings, then Devices, then Pair a client."
       },
       "keepShowing": "Keep the PIN on screen until this app says it's paired.",
-      "ready": "PIN is showing"
+      "ready": "I see the PIN"
     },
     "pairClient": {
       "action": "Pair a client",
       "title": "Pair a client",
-      "instructions": "In the Zaparoo App, choose this device and enter this PIN.",
+      "instructions": "On your phone or tablet, open the Zaparoo App, choose this device and enter this PIN.",
       "pinLabel": "PIN",
       "expiresIn": "Expires in {{time}}",
       "starting": "Getting a PIN...",

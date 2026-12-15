@@ -130,9 +130,14 @@ export function useDeviceConnectionFlow({
   const [address, setAddress] = useState("");
   const [addressError, setAddressError] = useState("");
   const [guiding, setGuiding] = useState<{
+    key: string;
     device: NearbyBluetoothDevice;
     name: string;
   } | null>(null);
+  const guideSelectRef = useRef<HTMLSelectElement>(null);
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
+  // The row whose guide was cancelled, so focus can go back to it.
+  const guideReturnKeyRef = useRef<string | null>(null);
   const [wasOpen, setWasOpen] = useState(isOpen);
   const addressInputRef = useRef<HTMLInputElement>(null);
   const enterAddressRef = useRef<HTMLDivElement>(null);
@@ -158,6 +163,23 @@ export function useDeviceConnectionFlow({
     }
     wasEnteringAddressRef.current = enteringAddress;
   }, [isOpen, enteringAddress]);
+
+  // The guide replaces the row that opened it, so focus moves to its picker
+  // and, on Cancel, back to that row.
+  useEffect(() => {
+    if (!isOpen) return;
+    if (guiding) {
+      guideSelectRef.current?.focus();
+      return;
+    }
+    const key = guideReturnKeyRef.current;
+    if (key === null) return;
+    guideReturnKeyRef.current = null;
+    rowRefs.current
+      .get(key)
+      ?.querySelector<HTMLElement>('[role="button"]')
+      ?.focus();
+  }, [isOpen, guiding]);
 
   const finish = close;
 
@@ -474,7 +496,7 @@ export function useDeviceConnectionFlow({
       // guide step comes before the connect flow.
       setNearbyError(false);
       setSaveError(false);
-      setGuiding({ device: entry.nearby, name });
+      setGuiding({ key: entry.key, device: entry.nearby, name });
     }
   };
 
@@ -518,24 +540,33 @@ export function useDeviceConnectionFlow({
     const reachable =
       entry.discovered !== undefined || entry.nearby !== undefined;
     return (
-      <DeviceRow
+      <div
         key={entry.key}
-        entry={{ name, ...(detail ? { detail } : {}) }}
-        onSelect={() => selectDevice(entry, name)}
-        rightSlot={
-          // Pairing needs the device in reach, so the action is
-          // offered only for a saved device a scan can see.
-          record && reachable ? (
-            <Button
-              icon={<KeyRoundIcon size={20} />}
-              variant="ghost"
-              shape="square"
-              aria-label={t("settings.pairDevice", { device: name })}
-              onClick={() => void pairAgain(record.recordId)}
-            />
-          ) : undefined
-        }
-      />
+        ref={(element) => {
+          if (element) rowRefs.current.set(entry.key, element);
+          return () => {
+            rowRefs.current.delete(entry.key);
+          };
+        }}
+      >
+        <DeviceRow
+          entry={{ name, ...(detail ? { detail } : {}) }}
+          onSelect={() => selectDevice(entry, name)}
+          rightSlot={
+            // Pairing needs the device in reach, so the action is
+            // offered only for a saved device a scan can see.
+            record && reachable ? (
+              <Button
+                icon={<KeyRoundIcon size={20} />}
+                variant="ghost"
+                shape="square"
+                aria-label={t("settings.pairDevice", { device: name })}
+                onClick={() => void pairAgain(record.recordId)}
+              />
+            ) : undefined
+          }
+        />
+      </div>
     );
   };
 
@@ -553,7 +584,10 @@ export function useDeviceConnectionFlow({
       <Button
         variant="secondary"
         label={t("nav.cancel")}
-        onClick={() => setGuiding(null)}
+        onClick={() => {
+          guideReturnKeyRef.current = guiding.key;
+          setGuiding(null);
+        }}
       />
       <Button
         intent="primary"
@@ -602,6 +636,7 @@ export function useDeviceConnectionFlow({
             {t("pairingGuide.intro")}
           </p>
           <PairingGuide
+            selectRef={guideSelectRef}
             initialPlatform={guessPairingGuidePlatform({
               names: [guiding.device.name, guiding.name],
             })}

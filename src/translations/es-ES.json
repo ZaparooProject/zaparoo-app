@@ -1782,7 +1782,22 @@
         "reportIssue": "Informar de un problema en GitHub",
         "emailLabel": "Correo de soporte:"
       },
-      "savedDevices": "Dispositivos guardados"
+      "savedDevices": "Dispositivos guardados",
+      "bluetoothScan": {
+        "unnamed": "Dispositivo Zaparoo",
+        "viaBluetooth": "Bluetooth",
+        "connecting": "Conectando...",
+        "stepPairing": "Si tu teléfono lo pide, acepta el emparejamiento.",
+        "stepSecuring": "Protegiendo la conexión...",
+        "stepReading": "Casi listo...",
+        "stillWorking": "Sigue en curso. La primera configuración de Bluetooth puede tardar hasta medio minuto.",
+        "connectFailed": "No se pudo conectar. Comprueba que el dispositivo sigue mostrando su PIN, acércate e inténtalo de nuevo.",
+        "scanFailed": "No se pudieron buscar dispositivos Bluetooth",
+        "disabled": "El Bluetooth está desactivado. Actívalo para encontrar dispositivos cercanos.",
+        "denied": "Permite el acceso a Bluetooth para encontrar dispositivos cercanos.",
+        "locationOff": "Activa la ubicación para encontrar dispositivos cercanos.",
+        "openSettings": "Abrir ajustes"
+      }
     },
     "systemSelector": {
       "loadError": "No se pudieron cargar los sistemas",
@@ -1996,6 +2011,48 @@
       "screenshotError": "No se pudo hacer la captura de pantalla",
       "screenshotShareError": "No se pudo compartir la captura de pantalla",
       "disconnected": "Conecta un dispositivo antes de enviar entradas"
+    },
+    "pairingGuide": {
+      "title": "Muestra un PIN en {{device}}",
+      "intro": "Inicia el emparejamiento en el dispositivo. Mostrará un PIN de 6 dígitos para introducir en esta aplicación.",
+      "platformLabel": "Zaparoo se ejecuta en",
+      "platforms": {
+        "mister": "MiSTer",
+        "batocera": "Batocera",
+        "windows": "Windows",
+        "mac": "macOS",
+        "linux": "Linux o escritorio de SteamOS",
+        "other": "Otro"
+      },
+      "steps": {
+        "misterOpen": "En el MiSTer, abre el menú Scripts y ejecuta zaparoo.",
+        "batoceraOpen": "En Batocera, abre Ports e inicia Zaparoo.",
+        "otherOpen": "Abre Zaparoo en el dispositivo.",
+        "tuiPair": "Elige Ajustes, luego Clientes y luego Vincular.",
+        "tuiConfirm": "Si te lo pregunta, elige Sí. Si te pide un rol, elige Miembro, o Admin para tener control total.",
+        "windowsOpen": "Haz clic en el icono de Zaparoo junto al reloj de la barra de tareas. Si está oculto, haz clic primero en la flecha ^.",
+        "macOpen": "Haz clic en el icono de Zaparoo en la barra de menús.",
+        "trayPair": "Elige «Pair Device». Una ventana mostrará el PIN.",
+        "linuxOpen": "Abre Zaparoo Core desde el menú de aplicaciones. Se abrirá en tu navegador web.",
+        "linuxPair": "Ve a Ajustes, luego Dispositivos y luego Emparejar un cliente."
+      },
+      "keepShowing": "Mantén el PIN en pantalla hasta que esta aplicación confirme el emparejamiento.",
+      "ready": "Veo el PIN"
+    },
+    "pairClient": {
+      "action": "Emparejar un cliente",
+      "title": "Emparejar un cliente",
+      "instructions": "En tu teléfono o tableta, abre la Zaparoo App, elige este dispositivo e introduce este PIN.",
+      "pinLabel": "PIN",
+      "expiresIn": "Caduca en {{time}}",
+      "starting": "Obteniendo un PIN...",
+      "expired": "Este PIN ha caducado.",
+      "newPin": "Obtener un PIN nuevo",
+      "paired": "Emparejado con {{name}}",
+      "pairedUnnamed": "Cliente emparejado",
+      "done": "Listo",
+      "startFailed": "No se pudo iniciar el emparejamiento. Inténtalo de nuevo.",
+      "notLocal": "El emparejamiento solo se puede iniciar en el propio dispositivo."
     },
     "pairing": {
       "title": "Emparejar con dispositivo",

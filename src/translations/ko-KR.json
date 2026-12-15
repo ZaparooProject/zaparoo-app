@@ -1782,7 +1782,22 @@
         "reportIssue": "GitHub에 문제 신고",
         "emailLabel": "지원 이메일:"
       },
-      "savedDevices": "저장된 기기"
+      "savedDevices": "저장된 기기",
+      "bluetoothScan": {
+        "unnamed": "Zaparoo 기기",
+        "viaBluetooth": "Bluetooth",
+        "connecting": "연결 중...",
+        "stepPairing": "휴대폰에서 요청하면 페어링을 탭하세요.",
+        "stepSecuring": "연결을 보호하는 중...",
+        "stepReading": "거의 완료되었습니다...",
+        "stillWorking": "아직 진행 중입니다. Bluetooth를 처음 설정할 때는 최대 30초가 걸릴 수 있습니다.",
+        "connectFailed": "연결할 수 없습니다. 기기에 PIN이 계속 표시되는지 확인하고, 더 가까이 가서 다시 시도하세요.",
+        "scanFailed": "Bluetooth 기기를 검색할 수 없습니다",
+        "disabled": "Bluetooth가 꺼져 있습니다. 근처 기기를 찾으려면 켜세요.",
+        "denied": "근처 기기를 찾으려면 Bluetooth 접근을 허용하세요.",
+        "locationOff": "근처 기기를 찾으려면 위치를 켜세요.",
+        "openSettings": "설정 열기"
+      }
     },
     "systemSelector": {
       "loadError": "시스템을 불러오지 못했습니다",
@@ -1996,6 +2011,48 @@
       "screenshotError": "스크린샷을 캡처하지 못했습니다",
       "screenshotShareError": "스크린샷을 공유하지 못했습니다",
       "disconnected": "입력을 보내기 전에 기기에 연결하세요"
+    },
+    "pairingGuide": {
+      "title": "{{device}}에 PIN 표시",
+      "intro": "기기에서 페어링을 시작하세요. 이 앱에 입력할 6자리 PIN이 표시됩니다.",
+      "platformLabel": "Zaparoo 실행 환경",
+      "platforms": {
+        "mister": "MiSTer",
+        "batocera": "Batocera",
+        "windows": "Windows",
+        "mac": "macOS",
+        "linux": "Linux 또는 SteamOS 데스크톱",
+        "other": "기타"
+      },
+      "steps": {
+        "misterOpen": "MiSTer에서 Scripts 메뉴를 열고 zaparoo를 실행하세요.",
+        "batoceraOpen": "Batocera에서 Ports를 열고 Zaparoo를 시작하세요.",
+        "otherOpen": "기기에서 Zaparoo를 여세요.",
+        "tuiPair": "설정, 클라이언트, 페어링 순으로 선택하세요.",
+        "tuiConfirm": "확인을 요청하면 예를 선택하세요. 역할을 물으면 멤버를 선택하거나, 전체 권한을 주려면 관리자를 선택하세요.",
+        "windowsOpen": "작업 표시줄의 시계 근처에 있는 Zaparoo 아이콘을 클릭하세요. 보이지 않으면 먼저 ^ 화살표를 클릭하세요.",
+        "macOpen": "메뉴 막대에서 Zaparoo 아이콘을 클릭하세요.",
+        "trayPair": "'Pair Device'를 선택하세요. 창에 PIN이 표시됩니다.",
+        "linuxOpen": "앱 메뉴에서 Zaparoo Core를 여세요. 웹 브라우저에서 열립니다.",
+        "linuxPair": "설정, 기기, 클라이언트 페어링 순으로 이동하세요."
+      },
+      "keepShowing": "이 앱에 페어링 완료가 표시될 때까지 PIN을 화면에 띄워 두세요.",
+      "ready": "PIN이 표시됨"
+    },
+    "pairClient": {
+      "action": "클라이언트 페어링",
+      "title": "클라이언트 페어링",
+      "instructions": "휴대폰이나 태블릿에서 Zaparoo App을 열고 이 기기를 선택한 다음 이 PIN을 입력하세요.",
+      "pinLabel": "PIN",
+      "expiresIn": "{{time}} 후 만료",
+      "starting": "PIN을 가져오는 중...",
+      "expired": "이 PIN은 만료되었습니다.",
+      "newPin": "새 PIN 받기",
+      "paired": "{{name}}와(과) 페어링됨",
+      "pairedUnnamed": "클라이언트 페어링됨",
+      "done": "완료",
+      "startFailed": "페어링을 시작할 수 없습니다. 다시 시도하세요.",
+      "notLocal": "페어링은 기기 자체에서만 시작할 수 있습니다."
     },
     "pairing": {
       "title": "기기와 페어링",

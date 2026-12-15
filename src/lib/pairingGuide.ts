@@ -59,8 +59,9 @@ const PLATFORM_ID_MAP: Record<string, PairingGuidePlatform> = {
 };
 
 /**
- * Guess the guide platform. An explicit platform id wins; a known id that maps
- * to "other" (for example mistex) is final. Otherwise match names, then default.
+ * Guess the guide platform. An explicit platform id wins; an unrecognised id
+ * (for example mistex) maps to "other" and is final. Otherwise match names,
+ * then default.
  */
 export function guessPairingGuidePlatform(hints: {
   platform?: string | null;

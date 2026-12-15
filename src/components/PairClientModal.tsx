@@ -57,10 +57,9 @@ export function PairClientModal({
   // "busy" while a PIN is already pending). The resolution handler reads
   // openRef so a PIN that resolves after close is given back exactly once.
   const runStart = useCallback(() => {
-    if (!inflightRef.current) {
-      inflightRef.current = CoreAPI.clientsPairStart();
-    }
-    const promise = inflightRef.current;
+    if (inflightRef.current) return;
+    const promise = CoreAPI.clientsPairStart();
+    inflightRef.current = promise;
     promise
       .then((result) => {
         inflightRef.current = null;
@@ -90,7 +89,6 @@ export function PairClientModal({
           setPhase({ kind: "error", key: "pairClient.startFailed" });
         }
       });
-    return promise;
   }, []);
 
   // Reset to the spinner when the modal reopens over a stale phase. This is
@@ -126,10 +124,10 @@ export function PairClientModal({
   // Countdown while a PIN is showing. Expiry needs no cancel: Core already
   // expired the PIN itself.
   useEffect(() => {
-    if (phase.kind !== "showing") return;
+    if (!isOpen || phase.kind !== "showing" || isPaired || isExpired) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [phase.kind]);
+  }, [isOpen, phase.kind, isPaired, isExpired]);
 
   const footer = isPaired ? (
     <Button
@@ -189,11 +187,11 @@ export function PairClientModal({
               <p className="text-muted-foreground text-sm">
                 {t("pairClient.instructions")}
               </p>
-              <p
-                aria-label={t("pairClient.pinLabel")}
-                className="text-foreground text-center text-3xl font-bold tracking-widest tabular-nums"
-              >
-                {phase.pin.slice(0, 3)} {phase.pin.slice(3)}
+              <p className="text-foreground text-center text-3xl font-bold tracking-widest tabular-nums">
+                <span className="sr-only">{t("pairClient.pinLabel")} </span>
+                <span>
+                  {phase.pin.slice(0, 3)} {phase.pin.slice(3)}
+                </span>
               </p>
               <p className="text-muted-foreground text-center text-sm">
                 {t("pairClient.expiresIn", {

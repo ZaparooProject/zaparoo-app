@@ -31,16 +31,6 @@ describe("PairingGuide", () => {
     ).toEqual(PAIRING_GUIDE_STEPS.windows);
   });
 
-  it("hides the intro by default", () => {
-    render(<PairingGuide initialPlatform="mister" />);
-    expect(screen.queryByText("pairingGuide.intro")).toBeNull();
-  });
-
-  it("shows the intro with showIntro", () => {
-    render(<PairingGuide initialPlatform="mister" showIntro />);
-    expect(screen.getByText("pairingGuide.intro")).toBeDefined();
-  });
-
   it("always shows the keep-showing line", () => {
     render(<PairingGuide initialPlatform="mister" />);
     expect(screen.getByText("pairingGuide.keepShowing")).toBeDefined();

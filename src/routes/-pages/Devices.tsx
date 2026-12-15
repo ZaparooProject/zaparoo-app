@@ -82,8 +82,8 @@ export function Devices() {
   const [pairOpen, setPairOpen] = useState(false);
 
   // Core reports `access` from 2.17, and `clients.pair.start` exists since
-  // 2.11, so any Core reporting an access level allows the call: no feature
-  // gate is needed.
+  // 2.11, so any Core reporting an access level supports the method: no
+  // feature gate is needed. Only localhost may call it.
   const currentClient = useStatusStore((s) => s.currentClient);
   const canShowPin = isConnected && currentClient?.access === "localhost";
 

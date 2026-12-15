@@ -609,7 +609,7 @@ describe("DeviceSheet nearby Bluetooth devices", () => {
     );
   });
 
-  it("returns to the list when the pairing guide is cancelled", async () => {
+  it("moves focus into the pairing guide and back to its row on cancel", async () => {
     const user = userEvent.setup();
     mocks.bluetooth.devices = [{ peripheralId: "NEAR", name: "Near Core" }];
     renderSheet();
@@ -617,9 +617,15 @@ describe("DeviceSheet nearby Bluetooth devices", () => {
     await user.click(
       within(deviceList()).getByRole("button", { name: /Near Core/ }),
     );
+    expect(
+      screen.getByRole("combobox", { name: "pairingGuide.platformLabel" }),
+    ).toHaveFocus();
     await user.click(screen.getByRole("button", { name: "nav.cancel" }));
 
     expect(rowTexts()).toEqual(["Near Core", "Known Bluetooth Core"]);
+    expect(
+      within(deviceList()).getByRole("button", { name: /Near Core/ }),
+    ).toHaveFocus();
     expect(mocks.identify).not.toHaveBeenCalled();
   });
 

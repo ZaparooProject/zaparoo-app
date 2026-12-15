@@ -1782,7 +1782,22 @@
         "reportIssue": "Een probleem melden op GitHub",
         "emailLabel": "E-mailadres voor ondersteuning:"
       },
-      "savedDevices": "Opgeslagen apparaten"
+      "savedDevices": "Opgeslagen apparaten",
+      "bluetoothScan": {
+        "unnamed": "Zaparoo-apparaat",
+        "viaBluetooth": "Bluetooth",
+        "connecting": "Verbinden...",
+        "stepPairing": "Tik op Koppelen als je telefoon erom vraagt.",
+        "stepSecuring": "Verbinding beveiligen...",
+        "stepReading": "Bijna klaar...",
+        "stillWorking": "Nog bezig. Bluetooth de eerste keer instellen kan tot een halve minuut duren.",
+        "connectFailed": "Kan geen verbinding maken. Controleer of het apparaat de pincode nog toont, kom dichterbij en probeer het opnieuw.",
+        "scanFailed": "Kan niet zoeken naar Bluetooth-apparaten",
+        "disabled": "Bluetooth staat uit. Zet het aan om apparaten in de buurt te vinden.",
+        "denied": "Geef toegang tot Bluetooth om apparaten in de buurt te vinden.",
+        "locationOff": "Zet Locatie aan om apparaten in de buurt te vinden.",
+        "openSettings": "Instellingen openen"
+      }
     },
     "systemSelector": {
       "loadError": "Systemen konden niet worden geladen",
@@ -1996,6 +2011,48 @@
       "screenshotError": "Schermafbeelding kon niet worden gemaakt",
       "screenshotShareError": "Schermafbeelding kon niet worden gedeeld",
       "disconnected": "Maak verbinding met een apparaat voordat je invoer verstuurt"
+    },
+    "pairingGuide": {
+      "title": "Toon een pincode op {{device}}",
+      "intro": "Start het koppelen op het apparaat. Het toont een 6-cijferige pincode die je in deze app invoert.",
+      "platformLabel": "Zaparoo draait op",
+      "platforms": {
+        "mister": "MiSTer",
+        "batocera": "Batocera",
+        "windows": "Windows",
+        "mac": "macOS",
+        "linux": "Linux- of SteamOS-desktop",
+        "other": "Iets anders"
+      },
+      "steps": {
+        "misterOpen": "Open op de MiSTer het Scripts-menu en voer zaparoo uit.",
+        "batoceraOpen": "Open in Batocera Ports en start Zaparoo.",
+        "otherOpen": "Open Zaparoo op het apparaat.",
+        "tuiPair": "Kies Instellingen, dan Clients, dan Koppelen.",
+        "tuiConfirm": "Kies Ja als erom wordt gevraagd. Wordt er om een rol gevraagd, kies dan Lid, of Beheerder voor volledige controle.",
+        "windowsOpen": "Klik op het Zaparoo-pictogram bij de klok op de taakbalk. Is het verborgen, klik dan eerst op het pijltje ^.",
+        "macOpen": "Klik op het Zaparoo-pictogram in de menubalk.",
+        "trayPair": "Kies 'Pair Device'. Er verschijnt een venster met de pincode.",
+        "linuxOpen": "Open Zaparoo Core vanuit het app-menu. Het opent in je webbrowser.",
+        "linuxPair": "Ga naar Instellingen, dan Apparaten, dan Client koppelen."
+      },
+      "keepShowing": "Laat de pincode op het scherm staan tot deze app meldt dat het koppelen gelukt is.",
+      "ready": "Ik zie de pincode"
+    },
+    "pairClient": {
+      "action": "Client koppelen",
+      "title": "Client koppelen",
+      "instructions": "Open op je telefoon of tablet de Zaparoo-app, kies dit apparaat en voer deze pincode in.",
+      "pinLabel": "Pincode",
+      "expiresIn": "Verloopt over {{time}}",
+      "starting": "Pincode ophalen...",
+      "expired": "Deze pincode is verlopen.",
+      "newPin": "Nieuwe pincode ophalen",
+      "paired": "Gekoppeld met {{name}}",
+      "pairedUnnamed": "Client gekoppeld",
+      "done": "Klaar",
+      "startFailed": "Kan koppelen niet starten. Probeer het opnieuw.",
+      "notLocal": "Koppelen kan alleen op het apparaat zelf worden gestart."
     },
     "pairing": {
       "title": "Koppelen met apparaat",

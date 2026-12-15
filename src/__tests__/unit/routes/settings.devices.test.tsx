@@ -111,6 +111,7 @@ describe("Settings Devices Route", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    connectionMocks.isConnected = true;
     CoreAPI.reset();
     useStatusStore.setState({
       connected: false,
@@ -486,10 +487,6 @@ describe("Settings Devices Route", () => {
   });
 
   describe("Pair a client button", () => {
-    beforeEach(() => {
-      connectionMocks.isConnected = true;
-    });
-
     it("shows for a localhost Core client", async () => {
       await seedRecords([{ address: "192.168.1.10", name: "Alpha" }], 0);
       useStatusStore.setState({
