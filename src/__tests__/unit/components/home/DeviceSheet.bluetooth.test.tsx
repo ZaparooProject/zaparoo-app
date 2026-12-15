@@ -629,6 +629,66 @@ describe("DeviceSheet nearby Bluetooth devices", () => {
     expect(mocks.identify).not.toHaveBeenCalled();
   });
 
+  it("returns focus to the row when the resumed scan finds it again", async () => {
+    const user = userEvent.setup();
+    const near = { peripheralId: "NEAR", name: "Near Core" };
+    mocks.bluetooth.devices = [near];
+    const { rerender } = renderSheet();
+    const rerenderSheet = () =>
+      rerender(
+        <ConnectionContext.Provider value={connection}>
+          <DeviceSheet isOpen={true} close={vi.fn()} />
+        </ConnectionContext.Provider>,
+      );
+
+    await user.click(
+      within(deviceList()).getByRole("button", { name: /Near Core/ }),
+    );
+    await user.click(screen.getByRole("button", { name: "nav.cancel" }));
+
+    // The resumed scan starts from nothing, so the unsaved row goes away.
+    mocks.bluetooth.isScanning = true;
+    mocks.bluetooth.devices = [];
+    rerenderSheet();
+    expect(rowTexts()).toEqual(["Known Bluetooth Core"]);
+
+    mocks.bluetooth.devices = [near];
+    rerenderSheet();
+    expect(
+      within(deviceList()).getByRole("button", { name: /Near Core/ }),
+    ).toHaveFocus();
+  });
+
+  it("leaves focus alone once the resumed scan has ended", async () => {
+    const user = userEvent.setup();
+    const near = { peripheralId: "NEAR", name: "Near Core" };
+    mocks.bluetooth.devices = [near];
+    const { rerender } = renderSheet();
+    const rerenderSheet = () =>
+      rerender(
+        <ConnectionContext.Provider value={connection}>
+          <DeviceSheet isOpen={true} close={vi.fn()} />
+        </ConnectionContext.Provider>,
+      );
+
+    await user.click(
+      within(deviceList()).getByRole("button", { name: /Near Core/ }),
+    );
+    await user.click(screen.getByRole("button", { name: "nav.cancel" }));
+
+    mocks.bluetooth.isScanning = true;
+    mocks.bluetooth.devices = [];
+    rerenderSheet();
+    mocks.bluetooth.isScanning = false;
+    rerenderSheet();
+
+    mocks.bluetooth.devices = [near];
+    rerenderSheet();
+    expect(
+      within(deviceList()).getByRole("button", { name: /Near Core/ }),
+    ).not.toHaveFocus();
+  });
+
   it("preselects the guide platform guessed from the device name", async () => {
     const user = userEvent.setup();
     mocks.bluetooth.devices = [{ peripheralId: "NEAR", name: "MiSTer" }];

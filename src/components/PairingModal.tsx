@@ -297,7 +297,9 @@ export function PairingModal({
             {t("pairing.description")}
           </p>
 
-          <PairingGuide initialPlatform={initialPlatform} />
+          {/* The modal stays mounted while closed, so a new device starts
+              from its own guess rather than the last device's choice. */}
+          <PairingGuide key={recordId} initialPlatform={initialPlatform} />
 
           {overBluetooth ? (
             <p className="text-foreground text-sm font-medium">

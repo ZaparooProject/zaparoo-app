@@ -46,17 +46,18 @@ export const PAIRING_GUIDE_STEPS: Record<
   ],
 };
 
-const PLATFORM_ID_MAP: Record<string, PairingGuidePlatform> = {
-  mister: "mister",
-  batocera: "batocera",
-  windows: "windows",
-  mac: "mac",
-  linux: "linux",
-  steamos: "linux",
-  bazzite: "linux",
-  chimeraos: "linux",
-  armada: "linux",
-};
+// A Map, so an id such as "__proto__" or "constructor" finds nothing.
+const PLATFORM_ID_MAP: ReadonlyMap<string, PairingGuidePlatform> = new Map([
+  ["mister", "mister"],
+  ["batocera", "batocera"],
+  ["windows", "windows"],
+  ["mac", "mac"],
+  ["linux", "linux"],
+  ["steamos", "linux"],
+  ["bazzite", "linux"],
+  ["chimeraos", "linux"],
+  ["armada", "linux"],
+]);
 
 /**
  * Guess the guide platform. An explicit platform id wins; an unrecognised id
@@ -69,7 +70,7 @@ export function guessPairingGuidePlatform(hints: {
 }): PairingGuidePlatform {
   const platform = hints.platform?.trim();
   if (platform) {
-    return PLATFORM_ID_MAP[platform.toLowerCase()] ?? "other";
+    return PLATFORM_ID_MAP.get(platform.toLowerCase()) ?? "other";
   }
   for (const name of hints.names ?? []) {
     if (!name) continue;

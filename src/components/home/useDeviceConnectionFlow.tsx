@@ -164,23 +164,6 @@ export function useDeviceConnectionFlow({
     wasEnteringAddressRef.current = enteringAddress;
   }, [isOpen, enteringAddress]);
 
-  // The guide replaces the row that opened it, so focus moves to its picker
-  // and, on Cancel, back to that row.
-  useEffect(() => {
-    if (!isOpen) return;
-    if (guiding) {
-      guideSelectRef.current?.focus();
-      return;
-    }
-    const key = guideReturnKeyRef.current;
-    if (key === null) return;
-    guideReturnKeyRef.current = null;
-    rowRefs.current
-      .get(key)
-      ?.querySelector<HTMLElement>('[role="button"]')
-      ?.focus();
-  }, [isOpen, guiding]);
-
   const finish = close;
 
   const openAddressEntry = () => {
@@ -395,6 +378,38 @@ export function useDeviceConnectionFlow({
     }));
   }, [listedDevices, t]);
 
+  // The guide replaces the row that opened it, so focus moves to its picker
+  // and, on Cancel, back to that row. Leaving the guide restarts the
+  // Bluetooth scan, which clears its results, so an unsaved row can unmount
+  // and come back. The return stays pending until that scan ends and is
+  // retried as the rows change, moving focus only when it was lost.
+  useEffect(() => {
+    if (!isOpen) {
+      guideReturnKeyRef.current = null;
+      return;
+    }
+    if (guiding) {
+      guideSelectRef.current?.focus();
+      return;
+    }
+    const key = guideReturnKeyRef.current;
+    if (key === null) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    rowRefs.current
+      .get(key)
+      ?.querySelector<HTMLElement>('[role="button"]')
+      ?.focus();
+  }, [isOpen, guiding, rows]);
+
+  const wasBluetoothScanningRef = useRef(bluetooth.isScanning);
+  useEffect(() => {
+    if (wasBluetoothScanningRef.current && !bluetooth.isScanning) {
+      guideReturnKeyRef.current = null;
+    }
+    wasBluetoothScanningRef.current = bluetooth.isScanning;
+  }, [bluetooth.isScanning]);
+
   const showNearby =
     bluetooth.supported &&
     appUi.enabled &&
@@ -496,6 +511,7 @@ export function useDeviceConnectionFlow({
       // guide step comes before the connect flow.
       setNearbyError(false);
       setSaveError(false);
+      guideReturnKeyRef.current = null;
       setGuiding({ key: entry.key, device: entry.nearby, name });
     }
   };

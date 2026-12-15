@@ -4,6 +4,7 @@ import { act, render, screen, waitFor } from "@/test-utils";
 import userEvent from "@testing-library/user-event";
 import { PairClientModal } from "@/components/PairClientModal";
 import { CoreAPI, CoreApiError } from "@/lib/coreApi";
+import { RequestCancelledError } from "@/lib/errors";
 import { useStatusStore } from "@/lib/store";
 
 const close = vi.fn();
@@ -62,11 +63,11 @@ describe("PairClientModal", () => {
 
     await screen.findByText("123 456");
     mockStart("654321", 300);
-    act(() => {
-      vi.advanceTimersByTime(2000);
-    });
+    // The async advance yields between timers, so the countdown interval is
+    // registered before the clock passes the PIN's expiry.
+    await act(() => vi.advanceTimersByTimeAsync(2000));
 
-    expect(screen.getByText("pairClient.expired")).toBeInTheDocument();
+    expect(await screen.findByText("pairClient.expired")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "pairClient.newPin" }));
     expect(await screen.findByText("654 321")).toBeInTheDocument();
   });
@@ -88,7 +89,9 @@ describe("PairClientModal", () => {
 
   it("switches to paired when a later paired event arrives, and closing keeps it", async () => {
     mockStart();
-    render(<PairClientModal isOpen={true} close={close} />);
+    const { rerender } = render(
+      <PairClientModal isOpen={true} close={close} />,
+    );
     await screen.findByText("123 456");
 
     act(() => {
@@ -113,7 +116,42 @@ describe("PairClientModal", () => {
       .setup({ advanceTimers: vi.advanceTimersByTime })
       .click(screen.getByRole("button", { name: "pairClient.done" }));
     expect(close).toHaveBeenCalledTimes(1);
+    rerender(<PairClientModal isOpen={false} close={close} />);
     expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("gives back a PIN that resolves after the modal unmounts", async () => {
+    let resolveStart!: (value: { pin: string; expiresAt: number }) => void;
+    vi.spyOn(CoreAPI, "clientsPairStart").mockReturnValue(
+      new Promise((resolve) => {
+        resolveStart = resolve;
+      }),
+    );
+    const cancel = vi
+      .spyOn(CoreAPI, "clientsPairCancel")
+      .mockResolvedValue(undefined);
+    const { unmount } = render(<PairClientModal isOpen={true} close={close} />);
+
+    unmount();
+    await act(async () => {
+      resolveStart({
+        pin: "123456",
+        expiresAt: Math.floor(Date.now() / 1000) + 300,
+      });
+    });
+
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the retry state when the start request is dropped as stale", async () => {
+    vi.spyOn(CoreAPI, "clientsPairStart").mockRejectedValue(
+      new RequestCancelledError("Pairing start request was cancelled"),
+    );
+    render(<PairClientModal isOpen={true} close={close} />);
+
+    expect(
+      await screen.findByText("pairClient.startFailed"),
+    ).toBeInTheDocument();
   });
 
   it("cancels exactly once when closed while a PIN is showing", async () => {

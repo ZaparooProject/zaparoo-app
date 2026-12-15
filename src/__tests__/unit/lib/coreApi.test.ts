@@ -13,6 +13,7 @@ import {
   isUnindexedMediaError,
   isUnsupportedMediaApiError,
 } from "@/lib/coreApi";
+import { RequestCancelledError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { Method, Notification } from "@/lib/models.ts";
 
@@ -376,6 +377,21 @@ describe("CoreAPI", () => {
       pin: "123456",
       expiresAt: 1700000300,
     });
+  });
+
+  it("should reject clients.pair.start when the request resolves as cancelled", async () => {
+    const startPromise = CoreAPI.clientsPairStart();
+    const request = JSON.parse(mockSend.mock.calls[0][0]);
+
+    await CoreAPI.processReceived({
+      data: JSON.stringify({
+        jsonrpc: "2.0",
+        id: request.id,
+        result: { cancelled: true },
+      }),
+    } as MessageEvent);
+
+    await expect(startPromise).rejects.toBeInstanceOf(RequestCancelledError);
   });
 
   it("should reject a forbidden clients.pair.start with its category", async () => {

@@ -99,8 +99,14 @@ export function PairClientModal({
     if (isOpen) setPhase({ kind: "starting" });
   }
 
+  // Unmounting counts as closing, so a PIN that resolves after the owner
+  // leaves is given back. StrictMode's replay sets it again before the
+  // reused request resolves.
   useEffect(() => {
     openRef.current = isOpen;
+    return () => {
+      openRef.current = false;
+    };
   }, [isOpen]);
 
   // Start on open; on close, give back a PIN that is still live. Closing

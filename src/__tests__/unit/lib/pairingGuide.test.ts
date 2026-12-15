@@ -18,6 +18,8 @@ describe("guessPairingGuidePlatform", () => {
     ["chimeraos", "linux"],
     ["armada", "linux"],
     ["mistex", "other"],
+    ["__proto__", "other"],
+    ["constructor", "other"],
   ] as const)("maps platform id %s to %s", (platform, expected) => {
     expect(guessPairingGuidePlatform({ platform })).toBe(expected);
   });

@@ -1616,9 +1616,13 @@ class CoreApi {
    * client and member after that.
    */
   clientsPairStart(): Promise<ClientsPairStartResponse> {
-    return this.call(Method.ClientsPairStart).then(
-      (result) => result as ClientsPairStartResponse,
-    );
+    return this.call(Method.ClientsPairStart).then((result) => {
+      // A request queued while offline can be dropped as stale on reconnect.
+      if (isCancelled(result)) {
+        throw new RequestCancelledError("Pairing start request was cancelled");
+      }
+      return result as ClientsPairStartResponse;
+    });
   }
 
   clientsPairCancel(): Promise<void> {
