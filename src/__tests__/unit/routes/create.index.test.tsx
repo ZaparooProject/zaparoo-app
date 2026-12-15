@@ -452,6 +452,68 @@ describe("Create Index Route", () => {
       );
     });
 
+    it("should write the root-relative path when Core reports one", async () => {
+      setActiveMedia();
+      mockMediaActive.mockImplementationOnce(async () => ({
+        ...mockState.playing,
+        zapScript: "@SNES/Super Mario World",
+        relativePath: "SNES/smw.sfc",
+        mediaId: 42,
+      }));
+      const user = userEvent.setup();
+      renderComponent();
+
+      await user.click(
+        screen.getByRole("button", {
+          name: /create\.currentGameHeading/i,
+        }),
+      );
+      await user.click(
+        await screen.findByRole("radio", {
+          name: /create\.search\.pathLabel/i,
+        }),
+      );
+      await user.click(
+        screen.getByRole("button", {
+          name: /create\.search\.writeLabel/i,
+        }),
+      );
+
+      expect(mockNfcWriter.write).toHaveBeenCalledWith("write", "SNES/smw.sfc");
+      expect(mockNfcWriter.write).not.toHaveBeenCalledWith(
+        "write",
+        "/games/smw.sfc",
+      );
+    });
+
+    it("should keep writing the title ZapScript by default when a relative path is present", async () => {
+      setActiveMedia();
+      mockMediaActive.mockImplementationOnce(async () => ({
+        ...mockState.playing,
+        zapScript: "@SNES/Super Mario World",
+        relativePath: "SNES/smw.sfc",
+        mediaId: 42,
+      }));
+      const user = userEvent.setup();
+      renderComponent();
+
+      await user.click(
+        screen.getByRole("button", {
+          name: /create\.currentGameHeading/i,
+        }),
+      );
+      await user.click(
+        screen.getByRole("button", {
+          name: /create\.search\.writeLabel/i,
+        }),
+      );
+
+      expect(mockNfcWriter.write).toHaveBeenCalledWith(
+        "write",
+        "@SNES/Super Mario World",
+      );
+    });
+
     it("should only expose write action", async () => {
       setActiveMedia();
       const user = userEvent.setup();

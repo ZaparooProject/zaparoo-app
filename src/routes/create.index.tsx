@@ -39,6 +39,8 @@ function toMediaDetails(
     },
     name: playing.mediaName,
     path: playing.mediaPath,
+    relativePath: playing.relativePath,
+    mediaId: playing.mediaId,
     zapScript: includeZapScript ? playing.zapScript : undefined,
     tags: [],
   };
