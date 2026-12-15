@@ -452,7 +452,7 @@ describe("Create Index Route", () => {
       );
     });
 
-    it("should write the root-relative path when Core reports one", async () => {
+    it("should write the relative path when Core reports one", async () => {
       setActiveMedia();
       mockMediaActive.mockImplementationOnce(async () => ({
         ...mockState.playing,
