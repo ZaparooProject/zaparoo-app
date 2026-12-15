@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { showRateLimitedErrorToast } from "@/lib/toastUtils";
 import { parseRunFailed, runFailedFeedback } from "@/lib/runFailed";
+import { parseClientsPaired } from "@/lib/clientsPaired";
 import {
   connectionManager,
   type TransportState,
@@ -1161,6 +1162,12 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
             // block so lifecycle reconnects are no longer suppressed.
             logger.log("client paired notification received");
             connectionManager.clearEncryptionBlockActive();
+            const paired = parseClientsPaired(notification.params);
+            if (paired) {
+              useStatusStore
+                .getState()
+                .setClientsPairedEvent({ ...paired, receivedAt: Date.now() });
+            }
             break;
           }
 

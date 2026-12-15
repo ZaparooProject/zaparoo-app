@@ -26,6 +26,9 @@ import {
 } from "@/lib/crypto/credentials";
 import { connectionManager } from "@/lib/transport";
 import { logger } from "@/lib/logger";
+import { PairingGuide } from "@/components/PairingGuide";
+import { guessPairingGuidePlatform } from "@/lib/pairingGuide";
+import { useDeviceRegistry } from "@/lib/devices/deviceRegistry";
 
 function safePlatform(): string {
   try {
@@ -70,6 +73,14 @@ export function PairingModal({
   connected,
 }: PairingModalProps) {
   const { t } = useTranslation();
+
+  const record = useDeviceRegistry((s) =>
+    recordId ? s.records[recordId] : undefined,
+  );
+  const initialPlatform = guessPairingGuidePlatform({
+    platform: record?.platform,
+    names: [record?.name, record?.ble?.name],
+  });
 
   const [pin, setPin] = useState("");
   const [clientName, setClientName] = useState("");
@@ -285,6 +296,8 @@ export function PairingModal({
           <p className="text-muted-foreground text-sm">
             {t("pairing.description")}
           </p>
+
+          <PairingGuide initialPlatform={initialPlatform} />
 
           {overBluetooth ? (
             <p className="text-foreground text-sm font-medium">

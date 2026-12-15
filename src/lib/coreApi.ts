@@ -18,6 +18,7 @@ import {
   RemoteBackupRestoreResponse,
   RemoteBackupRunResponse,
   ClientsCurrentResponse,
+  ClientsPairStartResponse,
   DeleteInboxRequest,
   type Deck,
   type DeckNewParams,
@@ -1607,6 +1608,21 @@ class CoreApi {
     return this.call(Method.ClientsCurrent).then(
       (result) => result as ClientsCurrentResponse,
     );
+  }
+
+  /**
+   * Starts pairing and shows a PIN on the device. Local only on Core
+   * (forbidden otherwise). No role is sent, so Core picks admin for the first
+   * client and member after that.
+   */
+  clientsPairStart(): Promise<ClientsPairStartResponse> {
+    return this.call(Method.ClientsPairStart).then(
+      (result) => result as ClientsPairStartResponse,
+    );
+  }
+
+  clientsPairCancel(): Promise<void> {
+    return this.call(Method.ClientsPairCancel).then(() => undefined);
   }
 
   run(params: LaunchRequest): Promise<void> {

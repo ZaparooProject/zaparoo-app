@@ -39,6 +39,8 @@ import {
 } from "@/lib/transport/ble/identify";
 import { BleLinkAbortedError } from "@/lib/transport/ble/link";
 import type { NearbyBluetoothDevice } from "@/lib/transport/ble/scanner";
+import { PairingGuide } from "@/components/PairingGuide";
+import { guessPairingGuidePlatform } from "@/lib/pairingGuide";
 
 const DEVICE_SCAN_DURATION_MS = 5_000;
 /** How long a Bluetooth connection runs before it is called slow but fine. */
@@ -127,6 +129,10 @@ export function useDeviceConnectionFlow({
   const [enteringAddress, setEnteringAddress] = useState(false);
   const [address, setAddress] = useState("");
   const [addressError, setAddressError] = useState("");
+  const [guiding, setGuiding] = useState<{
+    device: NearbyBluetoothDevice;
+    name: string;
+  } | null>(null);
   const [wasOpen, setWasOpen] = useState(isOpen);
   const addressInputRef = useRef<HTMLInputElement>(null);
   const enterAddressRef = useRef<HTMLDivElement>(null);
@@ -138,6 +144,7 @@ export function useDeviceConnectionFlow({
     setAddressError("");
     setIdentifying(null);
     setSaveError(false);
+    setGuiding(null);
   }
 
   useEffect(() => {
@@ -190,6 +197,7 @@ export function useDeviceConnectionFlow({
   }, [records]);
 
   const isIdentifying = identifying !== null;
+  const isGuiding = guiding !== null;
   const identifyingId = identifying?.peripheralId;
 
   const abortIdentify = useCallback(() => {
@@ -238,7 +246,13 @@ export function useDeviceConnectionFlow({
   }, [appUi.enabled, clearScanTimer, startScan, stopScan]);
 
   useEffect(() => {
-    if (!isOpen || enteringAddress || isIdentifying || !appUi.enabled) {
+    if (
+      !isOpen ||
+      enteringAddress ||
+      isIdentifying ||
+      isGuiding ||
+      !appUi.enabled
+    ) {
       clearScanTimer();
       stopScan();
       return;
@@ -256,11 +270,12 @@ export function useDeviceConnectionFlow({
     isOpen,
     enteringAddress,
     isIdentifying,
+    isGuiding,
     stopScan,
   ]);
 
   const bluetooth = useBluetoothScan(
-    isOpen && !enteringAddress && !isIdentifying && appUi.enabled,
+    isOpen && !enteringAddress && !isIdentifying && !isGuiding && appUi.enabled,
     DEVICE_SCAN_DURATION_MS,
   );
   const nearbyFound = bluetooth.devices;
@@ -455,7 +470,11 @@ export function useDeviceConnectionFlow({
         selectScanDevice(discoveredDeviceToRegistration(entry.discovered)),
       );
     } else if (entry.nearby) {
-      void selectNearby(entry.nearby, name);
+      // A new Bluetooth device needs its pairing PIN on screen first, so the
+      // guide step comes before the connect flow.
+      setNearbyError(false);
+      setSaveError(false);
+      setGuiding({ device: entry.nearby, name });
     }
   };
 
@@ -529,6 +548,23 @@ export function useDeviceConnectionFlow({
         className="w-full"
       />
     )
+  ) : guiding ? (
+    <div className="wui-action-grid [&>*]:min-h-12 [&>*]:w-full [&>*]:max-w-none">
+      <Button
+        variant="secondary"
+        label={t("nav.cancel")}
+        onClick={() => setGuiding(null)}
+      />
+      <Button
+        intent="primary"
+        label={t("pairingGuide.ready")}
+        onClick={() => {
+          const g = guiding;
+          setGuiding(null);
+          void selectNearby(g.device, g.name);
+        }}
+      />
+    </div>
   ) : enteringAddress ? (
     <div className="wui-action-grid [&>*]:min-h-12 [&>*]:w-full [&>*]:max-w-none">
       <Button
@@ -559,6 +595,17 @@ export function useDeviceConnectionFlow({
               {t("settings.bluetoothScan.stillWorking")}
             </p>
           )}
+        </div>
+      ) : guiding ? (
+        <div className="flex flex-col gap-4 py-2">
+          <p className="text-muted-foreground text-sm">
+            {t("pairingGuide.intro")}
+          </p>
+          <PairingGuide
+            initialPlatform={guessPairingGuidePlatform({
+              names: [guiding.device.name, guiding.name],
+            })}
+          />
         </div>
       ) : enteringAddress ? (
         // Enter submits on keydown through the form, so the keypress that
@@ -699,11 +746,13 @@ export function useDeviceConnectionFlow({
     </>
   );
   return {
-    title: t(
-      enteringAddress
-        ? "settings.deviceSetup.enterAddress"
-        : "scan.deviceSheetTitle",
-    ),
+    title: guiding
+      ? t("pairingGuide.title", { device: guiding.name })
+      : t(
+          enteringAddress
+            ? "settings.deviceSetup.enterAddress"
+            : "scan.deviceSheetTitle",
+        ),
     content,
     footer,
   };

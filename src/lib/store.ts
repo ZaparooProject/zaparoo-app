@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { User } from "@capacitor-firebase/authentication";
 import {
   ClientsCurrentResponse,
+  ClientsPairedNotification,
   IndexResponse,
   InboxMessage,
   type MediaSlot,
@@ -157,6 +158,13 @@ interface StatusState {
 
   currentClient: ClientsCurrentResponse | null;
   setCurrentClient: (client: ClientsCurrentResponse | null) => void;
+
+  clientsPairedEvent:
+    | (ClientsPairedNotification & { receivedAt: number })
+    | null;
+  setClientsPairedEvent: (
+    event: (ClientsPairedNotification & { receivedAt: number }) | null,
+  ) => void;
 
   encryptionState: EncryptionState;
   setEncryptionState: (state: EncryptionState) => void;
@@ -321,6 +329,9 @@ export const useStatusStore = create<StatusState>()((set) => ({
   currentClient: null,
   setCurrentClient: (client) => set({ currentClient: client }),
 
+  clientsPairedEvent: null,
+  setClientsPairedEvent: (event) => set({ clientsPairedEvent: event }),
+
   encryptionState: "unknown",
   setEncryptionState: (state) => set({ encryptionState: state }),
 
@@ -379,6 +390,7 @@ export const useStatusStore = create<StatusState>()((set) => ({
       coreVersionPending: false,
       coreVersionConfirmed: false,
       currentClient: null,
+      clientsPairedEvent: null,
       encryptionState: "unknown",
       pairingRequired: false,
       inboxMessages: [],

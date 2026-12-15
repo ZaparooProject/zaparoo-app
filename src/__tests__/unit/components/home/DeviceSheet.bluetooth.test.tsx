@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => ({
     isScanning: false,
     scanFailed: false,
     canOpenSettings: false,
+    enabled: true,
   },
 }));
 
@@ -74,11 +75,14 @@ vi.mock("@/hooks/useSelectDevice", () => ({
 }));
 
 vi.mock("@/hooks/useBluetoothScan", () => ({
-  useBluetoothScan: () => ({
-    ...mocks.bluetooth,
-    rescan: mocks.rescan,
-    openSettings: mocks.openSettings,
-  }),
+  useBluetoothScan: (enabled: boolean) => {
+    mocks.bluetooth.enabled = enabled;
+    return {
+      ...mocks.bluetooth,
+      rescan: mocks.rescan,
+      openSettings: mocks.openSettings,
+    };
+  },
 }));
 
 vi.mock("@/lib/transport/ble/identify", () => ({
@@ -117,6 +121,13 @@ function rowTexts() {
         text !== "settings.deviceSetup.addDeviceManually" &&
         text !== "settings.bluetoothScan.openSettings",
     );
+}
+
+/** Confirms the pairing-guide step so the connect flow can run. */
+async function confirmGuide(
+  user: ReturnType<typeof userEvent.setup>,
+): Promise<void> {
+  await user.click(screen.getByRole("button", { name: "pairingGuide.ready" }));
 }
 
 function networkRecord(
@@ -167,6 +178,7 @@ describe("DeviceSheet nearby Bluetooth devices", () => {
       isScanning: false,
       scanFailed: false,
       canOpenSettings: false,
+      enabled: true,
     };
     deviceRegistry.installForTests({
       schemaVersion: 2,
@@ -490,6 +502,7 @@ describe("DeviceSheet nearby Bluetooth devices", () => {
     await user.click(
       within(deviceList()).getByRole("button", { name: /Near Core/ }),
     );
+    await confirmGuide(user);
 
     expect(mocks.identify).toHaveBeenCalledWith(
       "NEAR",
@@ -538,6 +551,7 @@ describe("DeviceSheet nearby Bluetooth devices", () => {
       await user.click(
         within(deviceList()).getByRole("button", { name: /Near Core/ }),
       );
+      await confirmGuide(user);
       // The click itself let a little time pass already.
       act(() => {
         vi.advanceTimersByTime(IDENTIFY_SLOW_AFTER_MS / 2);
@@ -567,8 +581,72 @@ describe("DeviceSheet nearby Bluetooth devices", () => {
     await user.click(
       within(deviceList()).getByRole("button", { name: /Near Core/ }),
     );
+    await confirmGuide(user);
 
     expect(mocks.stopScan).toHaveBeenCalled();
+  });
+
+  it("shows the pairing guide before connecting a new Bluetooth device", async () => {
+    const user = userEvent.setup();
+    mocks.bluetooth.devices = [{ peripheralId: "NEAR", name: "Near Core" }];
+    mocks.identify.mockResolvedValue({ deviceId: "core-1" });
+    renderSheet();
+
+    await user.click(
+      within(deviceList()).getByRole("button", { name: /Near Core/ }),
+    );
+
+    expect(screen.getByText("pairingGuide.intro")).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "pairingGuide.platformLabel" }),
+    ).toBeInTheDocument();
+    expect(mocks.identify).not.toHaveBeenCalled();
+
+    await confirmGuide(user);
+    expect(mocks.identify).toHaveBeenCalledWith(
+      "NEAR",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  });
+
+  it("returns to the list when the pairing guide is cancelled", async () => {
+    const user = userEvent.setup();
+    mocks.bluetooth.devices = [{ peripheralId: "NEAR", name: "Near Core" }];
+    renderSheet();
+
+    await user.click(
+      within(deviceList()).getByRole("button", { name: /Near Core/ }),
+    );
+    await user.click(screen.getByRole("button", { name: "nav.cancel" }));
+
+    expect(rowTexts()).toEqual(["Near Core", "Known Bluetooth Core"]);
+    expect(mocks.identify).not.toHaveBeenCalled();
+  });
+
+  it("preselects the guide platform guessed from the device name", async () => {
+    const user = userEvent.setup();
+    mocks.bluetooth.devices = [{ peripheralId: "NEAR", name: "MiSTer" }];
+    renderSheet();
+
+    await user.click(
+      within(deviceList()).getByRole("button", { name: /MiSTer/ }),
+    );
+
+    expect(
+      screen.getByRole("combobox", { name: "pairingGuide.platformLabel" }),
+    ).toHaveValue("mister");
+  });
+
+  it("pauses Bluetooth scanning while the pairing guide is open", async () => {
+    const user = userEvent.setup();
+    mocks.bluetooth.devices = [{ peripheralId: "NEAR", name: "Near Core" }];
+    renderSheet();
+
+    await user.click(
+      within(deviceList()).getByRole("button", { name: /Near Core/ }),
+    );
+
+    expect(mocks.bluetooth.enabled).toBe(false);
   });
 
   it("cancels reaching a device and returns to the list", async () => {
@@ -586,6 +664,7 @@ describe("DeviceSheet nearby Bluetooth devices", () => {
     await user.click(
       within(deviceList()).getByRole("button", { name: /Near Core/ }),
     );
+    await confirmGuide(user);
     const { signal } = mocks.identify.mock.calls[0]![1] as IdentifyOptions;
     expect(signal?.aborted).toBe(false);
 
@@ -615,6 +694,7 @@ describe("DeviceSheet nearby Bluetooth devices", () => {
     await user.click(
       within(deviceList()).getByRole("button", { name: /Near Core/ }),
     );
+    await confirmGuide(user);
     await user.click(screen.getByRole("button", { name: "nav.cancel" }));
     await act(async () => fail(new Error("link dropped")));
 
@@ -638,6 +718,7 @@ describe("DeviceSheet nearby Bluetooth devices", () => {
     await user.click(
       within(deviceList()).getByRole("button", { name: /Near Core/ }),
     );
+    await confirmGuide(user);
 
     await waitFor(() =>
       expect(mocks.selectBluetoothDevice).toHaveBeenCalledTimes(1),
@@ -664,6 +745,7 @@ describe("DeviceSheet nearby Bluetooth devices", () => {
     await user.click(
       within(deviceList()).getByRole("button", { name: /Near Core/ }),
     );
+    await confirmGuide(user);
 
     // The progress view is gone: the list is back, with the one error.
     expect(await within(deviceList()).findByRole("alert")).toHaveTextContent(
@@ -676,6 +758,7 @@ describe("DeviceSheet nearby Bluetooth devices", () => {
     await user.click(
       within(deviceList()).getByRole("button", { name: /Near Core/ }),
     );
+    await confirmGuide(user);
 
     await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
     expect(mocks.selectBluetoothDevice).toHaveBeenCalledTimes(2);
@@ -694,6 +777,7 @@ describe("DeviceSheet nearby Bluetooth devices", () => {
     await user.click(
       within(deviceList()).getByRole("button", { name: /Near Core/ }),
     );
+    await confirmGuide(user);
 
     expect(await within(deviceList()).findByRole("alert")).toHaveTextContent(
       "settings.bluetoothScan.connectFailed",
