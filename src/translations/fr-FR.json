@@ -1782,7 +1782,22 @@
         "reportIssue": "Signaler un problème sur GitHub",
         "emailLabel": "E-mail de l’assistance :"
       },
-      "savedDevices": "Appareils enregistrés"
+      "savedDevices": "Appareils enregistrés",
+      "bluetoothScan": {
+        "unnamed": "Appareil Zaparoo",
+        "viaBluetooth": "Bluetooth",
+        "connecting": "Connexion...",
+        "stepPairing": "Si votre téléphone le demande, acceptez l’association.",
+        "stepSecuring": "Sécurisation de la connexion...",
+        "stepReading": "Presque terminé...",
+        "stillWorking": "Toujours en cours. La première configuration Bluetooth peut prendre jusqu’à une demi-minute.",
+        "connectFailed": "Connexion impossible. Vérifiez que l’appareil affiche toujours son code PIN, rapprochez-vous et réessayez.",
+        "scanFailed": "Impossible de rechercher des appareils Bluetooth",
+        "disabled": "Le Bluetooth est désactivé. Activez-le pour trouver les appareils à proximité.",
+        "denied": "Autorisez l’accès Bluetooth pour trouver les appareils à proximité.",
+        "locationOff": "Activez la localisation pour trouver les appareils à proximité.",
+        "openSettings": "Ouvrir les réglages"
+      }
     },
     "systemSelector": {
       "loadError": "Impossible de charger les systèmes",
@@ -1996,6 +2011,48 @@
       "screenshotError": "Impossible de prendre une capture d’écran",
       "screenshotShareError": "Impossible de partager la capture d’écran",
       "disconnected": "Connectez-vous à un appareil avant d’envoyer une saisie"
+    },
+    "pairingGuide": {
+      "title": "Afficher un code PIN sur {{device}}",
+      "intro": "Lancez l’association sur l’appareil. Il affiche un code PIN à 6 chiffres à saisir dans cette application.",
+      "platformLabel": "Zaparoo tourne sur",
+      "platforms": {
+        "mister": "MiSTer",
+        "batocera": "Batocera",
+        "windows": "Windows",
+        "mac": "macOS",
+        "linux": "Linux ou bureau SteamOS",
+        "other": "Autre chose"
+      },
+      "steps": {
+        "misterOpen": "Sur le MiSTer, ouvrez le menu Scripts et lancez zaparoo.",
+        "batoceraOpen": "Dans Batocera, ouvrez Ports et lancez Zaparoo.",
+        "otherOpen": "Ouvrez Zaparoo sur l’appareil.",
+        "tuiPair": "Choisissez Réglages, puis Clients, puis Appairer.",
+        "tuiConfirm": "Si on vous le demande, choisissez Oui. Si un rôle est demandé, choisissez Membre, ou Admin pour un contrôle total.",
+        "windowsOpen": "Cliquez sur l’icône Zaparoo près de l’horloge, dans la barre des tâches. Si elle est masquée, cliquez d’abord sur la flèche ^.",
+        "macOpen": "Cliquez sur l’icône Zaparoo dans la barre des menus.",
+        "trayPair": "Choisissez « Pair Device ». Une fenêtre affiche le code PIN.",
+        "linuxOpen": "Ouvrez Zaparoo Core depuis le menu des applications. Il s’ouvre dans votre navigateur web.",
+        "linuxPair": "Allez dans Réglages, puis Appareils, puis Associer un client."
+      },
+      "keepShowing": "Laissez le code PIN affiché jusqu’à ce que cette application confirme l’association.",
+      "ready": "Je vois le code PIN"
+    },
+    "pairClient": {
+      "action": "Associer un client",
+      "title": "Associer un client",
+      "instructions": "Sur votre téléphone ou tablette, ouvrez l’application Zaparoo, choisissez cet appareil et saisissez ce code PIN.",
+      "pinLabel": "PIN",
+      "expiresIn": "Expire dans {{time}}",
+      "starting": "Obtention d’un code PIN...",
+      "expired": "Ce code PIN a expiré.",
+      "newPin": "Obtenir un nouveau code PIN",
+      "paired": "Associé à {{name}}",
+      "pairedUnnamed": "Client associé",
+      "done": "Terminé",
+      "startFailed": "Impossible de lancer l’association. Réessayez.",
+      "notLocal": "L’association ne peut être lancée que sur l’appareil lui-même."
     },
     "pairing": {
       "title": "Associer un appareil",

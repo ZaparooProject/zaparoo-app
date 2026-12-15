@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { PlusIcon } from "lucide-react";
+import { KeyRoundIcon, PlusIcon } from "lucide-react";
 import { platformDisplayName } from "@/lib/platformNames";
 import { DeviceSheet } from "@/components/home/DeviceSheet";
 import { useConnection } from "@/hooks/useConnection";
@@ -28,6 +28,7 @@ import { InlineLoading } from "@/components/InlineLoading";
 import { useStatusStore } from "@/lib/store";
 import { BackIcon } from "@/lib/images";
 import { DeviceRow } from "@/components/DeviceRow";
+import { PairClientModal } from "@/components/PairClientModal";
 
 interface DeviceListEntry {
   record: DeviceRecord;
@@ -78,6 +79,13 @@ export function Devices() {
   } = useDeviceSheetController();
 
   const [pairedKeys, setPairedKeys] = useState<Set<string>>(new Set());
+  const [pairOpen, setPairOpen] = useState(false);
+
+  // Core reports `access` from 2.17, and `clients.pair.start` exists since
+  // 2.11, so any Core reporting an access level supports the method: no
+  // feature gate is needed. Only localhost may call it.
+  const currentClient = useStatusStore((s) => s.currentClient);
+  const canShowPin = isConnected && currentClient?.access === "localhost";
 
   // Pairing stores a credential and restarts the connection, so the lock
   // icons are re-read whenever the encryption state settles again.
@@ -214,10 +222,21 @@ export function Devices() {
             onClick={() => setSheetOpen(true)}
           />
         )}
+        {registrySettled && canShowPin && (
+          <Button
+            label={t("pairClient.action")}
+            variant="secondary"
+            icon={<KeyRoundIcon size={20} />}
+            className="w-full"
+            aria-expanded={pairOpen}
+            onClick={() => setPairOpen(true)}
+          />
+        )}
       </section>
       {!sharedSheet && (
         <DeviceSheet isOpen={sheetOpen} close={() => setSheetOpen(false)} />
       )}
+      <PairClientModal isOpen={pairOpen} close={() => setPairOpen(false)} />
     </PageFrame>
   );
 }

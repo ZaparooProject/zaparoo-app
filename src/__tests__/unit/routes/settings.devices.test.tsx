@@ -67,8 +67,10 @@ vi.mock("@/hooks/usePageHeadingFocus", () => ({
   usePageHeadingFocus: vi.fn(),
 }));
 
+const connectionMocks = vi.hoisted(() => ({ isConnected: true }));
+
 vi.mock("@/hooks/useConnection", () => ({
-  useConnection: () => ({ isConnected: true }),
+  useConnection: () => ({ isConnected: connectionMocks.isConnected }),
 }));
 
 import "@/routes/settings.devices";
@@ -109,6 +111,7 @@ describe("Settings Devices Route", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    connectionMocks.isConnected = true;
     CoreAPI.reset();
     useStatusStore.setState({
       connected: false,
@@ -481,6 +484,81 @@ describe("Settings Devices Route", () => {
     expect(
       screen.getByRole("button", { name: "settings.addDevice", hidden: true }),
     ).toHaveAttribute("aria-expanded", "true");
+  });
+
+  describe("Pair a client button", () => {
+    it("shows for a localhost Core client", async () => {
+      await seedRecords([{ address: "192.168.1.10", name: "Alpha" }], 0);
+      useStatusStore.setState({
+        currentClient: {
+          paired: true,
+          role: "admin",
+          capabilities: [],
+          access: "localhost",
+        },
+      });
+      renderRoute();
+
+      expect(
+        await screen.findByRole("button", { name: "pairClient.action" }),
+      ).toBeVisible();
+    });
+
+    it("hides for an admin client", async () => {
+      await seedRecords([{ address: "192.168.1.10", name: "Alpha" }], 0);
+      useStatusStore.setState({
+        currentClient: {
+          paired: true,
+          role: "admin",
+          capabilities: [],
+          access: "admin",
+        },
+      });
+      renderRoute();
+
+      expect(
+        await screen.findByRole("button", { name: "settings.addDevice" }),
+      ).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: "pairClient.action" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("hides when Core reports no access level", async () => {
+      await seedRecords([{ address: "192.168.1.10", name: "Alpha" }], 0);
+      useStatusStore.setState({
+        currentClient: { paired: true, role: null, capabilities: [] },
+      });
+      renderRoute();
+
+      expect(
+        await screen.findByRole("button", { name: "settings.addDevice" }),
+      ).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: "pairClient.action" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("hides while disconnected", async () => {
+      connectionMocks.isConnected = false;
+      await seedRecords([{ address: "192.168.1.10", name: "Alpha" }], 0);
+      useStatusStore.setState({
+        currentClient: {
+          paired: true,
+          role: "admin",
+          capabilities: [],
+          access: "localhost",
+        },
+      });
+      renderRoute();
+
+      expect(
+        await screen.findByRole("button", { name: "settings.addDevice" }),
+      ).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: "pairClient.action" }),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it("should open the shared device sheet instead of its own when one is provided", async () => {

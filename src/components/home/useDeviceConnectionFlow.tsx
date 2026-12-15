@@ -39,6 +39,8 @@ import {
 } from "@/lib/transport/ble/identify";
 import { BleLinkAbortedError } from "@/lib/transport/ble/link";
 import type { NearbyBluetoothDevice } from "@/lib/transport/ble/scanner";
+import { PairingGuide } from "@/components/PairingGuide";
+import { guessPairingGuidePlatform } from "@/lib/pairingGuide";
 
 const DEVICE_SCAN_DURATION_MS = 5_000;
 /** How long a Bluetooth connection runs before it is called slow but fine. */
@@ -127,6 +129,15 @@ export function useDeviceConnectionFlow({
   const [enteringAddress, setEnteringAddress] = useState(false);
   const [address, setAddress] = useState("");
   const [addressError, setAddressError] = useState("");
+  const [guiding, setGuiding] = useState<{
+    key: string;
+    device: NearbyBluetoothDevice;
+    name: string;
+  } | null>(null);
+  const guideSelectRef = useRef<HTMLSelectElement>(null);
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
+  // The row whose guide was cancelled, so focus can go back to it.
+  const guideReturnKeyRef = useRef<string | null>(null);
   const [wasOpen, setWasOpen] = useState(isOpen);
   const addressInputRef = useRef<HTMLInputElement>(null);
   const enterAddressRef = useRef<HTMLDivElement>(null);
@@ -138,6 +149,7 @@ export function useDeviceConnectionFlow({
     setAddressError("");
     setIdentifying(null);
     setSaveError(false);
+    setGuiding(null);
   }
 
   useEffect(() => {
@@ -190,6 +202,7 @@ export function useDeviceConnectionFlow({
   }, [records]);
 
   const isIdentifying = identifying !== null;
+  const isGuiding = guiding !== null;
   const identifyingId = identifying?.peripheralId;
 
   const abortIdentify = useCallback(() => {
@@ -238,7 +251,13 @@ export function useDeviceConnectionFlow({
   }, [appUi.enabled, clearScanTimer, startScan, stopScan]);
 
   useEffect(() => {
-    if (!isOpen || enteringAddress || isIdentifying || !appUi.enabled) {
+    if (
+      !isOpen ||
+      enteringAddress ||
+      isIdentifying ||
+      isGuiding ||
+      !appUi.enabled
+    ) {
       clearScanTimer();
       stopScan();
       return;
@@ -256,11 +275,12 @@ export function useDeviceConnectionFlow({
     isOpen,
     enteringAddress,
     isIdentifying,
+    isGuiding,
     stopScan,
   ]);
 
   const bluetooth = useBluetoothScan(
-    isOpen && !enteringAddress && !isIdentifying && appUi.enabled,
+    isOpen && !enteringAddress && !isIdentifying && !isGuiding && appUi.enabled,
     DEVICE_SCAN_DURATION_MS,
   );
   const nearbyFound = bluetooth.devices;
@@ -357,6 +377,38 @@ export function useDeviceConnectionFlow({
         .join(" · "),
     }));
   }, [listedDevices, t]);
+
+  // The guide replaces the row that opened it, so focus moves to its picker
+  // and, on Cancel, back to that row. Leaving the guide restarts the
+  // Bluetooth scan, which clears its results, so an unsaved row can unmount
+  // and come back. The return stays pending until that scan ends and is
+  // retried as the rows change, moving focus only when it was lost.
+  useEffect(() => {
+    if (!isOpen) {
+      guideReturnKeyRef.current = null;
+      return;
+    }
+    if (guiding) {
+      guideSelectRef.current?.focus();
+      return;
+    }
+    const key = guideReturnKeyRef.current;
+    if (key === null) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    rowRefs.current
+      .get(key)
+      ?.querySelector<HTMLElement>('[role="button"]')
+      ?.focus();
+  }, [isOpen, guiding, rows]);
+
+  const wasBluetoothScanningRef = useRef(bluetooth.isScanning);
+  useEffect(() => {
+    if (wasBluetoothScanningRef.current && !bluetooth.isScanning) {
+      guideReturnKeyRef.current = null;
+    }
+    wasBluetoothScanningRef.current = bluetooth.isScanning;
+  }, [bluetooth.isScanning]);
 
   const showNearby =
     bluetooth.supported &&
@@ -455,7 +507,12 @@ export function useDeviceConnectionFlow({
         selectScanDevice(discoveredDeviceToRegistration(entry.discovered)),
       );
     } else if (entry.nearby) {
-      void selectNearby(entry.nearby, name);
+      // A new Bluetooth device needs its pairing PIN on screen first, so the
+      // guide step comes before the connect flow.
+      setNearbyError(false);
+      setSaveError(false);
+      guideReturnKeyRef.current = null;
+      setGuiding({ key: entry.key, device: entry.nearby, name });
     }
   };
 
@@ -499,24 +556,33 @@ export function useDeviceConnectionFlow({
     const reachable =
       entry.discovered !== undefined || entry.nearby !== undefined;
     return (
-      <DeviceRow
+      <div
         key={entry.key}
-        entry={{ name, ...(detail ? { detail } : {}) }}
-        onSelect={() => selectDevice(entry, name)}
-        rightSlot={
-          // Pairing needs the device in reach, so the action is
-          // offered only for a saved device a scan can see.
-          record && reachable ? (
-            <Button
-              icon={<KeyRoundIcon size={20} />}
-              variant="ghost"
-              shape="square"
-              aria-label={t("settings.pairDevice", { device: name })}
-              onClick={() => void pairAgain(record.recordId)}
-            />
-          ) : undefined
-        }
-      />
+        ref={(element) => {
+          if (element) rowRefs.current.set(entry.key, element);
+          return () => {
+            rowRefs.current.delete(entry.key);
+          };
+        }}
+      >
+        <DeviceRow
+          entry={{ name, ...(detail ? { detail } : {}) }}
+          onSelect={() => selectDevice(entry, name)}
+          rightSlot={
+            // Pairing needs the device in reach, so the action is
+            // offered only for a saved device a scan can see.
+            record && reachable ? (
+              <Button
+                icon={<KeyRoundIcon size={20} />}
+                variant="ghost"
+                shape="square"
+                aria-label={t("settings.pairDevice", { device: name })}
+                onClick={() => void pairAgain(record.recordId)}
+              />
+            ) : undefined
+          }
+        />
+      </div>
     );
   };
 
@@ -529,6 +595,26 @@ export function useDeviceConnectionFlow({
         className="w-full"
       />
     )
+  ) : guiding ? (
+    <div className="wui-action-grid [&>*]:min-h-12 [&>*]:w-full [&>*]:max-w-none">
+      <Button
+        variant="secondary"
+        label={t("nav.cancel")}
+        onClick={() => {
+          guideReturnKeyRef.current = guiding.key;
+          setGuiding(null);
+        }}
+      />
+      <Button
+        intent="primary"
+        label={t("pairingGuide.ready")}
+        onClick={() => {
+          const g = guiding;
+          setGuiding(null);
+          void selectNearby(g.device, g.name);
+        }}
+      />
+    </div>
   ) : enteringAddress ? (
     <div className="wui-action-grid [&>*]:min-h-12 [&>*]:w-full [&>*]:max-w-none">
       <Button
@@ -559,6 +645,18 @@ export function useDeviceConnectionFlow({
               {t("settings.bluetoothScan.stillWorking")}
             </p>
           )}
+        </div>
+      ) : guiding ? (
+        <div className="flex flex-col gap-4 py-2">
+          <p className="text-muted-foreground text-sm">
+            {t("pairingGuide.intro")}
+          </p>
+          <PairingGuide
+            selectRef={guideSelectRef}
+            initialPlatform={guessPairingGuidePlatform({
+              names: [guiding.device.name, guiding.name],
+            })}
+          />
         </div>
       ) : enteringAddress ? (
         // Enter submits on keydown through the form, so the keypress that
@@ -699,11 +797,13 @@ export function useDeviceConnectionFlow({
     </>
   );
   return {
-    title: t(
-      enteringAddress
-        ? "settings.deviceSetup.enterAddress"
-        : "scan.deviceSheetTitle",
-    ),
+    title: guiding
+      ? t("pairingGuide.title", { device: guiding.name })
+      : t(
+          enteringAddress
+            ? "settings.deviceSetup.enterAddress"
+            : "scan.deviceSheetTitle",
+        ),
     content,
     footer,
   };

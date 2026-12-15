@@ -1782,7 +1782,22 @@
         "reportIssue": "GitHubで問題を報告",
         "emailLabel": "サポートメール:"
       },
-      "savedDevices": "保存済みデバイス"
+      "savedDevices": "保存済みデバイス",
+      "bluetoothScan": {
+        "unnamed": "Zaparooデバイス",
+        "viaBluetooth": "Bluetooth",
+        "connecting": "接続中...",
+        "stepPairing": "スマートフォンで確認された場合は、ペアリングを許可してください。",
+        "stepSecuring": "接続を保護しています...",
+        "stepReading": "まもなく完了します...",
+        "stillWorking": "処理中です。初めてのBluetooth設定には30秒ほどかかることがあります。",
+        "connectFailed": "接続できませんでした。デバイスにPINが表示されたままか確認し、近づいてもう一度お試しください。",
+        "scanFailed": "Bluetoothデバイスを検索できませんでした",
+        "disabled": "Bluetoothがオフです。近くのデバイスを探すにはオンにしてください。",
+        "denied": "近くのデバイスを探すには、Bluetoothへのアクセスを許可してください。",
+        "locationOff": "近くのデバイスを探すには、位置情報をオンにしてください。",
+        "openSettings": "設定を開く"
+      }
     },
     "systemSelector": {
       "loadError": "システムを読み込めませんでした",
@@ -1996,6 +2011,48 @@
       "screenshotError": "スクリーンショットを取得できませんでした",
       "screenshotShareError": "スクリーンショットを共有できませんでした",
       "disconnected": "入力を送信する前にデバイスに接続してください"
+    },
+    "pairingGuide": {
+      "title": "{{device}} にPINを表示",
+      "intro": "デバイスでペアリングを開始してください。このアプリに入力する6桁のPINが表示されます。",
+      "platformLabel": "Zaparooの実行環境",
+      "platforms": {
+        "mister": "MiSTer",
+        "batocera": "Batocera",
+        "windows": "Windows",
+        "mac": "macOS",
+        "linux": "Linux または SteamOS デスクトップ",
+        "other": "その他"
+      },
+      "steps": {
+        "misterOpen": "MiSTerでScriptsメニューを開き、zaparooを実行します。",
+        "batoceraOpen": "BatoceraでPortsを開き、Zaparooを起動します。",
+        "otherOpen": "デバイスでZaparooを開きます。",
+        "tuiPair": "「設定」、「クライアント」、「ペアリング」の順に選びます。",
+        "tuiConfirm": "確認された場合は「はい」を選びます。役割を聞かれた場合は「メンバー」を、すべて操作できるようにするなら「管理者」を選びます。",
+        "windowsOpen": "タスクバーの時計の近くにあるZaparooアイコンをクリックします。見当たらない場合は、先に ^ 矢印をクリックします。",
+        "macOpen": "メニューバーのZaparooアイコンをクリックします。",
+        "trayPair": "「Pair Device」を選びます。PINがウィンドウに表示されます。",
+        "linuxOpen": "アプリメニューからZaparoo Coreを開きます。Webブラウザで開きます。",
+        "linuxPair": "「設定」、「デバイス」、「クライアントをペアリング」の順に進みます。"
+      },
+      "keepShowing": "このアプリにペアリング完了と表示されるまで、PINを画面に表示したままにしてください。",
+      "ready": "PINが表示されました"
+    },
+    "pairClient": {
+      "action": "クライアントをペアリング",
+      "title": "クライアントをペアリング",
+      "instructions": "スマートフォンまたはタブレットでZaparoo Appを開き、このデバイスを選んでこのPINを入力してください。",
+      "pinLabel": "PIN",
+      "expiresIn": "残り {{time}}",
+      "starting": "PINを取得中...",
+      "expired": "このPINは期限切れです。",
+      "newPin": "新しいPINを取得",
+      "paired": "{{name}} とペアリングしました",
+      "pairedUnnamed": "クライアントをペアリングしました",
+      "done": "完了",
+      "startFailed": "ペアリングを開始できませんでした。もう一度お試しください。",
+      "notLocal": "ペアリングはデバイス本体でのみ開始できます。"
     },
     "pairing": {
       "title": "デバイスとペアリング",

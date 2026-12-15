@@ -1818,7 +1818,22 @@
         "reportIssue": "Report an issue on GitHub",
         "emailLabel": "Support email:"
       },
-      "savedDevices": "Saved devices"
+      "savedDevices": "Saved devices",
+      "bluetoothScan": {
+        "unnamed": "Zaparoo device",
+        "viaBluetooth": "Bluetooth",
+        "connecting": "Connecting...",
+        "stepPairing": "If your phone asks, tap Pair.",
+        "stepSecuring": "Securing the connection...",
+        "stepReading": "Almost there...",
+        "stillWorking": "Still working. Setting up Bluetooth for the first time can take up to half a minute.",
+        "connectFailed": "Could not connect. Check that the device still shows its PIN, move closer and try again.",
+        "scanFailed": "Could not search for Bluetooth devices",
+        "disabled": "Bluetooth is off. Turn it on to find nearby devices.",
+        "denied": "Allow Bluetooth access to find nearby devices.",
+        "locationOff": "Turn on Location to find nearby devices.",
+        "openSettings": "Open settings"
+      }
     },
     "systemSelector": {
       "loadError": "Could not load systems",
@@ -2033,6 +2048,48 @@
       "screenshotError": "Could not capture screenshot",
       "screenshotShareError": "Could not share screenshot",
       "disconnected": "Connect to a device before sending input"
+    },
+    "pairingGuide": {
+      "title": "Show a PIN on {{device}}",
+      "intro": "Start pairing on the device. It shows a 6-digit PIN to enter in this app.",
+      "platformLabel": "Zaparoo runs on",
+      "platforms": {
+        "mister": "MiSTer",
+        "batocera": "Batocera",
+        "windows": "Windows",
+        "mac": "macOS",
+        "linux": "Linux or SteamOS desktop",
+        "other": "Something else"
+      },
+      "steps": {
+        "misterOpen": "On the MiSTer, open the Scripts menu and run zaparoo.",
+        "batoceraOpen": "In Batocera, open Ports and start Zaparoo.",
+        "otherOpen": "Open Zaparoo on the device.",
+        "tuiPair": "Choose Settings, then Clients, then Pair.",
+        "tuiConfirm": "If it asks, choose Yes. If it asks for a role, choose Member, or Admin for full control.",
+        "windowsOpen": "Click the Zaparoo icon near the clock on the taskbar. If it's hidden, click the ^ arrow first.",
+        "macOpen": "Click the Zaparoo icon in the menu bar.",
+        "trayPair": "Choose Pair Device. A window shows the PIN.",
+        "linuxOpen": "Open Zaparoo Core from the app menu. It opens in your web browser.",
+        "linuxPair": "Go to Settings, then Devices, then Pair a client."
+      },
+      "keepShowing": "Keep the PIN on screen until this app says it's paired.",
+      "ready": "I see the PIN"
+    },
+    "pairClient": {
+      "action": "Pair a client",
+      "title": "Pair a client",
+      "instructions": "On your phone or tablet, open the Zaparoo App, choose this device and enter this PIN.",
+      "pinLabel": "PIN",
+      "expiresIn": "Expires in {{time}}",
+      "starting": "Getting a PIN...",
+      "expired": "This PIN has expired.",
+      "newPin": "Get a new PIN",
+      "paired": "Paired with {{name}}",
+      "pairedUnnamed": "Client paired",
+      "done": "Done",
+      "startFailed": "Could not start pairing. Try again.",
+      "notLocal": "Pairing can only be started on the device itself."
     },
     "pairing": {
       "title": "Pair with Device",

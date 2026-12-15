@@ -13,6 +13,7 @@ import {
   isUnindexedMediaError,
   isUnsupportedMediaApiError,
 } from "@/lib/coreApi";
+import { RequestCancelledError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { Method, Notification } from "@/lib/models.ts";
 
@@ -327,6 +328,16 @@ describe("CoreAPI", () => {
     ["settingsReload", () => CoreAPI.settingsReload(), "settings.reload"],
     ["clientsCurrent", () => CoreAPI.clientsCurrent(), "clients.current"],
     [
+      "clientsPairStart",
+      () => CoreAPI.clientsPairStart(),
+      "clients.pair.start",
+    ],
+    [
+      "clientsPairCancel",
+      () => CoreAPI.clientsPairCancel(),
+      "clients.pair.cancel",
+    ],
+    [
       "readersWriteCancel",
       () => CoreAPI.readersWriteCancel(),
       "readers.write.cancel",
@@ -346,6 +357,64 @@ describe("CoreAPI", () => {
       expect(sentData.timestamp).toBeDefined();
     },
   );
+
+  it("should send clients.pair.start with no params and resolve the PIN", async () => {
+    const startPromise = CoreAPI.clientsPairStart();
+    const request = JSON.parse(mockSend.mock.calls[0][0]);
+
+    expect(request.method).toBe("clients.pair.start");
+    expect(request.params).toBeUndefined();
+
+    await CoreAPI.processReceived({
+      data: JSON.stringify({
+        jsonrpc: "2.0",
+        id: request.id,
+        result: { pin: "123456", expiresAt: 1700000300 },
+      }),
+    } as MessageEvent);
+
+    await expect(startPromise).resolves.toEqual({
+      pin: "123456",
+      expiresAt: 1700000300,
+    });
+  });
+
+  it("should reject clients.pair.start when the request resolves as cancelled", async () => {
+    const startPromise = CoreAPI.clientsPairStart();
+    const request = JSON.parse(mockSend.mock.calls[0][0]);
+
+    await CoreAPI.processReceived({
+      data: JSON.stringify({
+        jsonrpc: "2.0",
+        id: request.id,
+        result: { cancelled: true },
+      }),
+    } as MessageEvent);
+
+    await expect(startPromise).rejects.toBeInstanceOf(RequestCancelledError);
+  });
+
+  it("should reject a forbidden clients.pair.start with its category", async () => {
+    const startPromise = CoreAPI.clientsPairStart();
+    const request = JSON.parse(mockSend.mock.calls[0][0]);
+
+    await CoreAPI.processReceived({
+      data: JSON.stringify({
+        jsonrpc: "2.0",
+        id: request.id,
+        error: {
+          code: -32000,
+          message: "method is only available from localhost",
+          data: { category: "forbidden" },
+        },
+      }),
+    } as MessageEvent);
+
+    await expect(startPromise).rejects.toMatchObject({
+      name: "CoreApiError",
+      category: "forbidden",
+    });
+  });
 
   it("should send slot-targeted media.control params and resolve", async () => {
     const controlPromise = CoreAPI.mediaControl({

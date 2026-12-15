@@ -76,6 +76,8 @@ export enum Method {
   InboxDelete = "inbox.delete",
   InboxClear = "inbox.clear",
   ClientsCurrent = "clients.current",
+  ClientsPairStart = "clients.pair.start",
+  ClientsPairCancel = "clients.pair.cancel",
   Scrapers = "scrapers",
   MediaScrape = "media.scrape",
   MediaScrapeStatus = "media.scrape.status",
@@ -169,6 +171,17 @@ export interface ClientsCurrentResponse {
   capabilities: string[];
   /** Absent before Core 2.17. */
   access?: ClientAccess;
+}
+
+export interface ClientsPairStartResponse {
+  pin: string;
+  /** Unix seconds. */
+  expiresAt: number;
+}
+
+export interface ClientsPairedNotification {
+  clientId: string;
+  clientName: string;
 }
 
 export interface LaunchRequest {

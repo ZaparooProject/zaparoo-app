@@ -1782,7 +1782,22 @@
         "reportIssue": "Problem auf GitHub melden",
         "emailLabel": "Support-E-Mail:"
       },
-      "savedDevices": "Gespeicherte Geräte"
+      "savedDevices": "Gespeicherte Geräte",
+      "bluetoothScan": {
+        "unnamed": "Zaparoo-Gerät",
+        "viaBluetooth": "Bluetooth",
+        "connecting": "Verbinden...",
+        "stepPairing": "Wenn dein Telefon fragt, tippe auf Koppeln.",
+        "stepSecuring": "Verbindung wird gesichert...",
+        "stepReading": "Gleich geschafft...",
+        "stillWorking": "Läuft noch. Die erste Bluetooth-Einrichtung kann bis zu einer halben Minute dauern.",
+        "connectFailed": "Verbindung fehlgeschlagen. Prüfe, ob das Gerät noch seine PIN zeigt, geh näher heran und versuche es erneut.",
+        "scanFailed": "Bluetooth-Geräte konnten nicht gesucht werden",
+        "disabled": "Bluetooth ist aus. Schalte es ein, um Geräte in der Nähe zu finden.",
+        "denied": "Erlaube den Bluetooth-Zugriff, um Geräte in der Nähe zu finden.",
+        "locationOff": "Schalte den Standort ein, um Geräte in der Nähe zu finden.",
+        "openSettings": "Einstellungen öffnen"
+      }
     },
     "systemSelector": {
       "loadError": "Systeme konnten nicht geladen werden",
@@ -1996,6 +2011,48 @@
       "screenshotError": "Screenshot konnte nicht aufgenommen werden",
       "screenshotShareError": "Screenshot konnte nicht geteilt werden",
       "disconnected": "Verbinde dich mit einem Gerät, bevor du Eingaben sendest"
+    },
+    "pairingGuide": {
+      "title": "PIN auf {{device}} anzeigen",
+      "intro": "Starte das Koppeln auf dem Gerät. Es zeigt eine 6-stellige PIN, die du in dieser App eingibst.",
+      "platformLabel": "Zaparoo läuft auf",
+      "platforms": {
+        "mister": "MiSTer",
+        "batocera": "Batocera",
+        "windows": "Windows",
+        "mac": "macOS",
+        "linux": "Linux- oder SteamOS-Desktop",
+        "other": "Etwas anderes"
+      },
+      "steps": {
+        "misterOpen": "Öffne auf dem MiSTer das Scripts-Menü und starte zaparoo.",
+        "batoceraOpen": "Öffne in Batocera „Ports“ und starte Zaparoo.",
+        "otherOpen": "Öffne Zaparoo auf dem Gerät.",
+        "tuiPair": "Wähle Einstellungen, dann Clients, dann Koppeln.",
+        "tuiConfirm": "Falls gefragt, wähle Ja. Wird nach einer Rolle gefragt, wähle Mitglied, oder Admin für vollen Zugriff.",
+        "windowsOpen": "Klicke auf das Zaparoo-Symbol neben der Uhr in der Taskleiste. Ist es ausgeblendet, klicke zuerst auf den Pfeil ^.",
+        "macOpen": "Klicke auf das Zaparoo-Symbol in der Menüleiste.",
+        "trayPair": "Wähle „Pair Device“. Ein Fenster zeigt die PIN.",
+        "linuxOpen": "Öffne Zaparoo Core über das App-Menü. Es öffnet sich in deinem Webbrowser.",
+        "linuxPair": "Gehe zu Einstellungen, dann Geräte, dann Client koppeln."
+      },
+      "keepShowing": "Lass die PIN auf dem Bildschirm, bis diese App meldet, dass sie gekoppelt ist.",
+      "ready": "Ich sehe die PIN"
+    },
+    "pairClient": {
+      "action": "Client koppeln",
+      "title": "Client koppeln",
+      "instructions": "Öffne auf deinem Telefon oder Tablet die Zaparoo App, wähle dieses Gerät und gib diese PIN ein.",
+      "pinLabel": "PIN",
+      "expiresIn": "Läuft ab in {{time}}",
+      "starting": "PIN wird abgerufen...",
+      "expired": "Diese PIN ist abgelaufen.",
+      "newPin": "Neue PIN abrufen",
+      "paired": "Gekoppelt mit {{name}}",
+      "pairedUnnamed": "Client gekoppelt",
+      "done": "Fertig",
+      "startFailed": "Koppeln konnte nicht gestartet werden. Versuche es erneut.",
+      "notLocal": "Das Koppeln kann nur direkt auf dem Gerät gestartet werden."
     },
     "pairing": {
       "title": "Mit Gerät koppeln",

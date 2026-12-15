@@ -18,6 +18,7 @@ import {
 import { Capacitor } from "@capacitor/core";
 import { Device } from "@capacitor/device";
 import { logger } from "@/lib/logger";
+import { deviceRegistry } from "@/lib/devices/deviceRegistry";
 
 vi.mock("@/lib/crypto/pairing", async () => {
   const actual = await vi.importActual<typeof import("@/lib/crypto/pairing")>(
@@ -223,6 +224,69 @@ describe("PairingModal", () => {
       await waitFor(() => {
         expect(clientNameInput.value).toBe("pairing.defaultClientName");
       });
+    });
+  });
+
+  describe("pairing guide", () => {
+    it("shows the guide with the record's platform preselected", () => {
+      deviceRegistry.installForTests({
+        schemaVersion: 2,
+        activeRecordId: RECORD_ID,
+        records: {
+          [RECORD_ID]: {
+            recordId: RECORD_ID,
+            discoveryId: `${RECORD_ID}-id`,
+            endpoints: [],
+            preferredEndpointId: "",
+            name: "Some Core",
+            platform: "batocera",
+          },
+        },
+      });
+      render(
+        <PairingModal
+          isOpen={true}
+          close={vi.fn()}
+          address="192.168.1.10:7497"
+          recordId={RECORD_ID}
+        />,
+      );
+
+      expect(
+        screen.getByRole("combobox", { name: "pairingGuide.platformLabel" }),
+      ).toHaveValue("batocera");
+      expect(
+        screen.getByText("pairingGuide.steps.batoceraOpen"),
+      ).toBeInTheDocument();
+    });
+
+    it("guesses from the record's Bluetooth name when there is no platform", () => {
+      deviceRegistry.installForTests({
+        schemaVersion: 2,
+        activeRecordId: RECORD_ID,
+        records: {
+          [RECORD_ID]: {
+            recordId: RECORD_ID,
+            discoveryId: `${RECORD_ID}-id`,
+            endpoints: [],
+            preferredEndpointId: "",
+            name: "Some Core",
+            ble: { deviceId: "ble-id", peripheralId: "BLE", name: "MiSTer" },
+          },
+        },
+      });
+      render(
+        <PairingModal
+          isOpen={true}
+          close={vi.fn()}
+          address="192.168.1.10:7497"
+          recordId={RECORD_ID}
+        />,
+      );
+
+      expect(
+        screen.getByRole("combobox", { name: "pairingGuide.platformLabel" }),
+      ).toHaveValue("mister");
     });
   });
 
