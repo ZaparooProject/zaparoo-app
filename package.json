@@ -152,7 +152,7 @@
     "prettier-plugin-tailwindcss": "^0.7.1",
     "rollup-plugin-visualizer": "^7.3.0",
     "tailwindcss": "^4.1.17",
-    "terser": "^5.44.1",
+    "terser": "^5.51.4",
     "typescript": "^6.0.3",
     "vite": "~8.1.5",
     "vitest": "~5.1.2"
