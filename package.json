@@ -86,7 +86,7 @@
     "class-variance-authority": "^0.7.1",
     "classnames": "^2.5.1",
     "clsx": "^2.1.1",
-    "core-js": "3.47.0",
+    "core-js": "3.51.0",
     "dotenv": "^17.2.3",
     "firebase": "^12.11.0",
     "i18next": "^26.0.4",
