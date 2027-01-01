@@ -1694,7 +1694,7 @@
           "title": "Modo quiosco",
           "locked": "Bloqueado",
           "unlocked": "Desbloqueado",
-          "locksAt": "Se vuelve a bloquear a las {{time}}.",
+          "locksAt": "Próximo bloqueo: {{time}}.",
           "unlock": "Desbloquear",
           "lockNow": "Bloquear ahora",
           "adminRequired": "Solo una app emparejada como administrador puede desbloquear este dispositivo.",
