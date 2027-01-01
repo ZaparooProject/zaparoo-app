@@ -1689,6 +1689,17 @@
           "timeout": "확인 제한 시간",
           "delay": "확인 지연 시간",
           "seconds": "초"
+        },
+        "kiosk": {
+          "title": "키오스크 모드",
+          "locked": "잠김",
+          "unlocked": "잠금 해제됨",
+          "locksAt": "{{time}}에 다시 잠깁니다.",
+          "unlock": "잠금 해제",
+          "lockNow": "지금 잠그기",
+          "adminRequired": "관리자로 페어링된 앱만 이 기기의 잠금을 해제할 수 있습니다.",
+          "unlockFailed": "기기의 잠금을 해제하지 못했습니다",
+          "lockFailed": "기기를 잠그지 못했습니다"
         }
       },
       "app": {
@@ -1946,7 +1957,8 @@
       "mediaHistoryDistinct": "중복 없는 재생 기록",
       "mediaFolderArt": "멀티 디스크 폴더 아트워크",
       "launchers": "런처 목록",
-      "backupManagement": "백업"
+      "backupManagement": "백업",
+      "kiosk": "키오스크 모드"
     },
     "inbox": {
       "title": "알림",

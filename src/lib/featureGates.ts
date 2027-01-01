@@ -156,6 +156,11 @@ export const FEATURE_GATES: Record<string, FeatureGate> = {
     marquee: false,
     labelKey: "features.profiles",
   },
+  kiosk: {
+    since: "2.23.0",
+    marquee: false,
+    labelKey: "features.kiosk",
+  },
 };
 
 export type FeatureId = keyof typeof FEATURE_GATES;

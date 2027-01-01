@@ -1689,6 +1689,17 @@
           "timeout": "Time-out voor bevestiging",
           "delay": "Vertraging voor bevestiging",
           "seconds": "Seconden"
+        },
+        "kiosk": {
+          "title": "Kioskmodus",
+          "locked": "Vergrendeld",
+          "unlocked": "Ontgrendeld",
+          "locksAt": "Wordt om {{time}} weer vergrendeld.",
+          "unlock": "Ontgrendelen",
+          "lockNow": "Nu vergrendelen",
+          "adminRequired": "Alleen een app die als beheerder is gekoppeld, kan dit apparaat ontgrendelen.",
+          "unlockFailed": "Kan het apparaat niet ontgrendelen",
+          "lockFailed": "Kan het apparaat niet vergrendelen"
         }
       },
       "app": {
@@ -1946,7 +1957,8 @@
       "mediaHistoryDistinct": "Afspeelgeschiedenis zonder duplicaten",
       "mediaFolderArt": "Mapillustraties voor meerdere discs",
       "launchers": "Launcherlijst",
-      "backupManagement": "Back-ups"
+      "backupManagement": "Back-ups",
+      "kiosk": "Kioskmodus"
     },
     "inbox": {
       "title": "Meldingen",

@@ -1689,6 +1689,17 @@
           "timeout": "Zeitlimit für Bestätigung",
           "delay": "Bestätigungsverzögerung",
           "seconds": "Sekunden"
+        },
+        "kiosk": {
+          "title": "Kioskmodus",
+          "locked": "Gesperrt",
+          "unlocked": "Entsperrt",
+          "locksAt": "Wird um {{time}} wieder gesperrt.",
+          "unlock": "Entsperren",
+          "lockNow": "Jetzt sperren",
+          "adminRequired": "Nur eine als Administrator gekoppelte App kann dieses Gerät entsperren.",
+          "unlockFailed": "Gerät konnte nicht entsperrt werden",
+          "lockFailed": "Gerät konnte nicht gesperrt werden"
         }
       },
       "app": {
@@ -1946,7 +1957,8 @@
       "mediaHistoryDistinct": "Deduplizierter Wiedergabeverlauf",
       "mediaFolderArt": "Ordner-Artwork für Mehrfach-Discs",
       "launchers": "Launcher-Liste",
-      "backupManagement": "Sicherungen"
+      "backupManagement": "Sicherungen",
+      "kiosk": "Kioskmodus"
     },
     "inbox": {
       "title": "Benachrichtigungen",

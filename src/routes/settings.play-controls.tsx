@@ -24,6 +24,7 @@ import {
 import { usePageHeadingFocus } from "@/hooks/usePageHeadingFocus";
 import { useClientCapability } from "@/hooks/useClientCapability";
 import { ClientCapability } from "@/lib/models";
+import { KioskLock } from "@/components/KioskLock";
 import { ProfileManager } from "@/components/ProfileManager";
 import { useActiveDeviceKey } from "@/hooks/useActiveDeviceKey";
 import { useCoreFeature } from "@/hooks/useCoreFeature";
@@ -295,6 +296,7 @@ export function PlayControlsSettings() {
           />
         </div>
         <div className="settings-play-main">
+          <KioskLock connected={connected} />
           <GatedFeature featureId="playtimeLimits">
             <section>
               <Card className="flex flex-col gap-4">

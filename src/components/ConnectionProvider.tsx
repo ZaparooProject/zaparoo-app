@@ -995,6 +995,11 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
             break;
           }
 
+          case Notification.KioskState: {
+            void queryClient.invalidateQueries({ queryKey: ["kiosk"] });
+            break;
+          }
+
           case Notification.TokensScanned: {
             const params = notification.params as TokenResponse;
             logger.log("activeToken", params);

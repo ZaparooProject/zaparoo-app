@@ -23,7 +23,7 @@ import {
   ZeroConf,
   type ZeroConfService,
 } from "../../../../__mocks__/capacitor-zeroconf";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "../../../test-utils";
 import { ConnectionProvider } from "../../../components/ConnectionProvider";
 import {
@@ -2167,6 +2167,31 @@ describe("notification processing", () => {
           ready: true,
         });
         expect(useStatusStore.getState().lastToken).toEqual(lastToken);
+      });
+    });
+  });
+
+  describe("kiosk.state", () => {
+    it("should refresh the kiosk lock", async () => {
+      vi.mocked(CoreAPI.processReceived).mockResolvedValueOnce({
+        method: Notification.KioskState,
+        params: { state: "locked" },
+      });
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(["kiosk", "test-device"], { state: "unlocked" });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <ConnectionProvider>
+            <div>Test</div>
+          </ConnectionProvider>
+        </QueryClientProvider>,
+      );
+      await capturedEventHandlers.onMessage!("test-device", {});
+
+      await waitFor(() => {
+        expect(
+          queryClient.getQueryState(["kiosk", "test-device"])?.isInvalidated,
+        ).toBe(true);
       });
     });
   });

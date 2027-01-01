@@ -1689,6 +1689,17 @@
           "timeout": "确认超时",
           "delay": "确认延迟",
           "seconds": "秒"
+        },
+        "kiosk": {
+          "title": "展台模式",
+          "locked": "已锁定",
+          "unlocked": "已解锁",
+          "locksAt": "将于 {{time}} 重新锁定。",
+          "unlock": "解锁",
+          "lockNow": "立即锁定",
+          "adminRequired": "只有以管理员身份配对的应用才能解锁此设备。",
+          "unlockFailed": "无法解锁设备",
+          "lockFailed": "无法锁定设备"
         }
       },
       "app": {
@@ -1946,7 +1957,8 @@
       "mediaHistoryDistinct": "去重的播放历史",
       "mediaFolderArt": "多光盘文件夹封面",
       "launchers": "启动器列表",
-      "backupManagement": "备份"
+      "backupManagement": "备份",
+      "kiosk": "展台模式"
     },
     "inbox": {
       "title": "通知",
