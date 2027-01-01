@@ -3295,6 +3295,32 @@ describe("connection event handling", () => {
     vi.mocked(connectionManager.getActiveDeviceId).mockReturnValue(RECORD_ID);
   });
 
+  it("should refresh the kiosk lock when the connection opens", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(["kiosk", RECORD_ID], { state: "unlocked" });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ConnectionProvider>
+          <ConnectionConsumer />
+        </ConnectionProvider>
+      </QueryClientProvider>,
+    );
+
+    act(() => {
+      capturedEventHandlers.onConnectionChange!(RECORD_ID, {
+        state: "connected",
+        hasData: false,
+        hasConnectedBefore: true,
+      });
+    });
+
+    await waitFor(() => {
+      expect(
+        queryClient.getQueryState(["kiosk", RECORD_ID])?.isInvalidated,
+      ).toBe(true);
+    });
+  });
+
   it("should refresh backup queries when the connection opens", async () => {
     const invalidateSpy = vi.spyOn(QueryClient.prototype, "invalidateQueries");
     render(

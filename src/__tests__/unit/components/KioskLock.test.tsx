@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import toast from "react-hot-toast";
 import userEvent from "@testing-library/user-event";
-import { render, screen, waitFor } from "@/test-utils";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor } from "@/test-utils";
 import { KioskLock } from "@/components/KioskLock";
 import { CoreAPI } from "@/lib/coreApi";
 import type { ClientRole } from "@/lib/models";
@@ -70,14 +71,25 @@ describe("KioskLock", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("should show nothing while kiosk mode is off", async () => {
-    vi.mocked(CoreAPI.kiosk).mockResolvedValue({ state: "off" });
-    render(<KioskLock connected />);
-
-    await waitFor(() => expect(CoreAPI.kiosk).toHaveBeenCalled());
+  it("should disappear when kiosk mode is turned off", async () => {
+    const queryClient = new QueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <KioskLock connected />
+      </QueryClientProvider>,
+    );
     expect(
-      screen.queryByText("settings.core.kiosk.title"),
-    ).not.toBeInTheDocument();
+      await screen.findByText("settings.core.kiosk.title"),
+    ).toBeInTheDocument();
+
+    vi.mocked(CoreAPI.kiosk).mockResolvedValue({ state: "off" });
+    await act(() => queryClient.invalidateQueries({ queryKey: ["kiosk"] }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText("settings.core.kiosk.title"),
+      ).not.toBeInTheDocument(),
+    );
   });
 
   it("should not ask a Core without kiosk mode", () => {
