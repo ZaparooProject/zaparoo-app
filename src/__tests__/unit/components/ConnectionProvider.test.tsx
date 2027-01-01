@@ -23,7 +23,7 @@ import {
   ZeroConf,
   type ZeroConfService,
 } from "../../../../__mocks__/capacitor-zeroconf";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "../../../test-utils";
 import { ConnectionProvider } from "../../../components/ConnectionProvider";
 import {
@@ -2171,6 +2171,31 @@ describe("notification processing", () => {
     });
   });
 
+  describe("kiosk.state", () => {
+    it("should refresh the kiosk lock", async () => {
+      vi.mocked(CoreAPI.processReceived).mockResolvedValueOnce({
+        method: Notification.KioskState,
+        params: { state: "locked" },
+      });
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(["kiosk", "test-device"], { state: "unlocked" });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <ConnectionProvider>
+            <div>Test</div>
+          </ConnectionProvider>
+        </QueryClientProvider>,
+      );
+      await capturedEventHandlers.onMessage!("test-device", {});
+
+      await waitFor(() => {
+        expect(
+          queryClient.getQueryState(["kiosk", "test-device"])?.isInvalidated,
+        ).toBe(true);
+      });
+    });
+  });
+
   describe("backup.state", () => {
     const receive = async (params: unknown) => {
       vi.mocked(CoreAPI.processReceived).mockResolvedValueOnce({
@@ -3268,6 +3293,32 @@ describe("connection event handling", () => {
     await resetStore();
     // Re-setup mock after clearAllMocks - use the address from store mock
     vi.mocked(connectionManager.getActiveDeviceId).mockReturnValue(RECORD_ID);
+  });
+
+  it("should refresh the kiosk lock when the connection opens", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(["kiosk", RECORD_ID], { state: "unlocked" });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ConnectionProvider>
+          <ConnectionConsumer />
+        </ConnectionProvider>
+      </QueryClientProvider>,
+    );
+
+    act(() => {
+      capturedEventHandlers.onConnectionChange!(RECORD_ID, {
+        state: "connected",
+        hasData: false,
+        hasConnectedBefore: true,
+      });
+    });
+
+    await waitFor(() => {
+      expect(
+        queryClient.getQueryState(["kiosk", RECORD_ID])?.isInvalidated,
+      ).toBe(true);
+    });
   });
 
   it("should refresh backup queries when the connection opens", async () => {

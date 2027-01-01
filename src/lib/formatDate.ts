@@ -31,6 +31,11 @@ export function formatAppDate(value: DateInput): string | null {
   return format(value, { dateStyle: "medium" });
 }
 
+/** A time of day in the app language, or null when the value is not a date. */
+export function formatAppTime(value: DateInput): string | null {
+  return format(value, { timeStyle: "short" });
+}
+
 /** A date and time in the app language, or null when the value is not a date. */
 export function formatAppDateTime(value: DateInput): string | null {
   return format(value, { dateStyle: "medium", timeStyle: "medium" });

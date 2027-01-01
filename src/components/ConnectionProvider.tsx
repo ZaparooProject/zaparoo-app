@@ -995,6 +995,11 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
             break;
           }
 
+          case Notification.KioskState: {
+            void queryClient.invalidateQueries({ queryKey: ["kiosk"] });
+            break;
+          }
+
           case Notification.TokensScanned: {
             const params = notification.params as TokenResponse;
             logger.log("activeToken", params);
@@ -1379,6 +1384,8 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
         setCoreVersionPending(false);
       });
 
+    // The lock may have changed while no notification could arrive.
+    void queryClient.invalidateQueries({ queryKey: ["kiosk"] });
     queryClient.invalidateQueries({ queryKey: [LIBRARY_QUERY_KEYS.decks] });
     // Refetch device-scoped library data after every connection. This handles
     // reconnects where Core's library changed while app was disconnected.

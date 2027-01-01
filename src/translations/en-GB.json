@@ -1725,6 +1725,17 @@
           "timeout": "Confirmation timeout",
           "delay": "Confirmation delay",
           "seconds": "Seconds"
+        },
+        "kiosk": {
+          "title": "Kiosk mode",
+          "locked": "Locked",
+          "unlocked": "Unlocked",
+          "locksAt": "Locks again at {{time}}.",
+          "unlock": "Unlock",
+          "lockNow": "Lock now",
+          "adminRequired": "Only an app paired as admin can unlock this device.",
+          "unlockFailed": "Could not unlock the device",
+          "lockFailed": "Could not lock the device"
         }
       },
       "app": {
@@ -1983,7 +1994,8 @@
       "mediaFolderArt": "Multi-disc folder artwork",
       "launchers": "Launcher list",
       "mediaMetaEdit": "Edit game details",
-      "backupManagement": "Backups"
+      "backupManagement": "Backups",
+      "kiosk": "Kiosk mode"
     },
     "inbox": {
       "title": "Notifications",

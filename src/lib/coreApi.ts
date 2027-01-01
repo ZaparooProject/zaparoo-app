@@ -28,6 +28,7 @@ import {
   InboxResponse,
   InputGamepadRequest,
   InputKeyboardRequest,
+  KioskResponse,
   LaunchRequest,
   LogDownloadResponse,
   MediaActiveUpdateRequest,
@@ -2582,6 +2583,57 @@ class CoreApi {
       logApiFailure("Switch profile API call failed:", error, {
         category: "api",
         action: "switchProfile",
+        severity: "error",
+      });
+      throw error;
+    }
+  }
+
+  async kiosk(): Promise<KioskResponse> {
+    try {
+      const result = await this.callConnected(Method.Kiosk);
+      if (isCancelled(result)) {
+        throw new RequestCancelledError("Kiosk request was cancelled");
+      }
+      return result as KioskResponse;
+    } catch (error) {
+      logApiFailure("Kiosk API call failed:", error, {
+        category: "api",
+        action: "kiosk",
+        severity: "error",
+      });
+      throw error;
+    }
+  }
+
+  async unlockKiosk(): Promise<KioskResponse> {
+    try {
+      const result = await this.callConnected(Method.KioskUnlock);
+      if (isCancelled(result)) {
+        throw new RequestCancelledError("Kiosk unlock request was cancelled");
+      }
+      return result as KioskResponse;
+    } catch (error) {
+      logApiFailure("Kiosk unlock API call failed:", error, {
+        category: "api",
+        action: "unlockKiosk",
+        severity: "error",
+      });
+      throw error;
+    }
+  }
+
+  async lockKiosk(): Promise<KioskResponse> {
+    try {
+      const result = await this.callConnected(Method.KioskLock);
+      if (isCancelled(result)) {
+        throw new RequestCancelledError("Kiosk lock request was cancelled");
+      }
+      return result as KioskResponse;
+    } catch (error) {
+      logApiFailure("Kiosk lock API call failed:", error, {
+        category: "api",
+        action: "lockKiosk",
         severity: "error",
       });
       throw error;

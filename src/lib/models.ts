@@ -70,6 +70,9 @@ export enum Method {
   ProfilesDelete = "profiles.delete",
   ProfilesActive = "profiles.active",
   ProfilesSwitch = "profiles.switch",
+  Kiosk = "kiosk",
+  KioskUnlock = "kiosk.unlock",
+  KioskLock = "kiosk.lock",
   PlaytimeLimits = "settings.playtime.limits",
   PlaytimeLimitsUpdate = "settings.playtime.limits.update",
   Inbox = "inbox",
@@ -109,6 +112,7 @@ export enum Notification {
   ClientsPaired = "clients.paired",
   RunFailed = "run.failed",
   BackupState = "backup.state",
+  KioskState = "kiosk.state",
 }
 
 /**
@@ -224,6 +228,14 @@ export type ActiveProfile = Pick<
   | "dailyLimit"
   | "sessionLimit"
 >;
+
+/** Core's kiosk lock (Core 2.23+). Also the payload of `kiosk.state`. */
+export interface KioskResponse {
+  /** `unlocked` is a temporary unlock that ends by itself. */
+  state: "off" | "locked" | "unlocked";
+  /** RFC 3339 end of a temporary unlock. Only while `state` is `unlocked`. */
+  unlockUntil?: string;
+}
 
 export interface NewProfileRequest {
   name: string;

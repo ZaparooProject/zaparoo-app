@@ -1689,6 +1689,17 @@
           "timeout": "確認のタイムアウト",
           "delay": "確認の遅延",
           "seconds": "秒"
+        },
+        "kiosk": {
+          "title": "キオスクモード",
+          "locked": "ロック中",
+          "unlocked": "ロック解除中",
+          "locksAt": "{{time}}に再びロックされます。",
+          "unlock": "ロック解除",
+          "lockNow": "今すぐロック",
+          "adminRequired": "管理者としてペアリングしたアプリだけが、このデバイスのロックを解除できます。",
+          "unlockFailed": "デバイスのロックを解除できませんでした",
+          "lockFailed": "デバイスをロックできませんでした"
         }
       },
       "app": {
@@ -1946,7 +1957,8 @@
       "mediaHistoryDistinct": "重複のない再生履歴",
       "mediaFolderArt": "複数ディスクのフォルダーアートワーク",
       "launchers": "ランチャー一覧",
-      "backupManagement": "バックアップ"
+      "backupManagement": "バックアップ",
+      "kiosk": "キオスクモード"
     },
     "inbox": {
       "title": "通知",

@@ -1689,6 +1689,17 @@
           "timeout": "Tiempo límite de confirmación",
           "delay": "Retraso de confirmación",
           "seconds": "Segundos"
+        },
+        "kiosk": {
+          "title": "Modo quiosco",
+          "locked": "Bloqueado",
+          "unlocked": "Desbloqueado",
+          "locksAt": "Próximo bloqueo: {{time}}.",
+          "unlock": "Desbloquear",
+          "lockNow": "Bloquear ahora",
+          "adminRequired": "Solo una app emparejada como administrador puede desbloquear este dispositivo.",
+          "unlockFailed": "No se pudo desbloquear el dispositivo",
+          "lockFailed": "No se pudo bloquear el dispositivo"
         }
       },
       "app": {
@@ -1946,7 +1957,8 @@
       "mediaHistoryDistinct": "Historial de reproducción sin duplicados",
       "mediaFolderArt": "Ilustraciones de carpetas multidisco",
       "launchers": "Lista de lanzadores",
-      "backupManagement": "Copias de seguridad"
+      "backupManagement": "Copias de seguridad",
+      "kiosk": "Modo quiosco"
     },
     "inbox": {
       "title": "Notificaciones",

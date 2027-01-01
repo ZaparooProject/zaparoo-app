@@ -1689,6 +1689,17 @@
           "timeout": "Délai d’expiration de la confirmation",
           "delay": "Délai de confirmation",
           "seconds": "Secondes"
+        },
+        "kiosk": {
+          "title": "Mode kiosque",
+          "locked": "Verrouillé",
+          "unlocked": "Déverrouillé",
+          "locksAt": "Se verrouille à nouveau à {{time}}.",
+          "unlock": "Déverrouiller",
+          "lockNow": "Verrouiller maintenant",
+          "adminRequired": "Seule une application associée en tant qu'administrateur peut déverrouiller cet appareil.",
+          "unlockFailed": "Impossible de déverrouiller l'appareil",
+          "lockFailed": "Impossible de verrouiller l'appareil"
         }
       },
       "app": {
@@ -1946,7 +1957,8 @@
       "mediaHistoryDistinct": "Historique de lecture dédupliqué",
       "mediaFolderArt": "Illustrations des dossiers multidisques",
       "launchers": "Liste des lanceurs",
-      "backupManagement": "Sauvegardes"
+      "backupManagement": "Sauvegardes",
+      "kiosk": "Mode kiosque"
     },
     "inbox": {
       "title": "Notifications",
