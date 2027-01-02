@@ -8,11 +8,21 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { act, render, screen, waitFor, within } from "@/test-utils";
+import { render as baseRender } from "@testing-library/react";
+import {
+  act,
+  createProvidersWithQueryClient,
+  createTestQueryClient,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@/test-utils";
 import { LinkedGameEditor } from "@/components/library/LinkedGameEditor";
 import { DeviceSheetContext } from "@/hooks/useDeviceSheetController";
 import { CoreAPI } from "@/lib/coreApi";
 import { deviceRegistry } from "@/lib/devices/deviceRegistry";
+import { LIBRARY_QUERY_KEYS } from "@/lib/libraryMedia";
 import type { MediaMetaResponse } from "@/lib/models";
 import { ConnectionState, useStatusStore } from "@/lib/store";
 import {
@@ -60,16 +70,20 @@ function connect(coreVersion = "2.26.0") {
   });
 }
 
-/** The device sheet belongs to the shell; only its open state matters here. */
+/** The device sheet belongs to the shell; its state and picks matter here. */
 function renderEditor() {
   const setOpen = vi.fn();
-  const tree = (isOpen: boolean) => (
-    <DeviceSheetContext.Provider value={{ isOpen, setOpen }}>
+  const tree = (isOpen: boolean, picks = 0) => (
+    <DeviceSheetContext.Provider value={{ isOpen, setOpen, picks }}>
       <LinkedGameEditor />
     </DeviceSheetContext.Provider>
   );
   const view = render(tree(false));
-  return { setOpen, sheet: (isOpen: boolean) => view.rerender(tree(isOpen)) };
+  return {
+    setOpen,
+    sheet: (isOpen: boolean, picks?: number) =>
+      view.rerender(tree(isOpen, picks)),
+  };
 }
 
 const nameField = () => screen.findByDisplayValue("Super Game");
@@ -132,7 +146,71 @@ describe("LinkedGameEditor", () => {
 
     sheet(true);
     await act(() => deviceRegistry.setActiveRecord("new"));
+    sheet(false, 1);
+    expect(await nameField()).toBeVisible();
+  });
+
+  it("takes the current device of unknown ID only when it is picked", async () => {
+    const unnamed = mockDeviceRecord({ recordId: "new", name: "New" });
+    delete unnamed.discoveryId;
+    await seedDeviceRegistry([unnamed], "new");
+    useStatusStore.setState({
+      editQueue: { deviceId: "core-other", media: { mediaId: 42 } },
+    });
+    const { sheet } = renderEditor();
+    sheet(true);
     sheet(false);
+    expect(
+      await screen.findByText("deepLinks.editOtherDevice"),
+    ).toBeInTheDocument();
+    expect(CoreAPI.mediaMeta).not.toHaveBeenCalled();
+
+    sheet(true);
+    sheet(false, 1);
+    expect(await nameField()).toBeVisible();
+  });
+
+  it("keeps unsaved changes while the device reconnects", async () => {
+    await seedDeviceRegistry([LIVING], "living");
+    useStatusStore.setState({ editQueue: { media: { mediaId: 42 } } });
+    renderEditor();
+    await userEvent.type(await nameField(), " II");
+
+    act(() =>
+      useStatusStore.setState({
+        connected: false,
+        connectionState: ConnectionState.DISCONNECTED,
+      }),
+    );
+    expect(screen.getByDisplayValue("Super Game II")).toBeInTheDocument();
+    act(() => connect());
+    expect(screen.getByDisplayValue("Super Game II")).toBeInTheDocument();
+  });
+
+  it("shows what an import brought back once it ends", async () => {
+    await seedDeviceRegistry([LIVING], "living");
+    useStatusStore.setState({ editQueue: { media: { mediaId: 42 } } });
+    const queryClient = createTestQueryClient();
+    baseRender(<LinkedGameEditor />, {
+      wrapper: createProvidersWithQueryClient(queryClient),
+    });
+    expect(await nameField()).toBeVisible();
+
+    const { media } = GAME;
+    vi.mocked(CoreAPI.mediaMeta).mockResolvedValue({
+      media: { ...media, title: { ...media.title, name: "Scraped Game" } },
+    });
+    await act(() =>
+      queryClient.invalidateQueries({ queryKey: [LIBRARY_QUERY_KEYS.meta] }),
+    );
+    expect(await screen.findByDisplayValue("Scraped Game")).toBeVisible();
+  });
+
+  it("opens the editor when the Core version could not be read", async () => {
+    useStatusStore.setState({ coreVersion: null });
+    await seedDeviceRegistry([LIVING], "living");
+    useStatusStore.setState({ editQueue: { media: { mediaId: 42 } } });
+    renderEditor();
     expect(await nameField()).toBeVisible();
   });
 
@@ -144,7 +222,7 @@ describe("LinkedGameEditor", () => {
     const { sheet } = renderEditor();
     sheet(true);
     await act(() => deviceRegistry.setActiveRecord("desk"));
-    sheet(false);
+    sheet(false, 1);
     expect(
       await screen.findByText("deepLinks.editOtherDevice"),
     ).toBeInTheDocument();

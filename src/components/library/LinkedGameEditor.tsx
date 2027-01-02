@@ -23,8 +23,6 @@ import {
 import type { MediaBrowseEntry, MediaMetaResponse } from "@/lib/models";
 import { type EditQueueItem, useStatusStore } from "@/lib/store";
 
-const LINKED_GAME_QUERY_KEY = "linkedGame";
-
 const normalizedId = (id: string | undefined) =>
   id?.trim().toLowerCase() || undefined;
 
@@ -51,11 +49,13 @@ function LinkedGame({ request }: { request: EditQueueItem }) {
   const coreVersionPending = useStatusStore(
     (state) => state.coreVersionPending,
   );
-  const coreVersion = useStatusStore((state) => state.coreVersion);
-  const editFeature = useCoreFeature("mediaMetaEdit", {
-    requireKnownSupport: true,
-  });
-  const { isOpen: choosing, setOpen: setChoosing } = useDeviceSheetController();
+  // A Core whose version could not be read is given the chance to answer.
+  const editFeature = useCoreFeature("mediaMetaEdit");
+  const {
+    isOpen: choosing,
+    setOpen: setChoosing,
+    picks = 0,
+  } = useDeviceSheetController();
   const { selectRecord } = useSelectDevice();
   const records = useDeviceRegistry(selectRecords);
   const deviceKey = useActiveDeviceKey();
@@ -88,17 +88,22 @@ function LinkedGame({ request }: { request: EditQueueItem }) {
     void selectRecord(savedRecordId).finally(() => setSwitching(false));
   }, [deviceKey, savedRecordId, selectRecord]);
 
-  const wasChoosingRef = useRef(false);
+  const seenPicksRef = useRef(picks);
   useEffect(() => {
-    if (wasChoosingRef.current && !choosing) {
-      setPickedKey(deviceKey);
-    }
-    wasChoosingRef.current = choosing;
-  }, [choosing, deviceKey]);
+    if (seenPicksRef.current === picks) return;
+    seenPicksRef.current = picks;
+    setPickedKey(deviceKey);
+  }, [picks, deviceKey]);
 
   const supported = editFeature.available;
-  const ready = onDevice && connected && supported;
-  const queryKey = [LINKED_GAME_QUERY_KEY, deviceKey, request.media];
+  const ready = onDevice && connected && !coreVersionPending && supported;
+  // Under the shared prefix, so an import that ends refreshes it as well.
+  const queryKey = [
+    LIBRARY_QUERY_KEYS.meta,
+    deviceKey,
+    "linked",
+    request.media,
+  ];
   const game = useQuery({
     queryKey,
     queryFn: ({ signal }) => CoreAPI.mediaMeta(request.media, signal),
@@ -109,7 +114,8 @@ function LinkedGame({ request }: { request: EditQueueItem }) {
   });
 
   const close = () => setEditQueue(null);
-  const media = ready ? game.data?.media : undefined;
+  // A dropped connection must not close the editor over unsaved changes.
+  const media = onDevice ? game.data?.media : undefined;
 
   if (media) {
     const entry: MediaBrowseEntry = {
@@ -142,12 +148,7 @@ function LinkedGame({ request }: { request: EditQueueItem }) {
     );
   }
 
-  const outdated =
-    onDevice &&
-    connected &&
-    !coreVersionPending &&
-    coreVersion !== null &&
-    !supported;
+  const outdated = onDevice && connected && !coreVersionPending && !supported;
   const failed = ready && game.isError;
   const message = failed
     ? t("deepLinks.editGameMissing")
