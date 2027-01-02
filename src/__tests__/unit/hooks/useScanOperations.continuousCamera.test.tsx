@@ -10,6 +10,7 @@ import { sessionManager } from "@/lib/nfc";
 import { CoreAPI } from "@/lib/coreApi";
 import { launchFeedback, type LaunchFeedbackEvent } from "@/lib/launchFeedback";
 import { usePreferencesStore } from "@/lib/preferencesStore";
+import { useStatusStore } from "@/lib/store";
 import { Capacitor } from "@capacitor/core";
 import {
   BarcodeScanner,
@@ -133,6 +134,20 @@ describe("useScanOperations continuous camera", () => {
       });
       expect(result.current.continuousCamera.active).toBe(false);
       expect(BarcodeScanner.stopScan).toHaveBeenCalled();
+    });
+
+    it("closes and opens the editor on an edit link", async () => {
+      const { result } = await openCamera();
+
+      await emit("https://zaparoo.app/edit#d=abc&s=SNES&p=%2Fgames%2Fa.sfc");
+
+      expect(runSpy).not.toHaveBeenCalled();
+      expect(result.current.continuousCamera.active).toBe(false);
+      expect(useStatusStore.getState().editQueue).toEqual({
+        deviceId: "abc",
+        media: { system: "SNES", path: "/games/a.sfc" },
+      });
+      useStatusStore.getState().setEditQueue(null);
     });
 
     it("ignores other codes while the first is launching", async () => {

@@ -67,7 +67,7 @@ const connection: ConnectionContextValue = {
 };
 
 function renderSheet(
-  props: { isOpen: boolean; close: () => void },
+  props: { isOpen: boolean; close: () => void; onPicked?: () => void },
   overrides: Partial<ConnectionContextValue> = {},
 ) {
   return render(
@@ -263,6 +263,7 @@ describe("DeviceSheet", () => {
   it("shows a failed save in the address form, and closes once it saves", async () => {
     const user = userEvent.setup();
     const close = vi.fn();
+    const onPicked = vi.fn();
     mocks.selectDevice
       .mockReturnValueOnce({
         ok: true,
@@ -274,7 +275,7 @@ describe("DeviceSheet", () => {
         address: "10.0.0.5",
         saved: Promise.resolve(true),
       });
-    renderSheet({ isOpen: true, close });
+    renderSheet({ isOpen: true, close, onPicked });
     await user.click(
       screen.getByRole("button", {
         name: "settings.deviceSetup.addDeviceManually",
@@ -294,10 +295,12 @@ describe("DeviceSheet", () => {
     ).toHaveAttribute("role", "alert");
     expect(input).toBeInTheDocument();
     expect(close).not.toHaveBeenCalled();
+    expect(onPicked).not.toHaveBeenCalled();
 
     await user.click(connect);
 
     await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    expect(onPicked).toHaveBeenCalledTimes(1);
     expect(
       screen.queryByText("settings.deviceSaveFailed"),
     ).not.toBeInTheDocument();

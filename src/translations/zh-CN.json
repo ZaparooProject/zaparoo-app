@@ -1982,6 +1982,12 @@
     "deepLinks": {
       "invalidUrl": "链接格式无效",
       "missingValue": "此链接缺少要运行或写入的值",
+      "missingGame": "此链接未指定要编辑的游戏",
+      "editOtherDevice": "此游戏在另一台设备上。请选择正在显示二维码的设备。",
+      "editChooseDevice": "选择设备",
+      "editConnecting": "正在连接设备...",
+      "editLoading": "正在加载游戏...",
+      "editGameMissing": "无法从设备加载此游戏",
       "confirmTitle": "运行 ZapScript？",
       "confirmDescription": "您打开的链接请求在已连接的设备上运行以下内容。",
       "confirmRun": "运行",

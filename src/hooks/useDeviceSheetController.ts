@@ -3,6 +3,8 @@ import { createContext, useContext, useState } from "react";
 interface DeviceSheetController {
   isOpen: boolean;
   setOpen: (open: boolean) => void;
+  /** Counts the devices picked on the sheet; dismissing it adds nothing. */
+  picks?: number;
 }
 
 export const DeviceSheetContext = createContext<DeviceSheetController | null>(

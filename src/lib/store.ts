@@ -5,6 +5,7 @@ import {
   ClientsPairedNotification,
   IndexResponse,
   InboxMessage,
+  MediaRef,
   type MediaSlot,
   PlayingResponse,
   PlaylistState,
@@ -55,6 +56,13 @@ export interface RunQueueItem {
   // require user confirmation before launching; shake is a deliberate
   // physical action on the user's own device.
   source: "deepLink" | "shake";
+}
+
+/** A game to open in the editor, from a link another Zaparoo client showed. */
+export interface EditQueueItem {
+  /** Core's device ID, when the link's sender knew it. */
+  deviceId?: string;
+  media: MediaRef;
 }
 
 interface StatusState {
@@ -143,6 +151,9 @@ interface StatusState {
 
   writeQueue: string;
   setWriteQueue: (writeQueue: string) => void;
+
+  editQueue: EditQueueItem | null;
+  setEditQueue: (editQueue: EditQueueItem | null) => void;
 
   coreVersion: string | null;
   corePlatform: string | null;
@@ -315,6 +326,8 @@ export const useStatusStore = create<StatusState>()((set) => ({
   setRunQueue: (runQueue) => set({ runQueue }),
   writeQueue: "",
   setWriteQueue: (writeQueue) => set({ writeQueue }),
+  editQueue: null,
+  setEditQueue: (editQueue) => set({ editQueue }),
 
   coreVersion: null,
   corePlatform: null,
@@ -361,7 +374,7 @@ export const useStatusStore = create<StatusState>()((set) => ({
       connectionState: ConnectionState.IDLE,
       connectionError: "",
       connectionIssueStartedAt: null,
-      // Note: runQueue/writeQueue are deliberately NOT reset here. Queued
+      // Note: runQueue/writeQueue/editQueue are deliberately NOT reset here. Queued
       // deep-link intents are device-independent and must survive device
       // switching and connection resets.
       // Reset media-related state that will be refetched on reconnect

@@ -95,6 +95,8 @@ interface DeviceConnectionFlowOptions {
   isOpen: boolean;
   /** Dismisses the hosting sheet. */
   close: () => void;
+  /** A device was chosen, and is saved and active. */
+  onPicked?: () => void;
 }
 
 /**
@@ -104,6 +106,7 @@ interface DeviceConnectionFlowOptions {
 export function useDeviceConnectionFlow({
   isOpen,
   close,
+  onPicked,
 }: DeviceConnectionFlowOptions) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -164,7 +167,10 @@ export function useDeviceConnectionFlow({
     wasEnteringAddressRef.current = enteringAddress;
   }, [isOpen, enteringAddress]);
 
-  const finish = close;
+  const finish = () => {
+    onPicked?.();
+    close();
+  };
 
   const openAddressEntry = () => {
     setAddress(activeBluetoothOnly ? "" : activeAddress);
@@ -694,7 +700,7 @@ export function useDeviceConnectionFlow({
         </form>
       ) : (
         <div className="flex flex-col gap-4 py-2">
-          <ActiveDeviceStatus onPair={finish} />
+          <ActiveDeviceStatus onPair={close} />
 
           <section
             className="flex flex-col gap-2"

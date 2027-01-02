@@ -62,12 +62,14 @@ vi.mock("react-hot-toast", () => ({
 // Mock the store
 const mockSetRunQueue = vi.fn();
 const mockSetWriteQueue = vi.fn();
+const mockSetEditQueue = vi.fn();
 
 vi.mock("@/lib/store", () => ({
   useStatusStore: vi.fn((selector: (state: unknown) => unknown) => {
     const state = {
       setRunQueue: mockSetRunQueue,
       setWriteQueue: mockSetWriteQueue,
+      setEditQueue: mockSetEditQueue,
     };
     return selector(state);
   }),
@@ -196,6 +198,37 @@ describe("AppUrlListener", () => {
       expect(parseDeepLink("zaparoo://write")).toEqual({
         type: "missingValue",
       });
+    });
+
+    it("should read an edit link's game from its fragment", () => {
+      const byId = {
+        type: "edit",
+        item: { deviceId: "core-1", media: { mediaId: 42 } },
+      };
+      expect(parseDeepLink("https://zaparoo.app/edit#d=core-1&m=42")).toEqual(
+        byId,
+      );
+      expect(parseDeepLink("zaparoo://edit#d=core-1&m=42")).toEqual(byId);
+      // The same encoding the frontend writes: a path may hold & # + and %.
+      expect(
+        parseDeepLink(
+          "https://zaparoo.app/edit#s=SNES&p=%2Froms%2FQ%26A%20%231%2B%25.sfc",
+        ),
+      ).toEqual({
+        type: "edit",
+        item: {
+          deviceId: undefined,
+          media: { system: "SNES", path: "/roms/Q&A #1+%.sfc" },
+        },
+      });
+    });
+
+    it("should flag an edit link that names no game", () => {
+      for (const link of ["edit", "edit#d=core-1", "edit#m=x", "edit#s=SNES"]) {
+        expect(parseDeepLink(`https://zaparoo.app/${link}`)).toEqual({
+          type: "missingGame",
+        });
+      }
     });
 
     it("should reject other HTTPS hosts", () => {
@@ -350,6 +383,47 @@ describe("AppUrlListener", () => {
       });
 
       expect(mockSetRunQueue).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("/edit path", () => {
+    const url = "https://zaparoo.app/edit#d=core-1&m=42";
+    const game = { deviceId: "core-1", media: { mediaId: 42 } };
+
+    it("should queue only the game for the editor on cold start", async () => {
+      mockGetLaunchUrl.mockResolvedValue({ url });
+      render(<AppUrlListener />);
+
+      await waitFor(() => {
+        expect(mockSetEditQueue).toHaveBeenCalledWith(game);
+      });
+      expect(mockSetRunQueue).not.toHaveBeenCalled();
+      expect(mockSetWriteQueue).not.toHaveBeenCalled();
+    });
+
+    it("should queue only the game for the editor while the app is open", async () => {
+      render(<AppUrlListener />);
+      await waitFor(() => {
+        expect(urlOpenCallback).not.toBeNull();
+      });
+
+      urlOpenCallback?.({ url });
+
+      expect(mockSetEditQueue).toHaveBeenCalledWith(game);
+      expect(mockSetRunQueue).not.toHaveBeenCalled();
+      expect(mockSetWriteQueue).not.toHaveBeenCalled();
+    });
+
+    it("should queue nothing for a link that names no game", async () => {
+      render(<AppUrlListener />);
+      await waitFor(() => {
+        expect(urlOpenCallback).not.toBeNull();
+      });
+
+      urlOpenCallback?.({ url: "https://zaparoo.app/edit#d=core-1" });
+
+      expect(mockSetEditQueue).not.toHaveBeenCalled();
+      expect(mockToast.error).toHaveBeenCalled();
     });
   });
 

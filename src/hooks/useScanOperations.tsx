@@ -14,13 +14,14 @@ import {
 import { nfcErrorMessageKey } from "@/lib/nfcErrorMessages";
 import type { LaunchError, LaunchSource } from "@/lib/launchFeedback";
 import { ScanResult, TokenResponse } from "@/lib/models";
-import type { ProPurchaseSource } from "@/lib/store";
+import { type ProPurchaseSource, useStatusStore } from "@/lib/store";
 import { WriteAction, WriteNfcHook } from "@/lib/writeNfcHook";
 import {
   mappingPrefillFor,
   runToken,
   type MappingPrefill,
 } from "@/lib/tokenOperations.tsx";
+import { editLinkGame } from "@/lib/deepLinks";
 import { logger } from "@/lib/logger";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useContinuousCamera } from "@/hooks/useContinuousCamera";
@@ -485,6 +486,12 @@ export function useScanOperations({
           }
 
           startCameraWrite(writeValue);
+          return;
+        }
+
+        const game = editLinkGame(barcode.rawValue);
+        if (game) {
+          useStatusStore.getState().setEditQueue(game);
           return;
         }
 

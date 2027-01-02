@@ -5,11 +5,13 @@ import { useDeviceConnectionFlow } from "@/components/home/useDeviceConnectionFl
 export function DeviceSheet({
   isOpen,
   close,
+  onPicked,
 }: {
   isOpen: boolean;
   close: () => void;
+  onPicked?: () => void;
 }) {
-  const flow = useDeviceConnectionFlow({ isOpen, close });
+  const flow = useDeviceConnectionFlow({ isOpen, close, onPicked });
   return (
     <SlideModal
       isOpen={isOpen}

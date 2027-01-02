@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { App, URLOpenListenerEvent } from "@capacitor/app";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
-import { useStatusStore } from "@/lib/store";
+import { type EditQueueItem, useStatusStore } from "@/lib/store";
 import { logger } from "@/lib/logger";
 
 const DEDUPE_WINDOW_MS = 1000;
@@ -13,13 +13,38 @@ const LOG_VALUE_LIMIT = 50;
 type ParsedDeepLink =
   | { type: "run"; value: string }
   | { type: "write"; value: string }
+  | { type: "edit"; item: EditQueueItem }
   | { type: "missingValue" }
+  | { type: "missingGame" }
   | { type: "unsupported" }
   | { type: "invalid"; error: Error };
 
 // Tolerate trailing slashes and casing: "/Run/" and "/run" are the same action
 const normalizeAction = (path: string): string =>
   path.toLowerCase().replace(/\/+$/, "");
+
+/**
+ * The game an edit link names: `m` is its media ID, or `s` and `p` its system
+ * and path. They sit in the fragment, so a device without the App never sends
+ * them to the website.
+ */
+function parseEditLink(url: URL): ParsedDeepLink {
+  const params = new URLSearchParams(url.hash.slice(1));
+  const deviceId = params.get("d")?.trim() || undefined;
+  const mediaId = params.get("m") ?? "";
+  if (/^\d+$/.test(mediaId) && Number.isSafeInteger(Number(mediaId))) {
+    return {
+      type: "edit",
+      item: { deviceId, media: { mediaId: Number(mediaId) } },
+    };
+  }
+  const system = params.get("s");
+  const path = params.get("p");
+  if (system && path) {
+    return { type: "edit", item: { deviceId, media: { system, path } } };
+  }
+  return { type: "missingGame" };
+}
 
 export function parseDeepLink(urlString: string): ParsedDeepLink {
   try {
@@ -37,7 +62,7 @@ export function parseDeepLink(urlString: string): ParsedDeepLink {
     let path: string;
     if (scheme === "zaparoo") {
       const host = url.host.toLowerCase();
-      if (host === "run" || host === "write") {
+      if (host === "run" || host === "write" || host === "edit") {
         // zaparoo://run?v=... parses the action as the URL host
         path = `/${host}${url.pathname}`;
       } else if (CUSTOM_SCHEME_HOSTS.has(host)) {
@@ -51,6 +76,9 @@ export function parseDeepLink(urlString: string): ParsedDeepLink {
     }
 
     const action = normalizeAction(path);
+    if (action === "/edit") {
+      return parseEditLink(url);
+    }
     if (action !== "/run" && action !== "/write") {
       return { type: "unsupported" };
     }
@@ -74,10 +102,17 @@ export function parseDeepLink(urlString: string): ParsedDeepLink {
   }
 }
 
+/** The game an edit link scanned inside the app names, or null for any other code. */
+export function editLinkGame(code: string): EditQueueItem | null {
+  const parsed = parseDeepLink(code);
+  return parsed.type === "edit" ? parsed.item : null;
+}
+
 export function useDeepLinks() {
   const { t } = useTranslation();
   const setRunQueue = useStatusStore((state) => state.setRunQueue);
   const setWriteQueue = useStatusStore((state) => state.setWriteQueue);
+  const setEditQueue = useStatusStore((state) => state.setEditQueue);
   const lastProcessedRef = useRef<{ url: string; time: number } | null>(null);
 
   const processUrl = useCallback(
@@ -108,6 +143,11 @@ export function useDeepLinks() {
         } else if (parsed.type === "write") {
           logger.log("Write queue:", parsed.value.slice(0, LOG_VALUE_LIMIT));
           setWriteQueue(parsed.value);
+        } else if (parsed.type === "edit") {
+          setEditQueue(parsed.item);
+        } else if (parsed.type === "missingGame") {
+          logger.warn("Edit link names no game");
+          toast.error(t("deepLinks.missingGame"));
         } else if (parsed.type === "missingValue") {
           logger.warn("Deep link missing value param");
           toast.error(t("deepLinks.missingValue"));
@@ -127,7 +167,7 @@ export function useDeepLinks() {
         });
       }
     },
-    [setRunQueue, setWriteQueue, t],
+    [setRunQueue, setWriteQueue, setEditQueue, t],
   );
 
   // Keep the latest processUrl available without re-running the listener

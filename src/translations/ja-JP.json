@@ -1982,6 +1982,12 @@
     "deepLinks": {
       "invalidUrl": "リンクの形式が無効です",
       "missingValue": "このリンクには実行または書き込みに必要な値がありません",
+      "missingGame": "このリンクには編集するゲームが指定されていません",
+      "editOtherDevice": "このゲームは別のデバイスにあります。コードを表示しているデバイスを選択してください。",
+      "editChooseDevice": "デバイスを選択",
+      "editConnecting": "デバイスに接続中...",
+      "editLoading": "ゲームを読み込み中...",
+      "editGameMissing": "デバイスからこのゲームを読み込めませんでした",
       "confirmTitle": "ZapScriptを実行しますか？",
       "confirmDescription": "開いたリンクが、接続中のデバイスでこれを実行しようとしています。",
       "confirmRun": "実行",

@@ -1982,6 +1982,12 @@
     "deepLinks": {
       "invalidUrl": "Format de lien non valide",
       "missingValue": "Ce lien ne contient aucune valeur à exécuter ou à écrire",
+      "missingGame": "Ce lien n'indique aucun jeu à modifier",
+      "editOtherDevice": "Ce jeu se trouve sur un autre appareil. Choisissez l'appareil qui affiche le code.",
+      "editChooseDevice": "Choisir un appareil",
+      "editConnecting": "Connexion à l'appareil...",
+      "editLoading": "Chargement du jeu...",
+      "editGameMissing": "Impossible de charger ce jeu depuis l'appareil",
       "confirmTitle": "Exécuter le ZapScript ?",
       "confirmDescription": "Un lien que vous avez ouvert souhaite exécuter ce ZapScript sur l’appareil connecté.",
       "confirmRun": "Exécuter",
