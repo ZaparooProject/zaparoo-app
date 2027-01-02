@@ -62,12 +62,14 @@ vi.mock("react-hot-toast", () => ({
 // Mock the store
 const mockSetRunQueue = vi.fn();
 const mockSetWriteQueue = vi.fn();
+const mockSetEditQueue = vi.fn();
 
 vi.mock("@/lib/store", () => ({
   useStatusStore: vi.fn((selector: (state: unknown) => unknown) => {
     const state = {
       setRunQueue: mockSetRunQueue,
       setWriteQueue: mockSetWriteQueue,
+      setEditQueue: mockSetEditQueue,
     };
     return selector(state);
   }),
@@ -381,6 +383,47 @@ describe("AppUrlListener", () => {
       });
 
       expect(mockSetRunQueue).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("/edit path", () => {
+    const url = "https://zaparoo.app/edit#d=core-1&m=42";
+    const game = { deviceId: "core-1", media: { mediaId: 42 } };
+
+    it("should queue only the game for the editor on cold start", async () => {
+      mockGetLaunchUrl.mockResolvedValue({ url });
+      render(<AppUrlListener />);
+
+      await waitFor(() => {
+        expect(mockSetEditQueue).toHaveBeenCalledWith(game);
+      });
+      expect(mockSetRunQueue).not.toHaveBeenCalled();
+      expect(mockSetWriteQueue).not.toHaveBeenCalled();
+    });
+
+    it("should queue only the game for the editor while the app is open", async () => {
+      render(<AppUrlListener />);
+      await waitFor(() => {
+        expect(urlOpenCallback).not.toBeNull();
+      });
+
+      urlOpenCallback?.({ url });
+
+      expect(mockSetEditQueue).toHaveBeenCalledWith(game);
+      expect(mockSetRunQueue).not.toHaveBeenCalled();
+      expect(mockSetWriteQueue).not.toHaveBeenCalled();
+    });
+
+    it("should queue nothing for a link that names no game", async () => {
+      render(<AppUrlListener />);
+      await waitFor(() => {
+        expect(urlOpenCallback).not.toBeNull();
+      });
+
+      urlOpenCallback?.({ url: "https://zaparoo.app/edit#d=core-1" });
+
+      expect(mockSetEditQueue).not.toHaveBeenCalled();
+      expect(mockToast.error).toHaveBeenCalled();
     });
   });
 
