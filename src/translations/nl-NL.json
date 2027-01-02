@@ -1982,6 +1982,12 @@
     "deepLinks": {
       "invalidUrl": "Ongeldige linkindeling",
       "missingValue": "Deze link bevat geen waarde om uit te voeren of te schrijven",
+      "missingGame": "Deze link noemt geen spel om te bewerken",
+      "editOtherDevice": "Dit spel staat op een ander apparaat. Kies het apparaat dat de code toont.",
+      "editChooseDevice": "Apparaat kiezen",
+      "editConnecting": "Verbinden met het apparaat...",
+      "editLoading": "Spel laden...",
+      "editGameMissing": "Kan dit spel niet van het apparaat laden",
       "confirmTitle": "ZapScript uitvoeren?",
       "confirmDescription": "Een geopende link wil dit op je verbonden apparaat uitvoeren.",
       "confirmRun": "Uitvoeren",

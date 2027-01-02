@@ -198,6 +198,37 @@ describe("AppUrlListener", () => {
       });
     });
 
+    it("should read an edit link's game from its fragment", () => {
+      const byId = {
+        type: "edit",
+        item: { deviceId: "core-1", media: { mediaId: 42 } },
+      };
+      expect(parseDeepLink("https://zaparoo.app/edit#d=core-1&m=42")).toEqual(
+        byId,
+      );
+      expect(parseDeepLink("zaparoo://edit#d=core-1&m=42")).toEqual(byId);
+      // The same encoding the frontend writes: a path may hold & # + and %.
+      expect(
+        parseDeepLink(
+          "https://zaparoo.app/edit#s=SNES&p=%2Froms%2FQ%26A%20%231%2B%25.sfc",
+        ),
+      ).toEqual({
+        type: "edit",
+        item: {
+          deviceId: undefined,
+          media: { system: "SNES", path: "/roms/Q&A #1+%.sfc" },
+        },
+      });
+    });
+
+    it("should flag an edit link that names no game", () => {
+      for (const link of ["edit", "edit#d=core-1", "edit#m=x", "edit#s=SNES"]) {
+        expect(parseDeepLink(`https://zaparoo.app/${link}`)).toEqual({
+          type: "missingGame",
+        });
+      }
+    });
+
     it("should reject other HTTPS hosts", () => {
       expect(parseDeepLink("https://example.com/run?v=test-token")).toEqual({
         type: "unsupported",

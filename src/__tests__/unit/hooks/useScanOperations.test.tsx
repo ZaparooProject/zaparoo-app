@@ -9,6 +9,7 @@ import {
 import { ScanResult } from "@/lib/models";
 import { IOS_SHEET_SETTLE_TIMEOUT_MS, sessionManager } from "@/lib/nfc";
 import { CoreAPI, CoreApiError } from "@/lib/coreApi";
+import { useStatusStore } from "@/lib/store";
 import { Capacitor } from "@capacitor/core";
 import {
   BarcodeScanner,
@@ -383,6 +384,27 @@ describe("useScanOperations", () => {
       expect(setWriteOpen).toHaveBeenCalledWith(true);
       // Should not call setLastToken for write commands
       expect(setLastToken).not.toHaveBeenCalled();
+    });
+
+    it("should open the editor for an edit link instead of running it", async () => {
+      refuseCameraAccess();
+      vi.mocked(BarcodeScanner.scan).mockResolvedValue({
+        barcodes: [createMockBarcode("https://zaparoo.app/edit#m=42")],
+      });
+      const setLastToken = vi.fn();
+      const { result } = renderHook(() =>
+        useScanOperations({ ...defaultProps, setLastToken }),
+      );
+
+      await act(async () => {
+        await result.current.handleCameraScan();
+      });
+
+      expect(useStatusStore.getState().editQueue).toEqual({
+        media: { mediaId: 42 },
+      });
+      expect(setLastToken).not.toHaveBeenCalled();
+      useStatusStore.getState().setEditQueue(null);
     });
 
     it("should ignore empty barcode results", async () => {

@@ -10,9 +10,10 @@ import {
   type LaunchError,
   type LaunchMedia,
 } from "@/lib/launchFeedback";
+import { editLinkGame } from "@/lib/deepLinks";
 import { logger } from "@/lib/logger";
 import { TokenResponse } from "@/lib/models";
-import type { ProPurchaseSource } from "@/lib/store";
+import { type ProPurchaseSource, useStatusStore } from "@/lib/store";
 import {
   mappingPrefillFor,
   runToken,
@@ -206,6 +207,13 @@ export function useContinuousCamera({
         if (writeValue === "") return;
         stopSession(false);
         callbacksRef.current.onWriteCode(writeValue);
+        return;
+      }
+
+      const game = editLinkGame(code);
+      if (game) {
+        stopSession(false);
+        useStatusStore.getState().setEditQueue(game);
         return;
       }
 

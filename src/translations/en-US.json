@@ -2038,6 +2038,12 @@
     "deepLinks": {
       "invalidUrl": "Invalid link format",
       "missingValue": "This link is missing a value to run or write",
+      "missingGame": "This link doesn't name a game to edit",
+      "editOtherDevice": "This game is on another device. Choose the device that's showing the code.",
+      "editChooseDevice": "Choose device",
+      "editConnecting": "Connecting to the device...",
+      "editLoading": "Loading the game...",
+      "editGameMissing": "Couldn't load this game from the device",
       "confirmTitle": "Run ZapScript?",
       "confirmDescription": "A link you opened wants to run this on your connected device.",
       "confirmRun": "Run",

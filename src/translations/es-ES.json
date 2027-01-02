@@ -1982,6 +1982,12 @@
     "deepLinks": {
       "invalidUrl": "Formato de enlace no válido",
       "missingValue": "A este enlace le falta un valor para ejecutar o escribir",
+      "missingGame": "Este enlace no indica ningún juego para editar",
+      "editOtherDevice": "Este juego está en otro dispositivo. Elige el dispositivo que muestra el código.",
+      "editChooseDevice": "Elegir dispositivo",
+      "editConnecting": "Conectando con el dispositivo...",
+      "editLoading": "Cargando el juego...",
+      "editGameMissing": "No se pudo cargar este juego desde el dispositivo",
       "confirmTitle": "¿Ejecutar ZapScript?",
       "confirmDescription": "Un enlace que has abierto quiere ejecutar esto en el dispositivo conectado.",
       "confirmRun": "Ejecutar",

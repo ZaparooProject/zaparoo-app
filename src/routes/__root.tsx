@@ -12,6 +12,7 @@ import { ErrorComponent } from "@/components/ErrorComponent.tsx";
 import { BottomNav } from "@/components/BottomNav";
 import { ConnectionStatusBar } from "@/components/ConnectionStatusBar";
 import { DeviceSheetProvider } from "@/components/DeviceSheetProvider";
+import { LinkedGameEditor } from "@/components/library/LinkedGameEditor";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useNavigationMode } from "@/hooks/useNavigationMode";
 import { TourInitializer } from "@/components/TourInitializer";
@@ -81,6 +82,7 @@ export function RootLayout() {
   return (
     <DeviceSheetProvider>
       <AdaptiveRootLayout />
+      <LinkedGameEditor />
     </DeviceSheetProvider>
   );
 }

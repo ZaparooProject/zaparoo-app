@@ -35,7 +35,7 @@ import {
   type MediaMetaResponse,
   type TagInfo,
 } from "@/lib/models";
-import { invalidateLibraryImageCacheForMedia } from "@/lib/libraryImageCache";
+import { evictEditedArtwork } from "@/lib/editedMedia";
 import { libraryImageMediaIdentity } from "@/lib/libraryImages";
 import { useCoreFeature } from "@/hooks/useCoreFeature";
 import { usePreferencesStore } from "@/lib/preferencesStore";
@@ -377,32 +377,19 @@ export function LibraryMediaDetailsModal(props: {
     queryClient.setQueryData(metadataQueryKey, response);
     void refreshLibraryMediaQueries(queryClient, props.deviceKey);
     if (!imagesChanged || !entry || !mediaKey) return;
-    const editedSystem = response.media.title.system.id;
-    const editedPath = response.media.path;
-    // A multi-disc folder without art of its own shows its launch disc's, so
-    // editing a disc can change the folder row's artwork too.
-    const folderCut = Math.max(
-      editedPath.lastIndexOf("/"),
-      editedPath.lastIndexOf("\\"),
-    );
-    const identities = [
+    void evictEditedArtwork(
+      props.deviceKey,
+      response,
       libraryImageMediaIdentity(entry, systemId),
-      `path:${editedSystem}\u0000${editedPath}`,
-      folderCut > 0
-        ? `path:${editedSystem}\u0000${editedPath.slice(0, folderCut)}`
-        : null,
-    ].filter((identity): identity is string => identity !== null);
-    void invalidateLibraryImageCacheForMedia(props.deviceKey, identities).then(
-      () => {
-        setArtworkEdit((current) => ({
-          mediaKey,
-          version: current?.mediaKey === mediaKey ? current.version + 1 : 1,
-        }));
-        return queryClient.invalidateQueries({
-          queryKey: [LIBRARY_QUERY_KEYS.image, props.deviceKey],
-        });
-      },
-    );
+    ).then(() => {
+      setArtworkEdit((current) => ({
+        mediaKey,
+        version: current?.mediaKey === mediaKey ? current.version + 1 : 1,
+      }));
+      return queryClient.invalidateQueries({
+        queryKey: [LIBRARY_QUERY_KEYS.image, props.deviceKey],
+      });
+    });
   };
   const artworkEdited =
     artworkEdit !== null && artworkEdit.mediaKey === mediaKey;
